@@ -13,7 +13,7 @@ from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 
 import rclpy.time
 from std_msgs.msg import Int32, String
-from geometry_msgs.msg import Pose
+from geometry_msgs.msg import Pose, Twist
 from agimus_msgs.msg import MpcInput, MpcDebug
 import builtin_interfaces
 
@@ -46,6 +46,7 @@ from agimus_controller_ros.ros_utils import (
     transform_msg_to_se3,
     get_param_from_node,
     ros_pose_to_se3,
+    sensor_ff_to_planar_state,
 )
 
 
@@ -271,6 +272,14 @@ class AgimusController(Node, RobotModelsMixin):
                 reliability=ReliabilityPolicy.BEST_EFFORT,
             ),
         )
+        self.base_cmd_vel_publisher = self.create_publisher(
+            Twist,
+            "base_cmd_vel",
+            qos_profile=QoSProfile(
+                depth=10,
+                reliability=ReliabilityPolicy.BEST_EFFORT,
+            ),
+        )
         if self.params.publish_buffer_size:
             self.ocp_buffer_size_pub = self.create_publisher(
                 Int32,
@@ -372,11 +381,17 @@ class AgimusController(Node, RobotModelsMixin):
         ws_ref.setup(self.robot_models._robot_model)
 
         np_sensor_msg: lfc_py_types.Sensor = sensor_msg_to_numpy(self.sensor_msg)
+        q_arm = np_sensor_msg.joint_state.position
+        v_arm = np_sensor_msg.joint_state.velocity
+        if self.params.planar_base:
+            q_sensor, v_sensor = sensor_ff_to_planar_state(self.sensor_msg, q_arm, v_arm)
+        else:
+            q_sensor, v_sensor = q_arm, v_arm
         initial_state = TrajectoryPoint(
             time_ns=self.get_clock().now().nanoseconds,
-            robot_configuration=np_sensor_msg.joint_state.position,
-            robot_velocity=np_sensor_msg.joint_state.velocity,
-            robot_acceleration=np.zeros_like(np_sensor_msg.joint_state.velocity),
+            robot_configuration=q_sensor,
+            robot_velocity=v_sensor,
+            robot_acceleration=np.zeros_like(v_sensor),
         )
         reference_trajectory = self.traj_buffer.horizon
         if len(self.ocp.input_transforms) > 0:
@@ -428,12 +443,54 @@ class AgimusController(Node, RobotModelsMixin):
     def send_control_msg(self, ocp_res: OCPResults) -> None:
         """Get OCP control output and publish it."""
         assert self.np_sensor_msg is not None
+
+        # With a planar base (nu = 3 + n_arm), the feedforward and Ricatti gains
+        # include base DoFs that the LFC does not handle.
+        # Strip the base slice so the LFC receives arm-only commands (joint_nv).
+        # For free_flyer and fixed-base robots, base_nv = 0 or the actuation model
+        # already produces arm-only controls (ActuationModelFloatingBase), so no
+        # slicing is needed.
+        base_nv = 3 if self.params.planar_base else 0
+        feedforward = ocp_res.feed_forward_terms[0][base_nv:]
+        ricatti_gain = ocp_res.ricatti_gains[0][base_nv:, :]
+
+        if self.params.planar_base:
+            # MPC gain is (n_arm, ndx_planar), LFC expects (n_arm, ndx_ff).
+            # Map planar tangent cols to FF tangent cols, zero-padding vz/wx/wy.
+            # Planar ndx: [q_base_diff(nv_base), q_arm(n_arm), v_base(nv_base), v_arm(n_arm)]
+            # LFC FF ndx: [q_ff_diff(nv_ff),     q_arm(n_arm), v_ff(nv_ff),     v_arm(n_arm)]
+            nv_base = base_nv  # 3 for planar [vx, vy, wz]
+            nv_joints = feedforward.shape[0]
+            nv_ff = 6  # free-flyer nv, hardcoded in LFC (free_flyer_nv_ = 6)
+            nv_lfc = nv_ff + nv_joints
+
+            K_lfc = np.zeros((nv_joints, 2 * nv_lfc))
+            # q_diff: planar [vx,vy,wz] → FF [0,1,5] (vz=2,wx=3,wy=4 stay zero)
+            K_lfc[:, [0, 1, 5]] = ricatti_gain[:, 0:nv_base]
+            K_lfc[:, nv_ff : nv_ff + nv_joints] = ricatti_gain[:, nv_base : nv_base + nv_joints]
+            # v_diff: same layout, offset by nv_lfc
+            K_lfc[:, [nv_lfc + 0, nv_lfc + 1, nv_lfc + 5]] = ricatti_gain[
+                :, nv_base + nv_joints : 2 * nv_base + nv_joints
+            ]
+            K_lfc[:, nv_lfc + nv_ff : nv_lfc + nv_ff + nv_joints] = ricatti_gain[
+                :, 2 * nv_base + nv_joints : 2 * nv_base + 2 * nv_joints
+            ]
+            ricatti_gain = K_lfc
+
         ctrl_msg = lfc_py_types.Control(
-            feedback_gain=ocp_res.ricatti_gains[0],
-            feedforward=ocp_res.feed_forward_terms[0].reshape(self.rmodel.nv, 1),
+            feedback_gain=ricatti_gain,
+            feedforward=feedforward.reshape(len(feedforward), 1),
             initial_state=self.np_sensor_msg,
         )
         self.control_publisher.publish(control_numpy_to_msg(ctrl_msg))
+
+        if self.params.planar_base:
+            base_u = ocp_res.feed_forward_terms[0][:3]
+            twist = Twist()
+            twist.linear.x = base_u[0]
+            twist.linear.y = base_u[1]
+            twist.angular.z = base_u[2]
+            self.base_cmd_vel_publisher.publish(twist)
 
     def initialization_callback(self) -> None:
         if self.sensor_msg is None:
@@ -449,6 +506,7 @@ class AgimusController(Node, RobotModelsMixin):
         if self.mpc is None:
             self.create_robot_models(
                 free_flyer=self.params.free_flyer,
+                planar_base=self.params.planar_base,
                 collision_as_capsule=self.params.collision_as_capsule,
                 self_collision=self.params.self_collision,
                 armature=self.params.ocp.armature,
@@ -519,11 +577,18 @@ class AgimusController(Node, RobotModelsMixin):
         # Update the input transforms required by the OCP, if any.
         self.update_transforms()
 
+        q_arm = self.np_sensor_msg.joint_state.position
+        v_arm = self.np_sensor_msg.joint_state.velocity
+        if self.params.planar_base:
+            q_sensor, v_sensor = sensor_ff_to_planar_state(self.sensor_msg, q_arm, v_arm)
+        else:
+            q_sensor, v_sensor = q_arm, v_arm
+
         x0_traj_point = TrajectoryPoint(
             time_ns=self.get_clock().now().nanoseconds,
-            robot_configuration=self.np_sensor_msg.joint_state.position,
-            robot_velocity=self.np_sensor_msg.joint_state.velocity,
-            robot_acceleration=np.zeros_like(self.np_sensor_msg.joint_state.velocity),
+            robot_configuration=q_sensor,
+            robot_velocity=v_sensor,
+            robot_acceleration=np.zeros_like(v_sensor),
         )
         if self.params.constant_delay and control is not None:
             # Compensate for delay by estimating the future state.
