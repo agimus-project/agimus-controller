@@ -805,6 +805,21 @@ class AgimusController(Node, RobotModelsMixin):
         # Update the input transforms required by the OCP, if any.
         self.update_transforms()
 
+        force = self._contact_force(self.np_sensor_msg)
+        if force is None and self.use_force_feedback:
+            # See _contact_force's docstring: absent e.g. when running
+            # without force_sensor_filter.py (bringup's use_force_feedback
+            # launch arg off), independent of self.use_force_feedback (which
+            # is auto-detected from the OCP yaml and always True for an
+            # augmented OCP). Degrade to zero force rather than let the
+            # warm-start's `force.linear` crash on None -- same fallback
+            # setup_mpc_initial_guess() already uses.
+            self.get_logger().warn(
+                f"No '{_FORCE_CONTACT_NAME}' contact — using zero force for "
+                "x0 (is force_sensor_filter.py / sensor_with_force running?).",
+                throttle_duration_sec=5.0,
+            )
+            force = pin.Force.Zero()
         q_arm = self.np_sensor_msg.joint_state.position
         v_arm = self.np_sensor_msg.joint_state.velocity
         if self.params.planar_base:
@@ -813,13 +828,12 @@ class AgimusController(Node, RobotModelsMixin):
             )
         else:
             q_sensor, v_sensor = q_arm, v_arm
-
         x0_traj_point = TrajectoryPoint(
             time_ns=self.get_clock().now().nanoseconds,
             robot_configuration=q_sensor,
             robot_velocity=v_sensor,
             robot_acceleration=np.zeros_like(v_sensor),
-            forces=self._contact_force(self.np_sensor_msg),
+            forces=force,
         )
         if self.params.constant_delay and control is not None:
             # Compensate for delay by integrating the state one dt into the future.
