@@ -1164,11 +1164,17 @@ class OCPCrocoGeneric(OCPBaseCroco):
         Initialize references and residuals of dataclass OCPDebugData.
         """
         for cost in self._data.running_model.differential.costs:
-            # collision avoidance and gravity compensation costs only have changes
-            # in weights, not references.
+            # Collision avoidance and gravity compensation costs only change
+            # in weights, not references. ResidualModelNullspacePosition
+            # carries its reference as `qref` (not the crocoddyl `.reference`
+            # attribute this loop reads).
             if cost.update and not isinstance(
                 cost.cost.residual,
-                (ResidualDistanceCollisionBase, ResidualModelControlGrav),
+                (
+                    ResidualDistanceCollisionBase,
+                    ResidualModelControlGrav,
+                    ResidualModelNullspacePosition,
+                ),
             ):
                 self._debug_data.references.append((cost.name, None))
             if cost.publish_residual:
