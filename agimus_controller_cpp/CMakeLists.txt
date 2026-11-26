@@ -67,6 +67,7 @@ add_library(
     src/cost_updater.cpp
     src/mpc_data.cpp
     src/ocp.cpp
+    src/ocp_builders.cpp
     src/ocp_params.cpp
     src/robot_models.cpp
     src/status.cpp
@@ -101,6 +102,7 @@ jrl_target_headers(
         include/agimus_controller/fixed_capacity.hpp
         include/agimus_controller/mpc_data.hpp
         include/agimus_controller/ocp.hpp
+        include/agimus_controller/ocp_builders.hpp
         include/agimus_controller/ocp_params.hpp
         include/agimus_controller/robot_models.hpp
         include/agimus_controller/status.hpp

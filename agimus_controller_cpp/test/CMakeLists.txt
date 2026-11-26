@@ -21,6 +21,7 @@ set(AGIMUS_TESTS
     test_fixed_capacity
     test_mpc_data
     test_ocp
+    test_ocp_builders
     test_ocp_params
     test_robot_models
     test_robot_models_more
@@ -45,7 +46,7 @@ target_link_libraries(
     PRIVATE example-robot-data::example-robot-data
 )
 jrl_target_set_default_compile_options(agimus_robot_models_fixtures PRIVATE)
-foreach(test_name test_robot_models test_robot_models_more)
+foreach(test_name test_robot_models test_robot_models_more test_ocp_builders)
     target_link_libraries(${test_name} PRIVATE agimus_robot_models_fixtures)
 endforeach()
 
@@ -59,12 +60,12 @@ target_link_libraries(
     PRIVATE example-robot-data::example-robot-data
 )
 jrl_target_set_default_compile_options(agimus_panda_ocp_fixtures PRIVATE)
-foreach(test_name test_cost_updater test_ocp)
+foreach(test_name test_cost_updater test_ocp test_ocp_builders)
     target_link_libraries(${test_name} PRIVATE agimus_panda_ocp_fixtures)
 endforeach()
 
 # Python data written by test/python_data/generate.py.
-foreach(test_name test_ocp test_ocp_params)
+foreach(test_name test_ocp test_ocp_builders test_ocp_params)
     target_link_libraries(${test_name} PRIVATE tomlplusplus::tomlplusplus)
     target_compile_definitions(
         ${test_name}
