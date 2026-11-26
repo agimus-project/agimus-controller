@@ -25,6 +25,20 @@ jrl_find_package(
     REQUIRED
     EXPECTED_TARGETS pinocchio::pinocchio
 )
+# crocoddyl's config links OpenMP::OpenMP_CXX without looking it up.
+jrl_find_package(OpenMP REQUIRED COMPONENTS CXX)
+jrl_find_package(
+    crocoddyl
+    CONFIG
+    REQUIRED
+    EXPECTED_TARGETS crocoddyl::crocoddyl
+)
+jrl_find_package(
+    mim_solvers
+    CONFIG
+    REQUIRED
+    EXPECTED_TARGETS mim_solvers::mim_solvers
+)
 if(BUILD_TESTING)
     jrl_find_package(
         doctest
@@ -47,18 +61,12 @@ if(BUILD_TESTING)
     )
     jrl_find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
-find_package(Eigen3 3.3 REQUIRED NO_MODULE)
-# Minimums: the oldest version on any supported platform (ledger, T0.5).
-find_package(pinocchio 4.1.0 REQUIRED)
-find_package(coal 3.0.3 REQUIRED)
-# crocoddyl's config links OpenMP::OpenMP_CXX without looking it up.
-find_package(OpenMP REQUIRED COMPONENTS CXX)
-find_package(crocoddyl 3.2.0 REQUIRED)
-find_package(mim_solvers 0.3.0 REQUIRED)
 
 add_library(
     agimus_controller_cpp
+    src/cost_updater.cpp
     src/mpc_data.cpp
+    src/ocp.cpp
     src/ocp_params.cpp
     src/robot_models.cpp
     src/status.cpp
@@ -89,8 +97,10 @@ jrl_target_headers(
     agimus_controller_cpp
     PUBLIC
     HEADERS
+        include/agimus_controller/cost_updater.hpp
         include/agimus_controller/fixed_capacity.hpp
         include/agimus_controller/mpc_data.hpp
+        include/agimus_controller/ocp.hpp
         include/agimus_controller/ocp_params.hpp
         include/agimus_controller/robot_models.hpp
         include/agimus_controller/status.hpp
@@ -127,6 +137,10 @@ endif()
 # (find_dependency for what jrl_find_package found and the targets link).
 install(FILES package.xml DESTINATION share/${PROJECT_NAME})
 jrl_add_export_component(NAME ${PROJECT_NAME} TARGETS agimus_controller_cpp)
+# crocoddyl's config links OpenMP::OpenMP_CXX without looking it up.
 jrl_export_package(
     CMAKE_FILES_INSTALL_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}
+    PACKAGE_CONFIG_EXTRA_CONTENT
+        "include(CMakeFindDependencyMacro)
+find_dependency(OpenMP COMPONENTS CXX)"
 )
