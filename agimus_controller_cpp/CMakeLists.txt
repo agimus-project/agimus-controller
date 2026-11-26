@@ -15,7 +15,10 @@ jrl_option(
     ${BUILD_TESTING}
 )
 
+# Each package before those whose configuration imports its targets, so that
+# the generated configuration finds a target through its own package.
 jrl_find_package(Eigen3 CONFIG REQUIRED EXPECTED_TARGETS Eigen3::Eigen)
+jrl_find_package(coal CONFIG REQUIRED EXPECTED_TARGETS coal::coal)
 jrl_find_package(
     pinocchio
     CONFIG
@@ -29,6 +32,12 @@ if(BUILD_TESTING)
         REQUIRED
         EXPECTED_TARGETS doctest::doctest
     )
+    jrl_find_package(
+        example-robot-data
+        CONFIG
+        REQUIRED
+        EXPECTED_TARGETS example-robot-data::example-robot-data
+    )
     jrl_find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
 
@@ -36,6 +45,7 @@ add_library(
     agimus_controller_cpp
     src/mpc_data.cpp
     src/ocp_params.cpp
+    src/robot_models.cpp
     src/status.cpp
     src/trajectory_buffer.cpp
     src/trajectory_point.cpp
@@ -52,7 +62,7 @@ target_include_directories(
 )
 target_link_libraries(
     agimus_controller_cpp
-    PUBLIC Eigen3::Eigen pinocchio::pinocchio
+    PUBLIC Eigen3::Eigen coal::coal pinocchio::pinocchio
 )
 jrl_target_set_default_compile_options(agimus_controller_cpp PRIVATE)
 jrl_target_headers(
@@ -62,6 +72,7 @@ jrl_target_headers(
         include/agimus_controller/fixed_capacity.hpp
         include/agimus_controller/mpc_data.hpp
         include/agimus_controller/ocp_params.hpp
+        include/agimus_controller/robot_models.hpp
         include/agimus_controller/status.hpp
         include/agimus_controller/trajectory_buffer.hpp
         include/agimus_controller/trajectory_point.hpp

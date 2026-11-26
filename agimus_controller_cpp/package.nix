@@ -2,8 +2,10 @@
   lib,
   stdenv,
   cmake,
+  coal,
   doctest,
   eigen,
+  example-robot-data,
   jrl-cmakemodules,
   pinocchio,
   python3,
@@ -27,10 +29,14 @@ stdenv.mkDerivation (finalAttrs: {
   nativeBuildInputs = [ cmake ];
   buildInputs = [ jrl-cmakemodules ];
   propagatedBuildInputs = [
+    coal
     eigen
     pinocchio
   ];
-  checkInputs = [ doctest ];
+  checkInputs = [
+    doctest
+    example-robot-data
+  ];
   nativeCheckInputs = [ python3 ]; # test/check_rt_coverage.py
 
   # Configuration B of doc/rt_safety.md: optimised, with debug info and the
