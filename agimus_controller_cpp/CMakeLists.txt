@@ -47,6 +47,14 @@ if(BUILD_TESTING)
     )
     jrl_find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
+find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+# Minimums: the oldest version on any supported platform (ledger, T0.5).
+find_package(pinocchio 4.1.0 REQUIRED)
+find_package(coal 3.0.3 REQUIRED)
+# crocoddyl's config links OpenMP::OpenMP_CXX without looking it up.
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+find_package(crocoddyl 3.2.0 REQUIRED)
+find_package(mim_solvers 0.3.0 REQUIRED)
 
 add_library(
     agimus_controller_cpp
@@ -69,7 +77,12 @@ target_include_directories(
 )
 target_link_libraries(
     agimus_controller_cpp
-    PUBLIC Eigen3::Eigen coal::coal pinocchio::pinocchio
+    PUBLIC
+        Eigen3::Eigen
+        coal::coal
+        crocoddyl::crocoddyl
+        mim_solvers::mim_solvers
+        pinocchio::pinocchio
 )
 jrl_target_set_default_compile_options(agimus_controller_cpp PRIVATE)
 jrl_target_headers(
