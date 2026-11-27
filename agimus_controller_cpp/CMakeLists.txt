@@ -65,6 +65,7 @@ endif()
 add_library(
     agimus_controller_cpp
     src/cost_updater.cpp
+    src/mpc.cpp
     src/mpc_data.cpp
     src/ocp.cpp
     src/ocp_params.cpp
@@ -100,6 +101,7 @@ jrl_target_headers(
     HEADERS
         include/agimus_controller/cost_updater.hpp
         include/agimus_controller/fixed_capacity.hpp
+        include/agimus_controller/mpc.hpp
         include/agimus_controller/mpc_data.hpp
         include/agimus_controller/ocp.hpp
         include/agimus_controller/ocp_params.hpp
