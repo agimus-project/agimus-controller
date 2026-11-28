@@ -254,6 +254,14 @@ a 7-DoF, 20-node problem.
 `forwardPass_without_constraints`, `tryStep`,
 `update_lagrangian_parameters`), libgomp 10,904.
 
+`RtMpc.run: n_threads 4` (T4.6): same sites, 127,062 calls (1.83 MB) per
+100 ticks on the calling thread; no libgomp team allocation (the pool is
+reused). The hook counts per thread: allocations on OpenMP workers (82,530
+more in `calcCostDiff`, seen with gdb) are not counted, so multi-thread
+counts are lower bounds. Open question (mim_solvers agent): the hook may
+count an `operator new` twice (once in `new`, once in `malloc`); ratios
+are unaffected, absolute counts may be doubled. Check in T9.
+
 To locate allocations, break on the hook's record lines between
 `start_counting` and `stop_counting` in gdb and classify each by its first
 non-`std` frame (a Python gdb script; about 10 minutes for 100 ticks).

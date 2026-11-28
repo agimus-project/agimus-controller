@@ -305,8 +305,9 @@ Read [doc/design.md#ocp](design.md#ocp) and the warm-start and MPC sections.
     and solved directly, without the agimus layer);
   - the Python `MPC.run` on the same problem (from the T0.2 environment).
 
-  Time with `steady_clock` in `std::chrono::nanoseconds`. Run on a desktop
-  or server CPU, not a laptop (design.md, Benchmark).
+  Time with `steady_clock` in `std::chrono::nanoseconds`. Run on the robot's onboard
+  computer; the user's laptop is the accepted first estimate (design.md,
+  Benchmark).
 
   **Done when** the numbers are in the ledger as the first baseline.
 
