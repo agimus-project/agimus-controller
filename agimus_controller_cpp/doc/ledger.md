@@ -372,3 +372,21 @@ A3 are fixed or used there. Upstream real-time fixes for the R3 sites
   `exclusiveMinimum`); `nan` rejected; families fixed.
 - Open (user, before pushing CT/): copyright holder, maintainer in
   package.xml, toml++ on Ubuntu 22.04.
+
+## T5.3 crocoddyl-toml builders: done (CT/ PR #2, topic/builders 50063eb)
+- Bounds, nan, fixed families (user rulings) + `build_model`,
+  `build_problem` for every built-in type; 27 comparisons with crocoddyl
+  built by hand at 0 difference; no shared objects; BuildError positions.
+  11/11 in A and B (supervisor reran both after the terminal change).
+- User rulings: no control_limit on the terminal node; keep the NDEBUG
+  workaround and report crocoddyl's bugs upstream.
+- Pushed: loco-3d/crocoddyl-toml#1 (skeleton + parsing, CI green after the
+  rolling/humble fixes) and #2 (stacked, builders).
+- crocoddyl bugs to report (issues, user to confirm before posting):
+  floating-base NDEBUG members; `update_bounds` checks old bounds;
+  `get_g_ub()` returns `g_lb` without constraints;
+  `ConstraintModelManager::get_lb/ub` uninitialised before `calc`; plus
+  from T4.2: weighted-quadratic `Arr_` only without NDEBUG, `new_weights_`
+  in the model while `Arr` is per data, missing `find_dependency(OpenMP)`.
+- Open: ModelSpec has no position (model-level errors lack line:col);
+  T6.2 will add `std::string_view dynamics` to ResidualArgs.
