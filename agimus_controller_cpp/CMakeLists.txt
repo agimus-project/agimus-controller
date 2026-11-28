@@ -10,6 +10,11 @@ jrl_configure_defaults()
 jrl_option(BUILD_SHARED_LIBS "Build shared libraries" ON)
 jrl_option(BUILD_TESTING "Build unit tests" ON)
 jrl_option(
+    AGIMUS_CONTROLLER_BUILD_BENCHMARKS
+    "Build benchmark/bench_mpc (needs BUILD_TESTING for the fixtures). Use Release with AGIMUS_CONTROLLER_RT_CHECKS=OFF."
+    OFF
+)
+jrl_option(
     AGIMUS_CONTROLLER_RT_CHECKS
     "Real-time checks: EIGEN_RUNTIME_NO_MALLOC, NaN-initialized Eigen objects and assertions on. Not for production or benchmarks."
     ${BUILD_TESTING}
@@ -137,6 +142,9 @@ if(BUILD_TESTING)
     # Examples (not installed): the tests use them.
     add_subdirectory(examples)
     add_subdirectory(test)
+endif()
+if(AGIMUS_CONTROLLER_BUILD_BENCHMARKS)
+    add_subdirectory(benchmark)
 endif()
 
 # Installation: the targets, headers and a generated package configuration
