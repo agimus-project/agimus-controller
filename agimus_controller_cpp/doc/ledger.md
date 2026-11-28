@@ -321,3 +321,36 @@ A3 are fixed or used there. Upstream real-time fixes for the R3 sites
   converges with the default.
 - Upstream (trivial): `PYT/test_mpc_unicycle.py` `plot_trajectory` (skipped)
   calls `mpc.setup` without a buffer and passes `weight=`.
+
+## T4.6 Threads, T4.7 Benchmark: done (5b7b71b, 3bb3bfe)
+- 164/164 in A and B (supervisor reran A; B is the cached nix build of this
+  commit).
+- T4.6: `n_threads = 4` gives the 1-thread solution (max difference
+  1.9e-12 over 100 ticks, test added). `RtMpc.run: n_threads 4` red only in
+  the solve (known violations), `may_fail`.
+- **First baseline (laptop, first estimate; target = the robot's onboard
+  computer).** i7-11850H, AC, governor powersave (EPP performance), turbo
+  on, no nice/chrt (no privileges), load about 1.9, Release `-O3` generic
+  x86-64, GCC 15.3. Goal-reaching panda OCP of G10a, 20 nodes, dt 0.01,
+  10 SQP iterations max, 1000 ticks after 50 warm-up, 3 repetitions;
+  median tick in µs (median of the 3 medians):
+
+  | run | 1 thread | 4 threads |
+  |---|---|---|
+  | agimus `Mpc::run`, unpinned | 2069 | 1979 |
+  | bare crocoddyl + CSQP, unpinned | 2087 | 1936 |
+  | agimus, pinned (cpu 4 / cpus 4-7) | 2054 | 1989 |
+  | bare crocoddyl, pinned | 2088 | 1953 |
+  | Python `MPC.run` | 2389 | - |
+
+  The solve is about 2.0 ms (2.23 SQP iterations, 25 QP iterations per
+  tick). Agimus overhead beyond the solve: 10-13 µs (about 0.5 %; T10.2's
+  2 % target already met here). C++ is about 14 % faster than Python, all
+  of it outside the solve (references 3 µs vs 275 µs, warm start 0.6 µs vs
+  47 µs). 4 threads gain about 5 %. Tails (p99, max) noisy on this machine.
+- Deviations: the target bounces after point 40; the bare baseline reuses
+  the OCP's node models with untimed reference updates; the OpenMP
+  placement study is left to T10.4.
+- Open: Python averages 2.05 SQP iterations per tick and C++ 2.23 over
+  1000 ticks (G10a matches over 20 ticks): to look at if iteration counts
+  matter in P10. Re-measure on the robot's onboard computer.

@@ -618,6 +618,14 @@ fails on time.
   with Intel oneAPI, and compare. It needs a new environment with the whole
   stack rebuilt at full optimisation, so it waits until the code can be
   profiled.
+- **Build and run.** `-DAGIMUS_CONTROLLER_BUILD_BENCHMARKS=ON
+  -DCMAKE_BUILD_TYPE=Release -DAGIMUS_CONTROLLER_RT_CHECKS=OFF`, with
+  `BUILD_TESTING=ON` (it reuses the test fixtures); options `--threads`,
+  `--mode`. `bench_mpc.py` runs in `nix develop .#py-judge`. G10a has 40
+  points, so after point 40 the target bounces back (triangle wave, period
+  80 points) to stay reachable over 1050 ticks. Both programs print the
+  conditions, including the load average at start. `nice -n -20` and `chrt`
+  need privileges; record what was used.
 - **Machine (user ruling, 2026-11-28).** The target is the robot's onboard
   computer: numbers that decide anything (R8, T10.x) are finally measured
   there. Until then the user's laptop (i7-11850H, 8 cores / 16 threads) is
