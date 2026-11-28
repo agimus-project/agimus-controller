@@ -229,7 +229,7 @@ Document load_string(std::string_view toml, std::string_view source_name);
 
 struct BuildContext {
   std::shared_ptr<crocoddyl::StateMultibody> state;
-  std::shared_ptr<crocoddyl::ActuationModelAbstract> actuation;  // nullptr: from the model's `actuation`
+  std::shared_ptr<crocoddyl::ActuationModelAbstract> actuation;  // nullptr: from the model's `actuation`; both set: BuildError
   std::shared_ptr<pinocchio::GeometryModel> geometry;            // nullptr if unused
 };
 
@@ -243,6 +243,16 @@ std::shared_ptr<crocoddyl::ShootingProblem> build_problem(
 }  // namespace crocoddyl_toml
 ```
 
+- In a model, `dynamics` and `integrator` are mandatory and `actuation` is
+  optional. If both the file and `BuildContext` give an actuation,
+  `build_model` throws `BuildError` naming the model (user ruling,
+  2026-11-28).
+- The top level holds `format`, `models`, `problem` and application
+  tables; any other top-level key that is not a table is a `ParseError`.
+  `format` must be present and equal to 1 (its position is not enforced).
+- Generated code of a downstream target lives in a namespace named after
+  the target (`-` becomes `_`), with headers under `<target>/`. An
+  unknown key's error lists the known keys.
 - `ModelSpec`, `CostSpec`, `ConstraintSpec` and one struct per type
   (`StateResidualSpec { std::optional<Eigen::VectorXd> xref; }`, ...) hold
   the parsed values. They and their `parse` functions are generated from the
@@ -263,14 +273,33 @@ with message definitions.
   `schemas/residual/frame_placement.schema.json`. JSON Schema is what TOML
   language servers read, and what LLMs know best.
   - Allowed keywords: `type` (`object`, `number`, `integer`, `boolean`,
-    `string`, `array`), `properties`, `required`, `default`, `enum`,
-    `items`, `minItems`, `maxItems`, `description`,
-    `additionalProperties: false` (always).
+    `string`, `array`), `properties`, `required`, `default`, `enum`
+    (strings), `items`, `minItems`, `maxItems`, `minimum`,
+    `exclusiveMinimum`, `description`, `additionalProperties: false` at the
+    root of every schema, and, for the file structure (T5.2):
+    `$ref` to another structural schema and `additionalProperties:
+    {"$ref": ...}` for tables of named items (`models`, `costs`,
+    `constraints`).
+  - Numbers accept TOML integers (`weight = 1`), as JSON Schema's
+    `number` does; integers reject floats. JSON has no infinity, so a
+    default may be the string `"inf"` or `"-inf"`. **`nan` is rejected
+    everywhere** (user ruling, 2026-11-28); `inf` and `-inf` are allowed.
+  - Lower bounds (`count >= 1`, `dt > 0`, weights `>= 0`) are
+    `minimum`/`exclusiveMinimum` in the schemas (user ruling): checked on
+    load and shown by editors.
   - Extensions, prefixed `x-`: `x-size` for a vector whose size depends on
-    the model (`"nv"`, `"ndx"`, `"nu"`, `"nr"`), checked at build time;
-    `x-scalar-broadcast: true` when a scalar may stand for the vector;
-    `x-cpp-type` when the default mapping is not enough (`"pinocchio::SE3"`
-    for a pose).
+    the model (`"nx"`, `"nv"`, `"ndx"`, `"nu"`, `"nr"`), checked at build
+    time; `x-scalar-broadcast: true` when a scalar may stand for the vector
+    (C++ `std::variant<double, Eigen::VectorXd>`); `x-cpp-type` when the
+    default mapping is not enough (`"pinocchio::SE3"` for a
+    `{translation, quaternion}` pose, `"Eigen::Quaterniond"` for
+    `[x, y, z, w]`, normalised on load and rejected if its norm is more
+    than 1e-3 from 1, `"pinocchio::Motion"` for a twist `[vx, vy, vz, wx,
+    wy, wz]`); `x-family: "<family>"` for a key holding one type of that
+    family (`residual`, `activation`, ...).
+  - **Families are fixed** (user ruling, 2026-11-28): dynamics,
+    integrator, actuation, residual, activation, constraint. Downstream
+    libraries add types to these families, never new families.
 - **Generator:** `cmake/crocoddyl_toml_generate.py` (Python 3, standard
   library only), run at build time through the CMake function
   `crocoddyl_toml_add_types(<target> FAMILY <family> SCHEMAS <files...>)`.
@@ -280,8 +309,10 @@ with message definitions.
     the File format section (unknown key, wrong type or size: `ParseError`
     naming file:line:col and the key path);
   - its registration, which ties the type name to the struct and to a
-    hand-written build function
-    `std::shared_ptr<...> build(const <Struct>&, const BuildContext&)`;
+    hand-written build function. The signature depends on the family,
+    because a family needs different inputs (an activation needs `nr`, an
+    integrator the differential model and `dt`, a dynamics the costs and
+    constraints); T5.3 fixes one signature per family and records it here;
   - a `register_<target>_types()` function for the target, idempotent
     (`std::call_once`).
 

@@ -354,3 +354,21 @@ A3 are fixed or used there. Upstream real-time fixes for the R3 sites
 - Open: Python averages 2.05 SQP iterations per tick and C++ 2.23 over
   1000 ticks (G10a matches over 20 ticks): to look at if iteration counts
   matter in P10. Re-measure on the robot's onboard computer.
+
+## T5.1, T5.2 crocoddyl-toml skeleton and parsing: done (repo CT/, local main cb5024c)
+- T5.1: Gepetto-style package (jrl-cmakemodules, flake building from a
+  local recipe until gepetto/nix has one, example-adder CI, README with the
+  crocoddyl_yaml acknowledgement), BSD-3-Clause. Draft gepetto/nix recipe in
+  `workspace_cadmium/upstream_patches/gepetto-nix/` (no PR; needs a tag).
+- T5.2: schema subset + generator + CMake function, built-in schemas,
+  `Document`, `load_*`, `ParseError`, editor schema checked with taplo.
+  7/7 ctests in A and B (supervisor reran A; B cached for this commit);
+  generator deterministic; largest TU 750 MB.
+- Rulings (crocoddyl_toml.md updated): `$ref`, named tables and `x-family`
+  added to the subset; `x-size` accepts `nx`; quaternion normalisation;
+  twist order; integers accepted as numbers; mandatory dynamics and
+  integrator. User rulings (2026-11-28): actuation in both file and context
+  is a BuildError; lower bounds in the schema (`minimum`,
+  `exclusiveMinimum`); `nan` rejected; families fixed.
+- Open (user, before pushing CT/): copyright holder, maintainer in
+  package.xml, toml++ on Ubuntu 22.04.
