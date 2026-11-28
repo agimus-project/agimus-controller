@@ -68,8 +68,9 @@ parsers disagree with each other, and Python's standard library reads TOML
 
 - Repository: [github.com/loco-3d/crocoddyl-toml](https://github.com/loco-3d/crocoddyl-toml)
   (shorthand `CT/`), next to crocoddyl. It was created empty on 2026-11-25,
-  with no license yet; crocoddyl is BSD-3-Clause, and the user picks the
-  license.
+  with no license yet. **License: BSD-3-Clause** (user ruling,
+  2026-11-28), as crocoddyl. The local clone lives in
+  `workspace_cadmium/crocoddyl-toml`, outside the colcon `src/`.
 - **Packaging follows the Gepetto/loco-3d packages, not R6.** R6's plain
   CMake applies to `CPP/` only. The template is
   [gepetto/example-adder](https://github.com/gepetto/example-adder):
