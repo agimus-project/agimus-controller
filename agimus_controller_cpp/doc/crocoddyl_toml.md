@@ -243,6 +243,20 @@ std::shared_ptr<crocoddyl::ShootingProblem> build_problem(
 }  // namespace crocoddyl_toml
 ```
 
+- Building (T5.3): the terminal model gets dt 0; `control_limit` bounds the
+  controls by `±effortLimit.tail(nu)` and is not applied on the terminal
+  node (user ruling, 2026-11-28: no control there); `floating_base` needs a
+  `root_joint`; a model without constraints has no constraint manager;
+  crocoddyl's constructor errors come back as `BuildError` at the table;
+  `build_model` rejects dt < 0. The context's state, actuation and geometry
+  are shared by design; everything else is new on every call. Bounds on
+  array items go in `items`. taplo reads `nan` as null, so editors cannot
+  reject it (loading does).
+- crocoddyl bug workaround (user ruling, 2026-11-28): the file that creates
+  `ActuationModelFloatingBase` is compiled with `NDEBUG`, because that
+  class has members only without `NDEBUG` and an extern template (a Debug
+  build linked to a Release crocoddyl crashes); reported upstream, removed
+  once fixed. Downstream TUs that create it in Debug need the same.
 - In a model, `dynamics` and `integrator` are mandatory and `actuation` is
   optional. If both the file and `BuildContext` give an actuation,
   `build_model` throws `BuildError` naming the model (user ruling,
@@ -309,10 +323,24 @@ with message definitions.
     the File format section (unknown key, wrong type or size: `ParseError`
     naming file:line:col and the key path);
   - its registration, which ties the type name to the struct and to a
-    hand-written build function. The signature depends on the family,
-    because a family needs different inputs (an activation needs `nr`, an
-    integrator the differential model and `dt`, a dynamics the costs and
-    constraints); T5.3 fixes one signature per family and records it here;
+    hand-written build function, one signature per family (T5.3):
+    `std::shared_ptr<Model> build(const <Type><Family>Spec&, const
+    <Family>Args&, const Where&)`, with
+
+    | family | Model | Args |
+    |---|---|---|
+    | dynamics | `DifferentialActionModelAbstract` | context, actuation, costs, constraints (nullptr if none) |
+    | integrator | `ActionModelAbstract` | dynamics, dt |
+    | actuation | `ActuationModelAbstract` | context |
+    | residual | `ResidualModelAbstract` | context, nu |
+    | activation | `ActivationModelAbstract` | nr, residual type (messages) |
+    | constraint | `ConstraintModelAbstract` | context, nu |
+
+    `Where` (source, key path, position) gives `fail(...)` and
+    `sized(key, value, size, what)` (broadcast and size check);
+    `frame_id(state, name, where)` and `build_residual(...)` are public
+    helpers in `crocoddyl-toml/build.hpp`. The generator does not enforce
+    `x-size`: each build function calls `where.sized`;
   - a `register_<target>_types()` function for the target, idempotent
     (`std::call_once`).
 
