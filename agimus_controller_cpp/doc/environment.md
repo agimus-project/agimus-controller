@@ -233,3 +233,13 @@ container differs only in patch versions (crocoddyl 3.2.0, coal 3.0.3).
   1.2 GB with pinocchio 4 (`-O3 -g`); the headers of `test_robot_models`
   take 1.56 GB. Shared test fixtures go in their own static library to keep
   each file under 2 GB.
+- colmpc 0.4.0 does not install the headers of `StateMultibody`,
+  free-fwd dynamics and `ResidualDistanceCollision2`
+  (agimus-project/colmpc#209). Until #209 is released,
+  `agimus_controller_cpp/nix/colmpc-extra-headers.nix` copies them from the
+  same colmpc source (with #209's include-guard fix) and CMake stops with a
+  message if they are missing; ROS CI fails on them meanwhile. colmpc
+  defines its template instantiations only in its Python module, so
+  agimus_controller_cpp instantiates `colmpc::StateMultibody` and the
+  free-fwd model itself (`colmpc_state.cpp`, built with `-g1` to stay under
+  2 GB).

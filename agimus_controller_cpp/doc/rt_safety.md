@@ -271,6 +271,11 @@ counts are lower bounds. Open question (mim_solvers agent): the hook may
 count an `operator new` twice (once in `new`, once in `malloc`); ratios
 are unaffected, absolute counts may be doubled. Check in T9.
 
+Demo 08's collision OCP (colmpc, part 17): 36,850 calls (3.3 MB) per 5
+solves; besides the sites above, coal's distance computation and colmpc's
+`ResidualDistanceCollision(2)::calcDiff` temporaries, and a missing `break`
+in colmpc's `ActivationModelExp` (N = 2).
+
 To locate allocations, break on the hook's record lines between
 `start_counting` and `stop_counting` in gdb and classify each by its first
 non-`std` frame (a Python gdb script; about 10 minutes for 100 ticks).
