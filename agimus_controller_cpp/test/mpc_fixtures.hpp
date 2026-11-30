@@ -2,8 +2,8 @@
 
 // Fixtures of test_mpc.cpp: golden set G10a, the goal-reaching MPC of G10a
 // with its start-up, and the hand-built unicycle OCP of
-// agimus_controller/tests/test_mpc_unicycle.py. Defined in mpc_fixtures.cpp
-// (compile RAM, R6).
+// agimus_controller/tests/test_mpc_unicycle.py. Also the inputs of golden set
+// G5 (test_ocp_from_toml.cpp). Defined in mpc_fixtures.cpp (compile RAM, R6).
 
 #include <Eigen/Core>
 #include <chrono>
@@ -50,6 +50,18 @@ struct G10a {
 /// test/golden/g10a_mpc_goal_reaching.toml, loaded once. Throws
 /// std::runtime_error on a missing key.
 const G10a& g10a();
+
+// ---- Golden set G5, inputs only (test/golden/README.md) ---------------------
+
+struct G5Inputs {
+  OcpParams params;                                // finalized
+  std::vector<WeightedTrajectoryPoint> reference;  // n_points equal points
+  Eigen::VectorXd x0, warm_start_x, warm_start_u;
+};
+
+/// The inputs of test/golden/g5_ocp_goal_reaching.toml, loaded once. Throws
+/// std::runtime_error on a missing key.
+const G5Inputs& g5_inputs();
 
 // ---- Goal-reaching MPC on the panda (panda_ocp.hpp) -------------------------
 

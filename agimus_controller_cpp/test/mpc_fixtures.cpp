@@ -191,7 +191,42 @@ G10a load_g10a() {
   return g;
 }
 
+G5Inputs load_g5_inputs() {
+  const toml::table golden =
+      toml::parse_file(AGIMUS_GOLDEN_DIR "/g5_ocp_goal_reaching.toml");
+  G5Inputs g;
+  g.params = read_params(table(golden, "ocp_params"));
+  const toml::table& inputs = table(golden, "inputs");
+  const toml::table& ref = table(inputs, "reference");
+  const Eigen::VectorXd q = to_vector(*ref["q"].node());
+  auto point = make_trajectory_point(q.size(), q.size());
+  point.q = q;
+  point.qdot = to_vector(*ref["v"].node());
+  point.robot_effort = to_vector(*ref["tau"].node());
+  point.w_q = to_vector(*ref["w_q"].node());
+  point.w_qdot = to_vector(*ref["w_v"].node());
+  point.w_robot_effort = to_vector(*ref["w_tau"].node());
+  EndEffectorInput ee;
+  ee.frame_name = FrameName(value<std::string>(ref, "ee_frame"));
+  const toml::table& pose = table(ref, "ee_pose");
+  ee.pose = pinocchio::SE3(to_matrix(*pose["rotation"].node()),
+                           to_vector(*pose["translation"].node()));
+  ee.w_pose = to_vector(*ref["w_ee"].node());
+  point.ee_inputs.push_back(ee);
+  g.reference.assign(static_cast<std::size_t>(value<int64_t>(ref, "n_points")),
+                     point);
+  g.x0 = to_vector(*inputs["x0"].node());
+  g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
+  g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
+  return g;
+}
+
 }  // namespace
+
+const G5Inputs& g5_inputs() {
+  static const G5Inputs inputs = load_g5_inputs();
+  return inputs;
+}
 
 const G10a& g10a() {
   static const G10a golden = load_g10a();
