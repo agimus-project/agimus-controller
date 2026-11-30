@@ -419,6 +419,47 @@ TEST_CASE("build_models_from_toml: visual_servoing.toml") {
             .isApprox(expected));
 }
 
+TEST_CASE("build_models_from_toml: control_grav has an updater, no reference") {
+  const OcpFile file = load_text(R"(format = 1
+
+[models.running]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.running.costs.grav]
+residual = {type = "control_grav"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.state_reg]
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.terminal.costs.state_reg]
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[agimus]
+running_model = "running"
+terminal_model = "terminal"
+
+[agimus.running]
+update = ["grav", "state_reg"]
+)");
+  const OcpModels models =
+      build_models_from_toml(file, panda(), make_params(4, 3));
+  REQUIRE(models.running_updaters[0].costs.size() == 2);
+  CHECK(models.running_updaters[0].costs[0].rule == UpdateRule::kControlGrav);
+  // r = u - g(q) has no reference: left out of the debug references, as in
+  // the merged Python (#338).
+  CHECK(models.reference_costs == Names{"state_reg"});
+}
+
 // ---- The [agimus] lists
 // ------------------------------------------------------
 
