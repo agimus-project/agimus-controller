@@ -165,7 +165,21 @@ TEST_CASE("RobotModels (panda): invalid joint name throws") {
 TEST_CASE("RobotModels (panda): armature property") {
   const auto params = panda_params();
   const RobotModels models(params);
+  CHECK(models.armature().size() == models.robot_model().nv);
   CHECK((models.armature() == params.armature));
+}
+
+TEST_CASE("RobotModels (panda): armature follows model velocity order") {
+  // The armature is given per moving joint name and mapped to the velocity
+  // indices of the reduced model, whatever the order of the names.
+  auto params = panda_params();
+  params.moving_joint_names = {"panda_joint5", "panda_joint3", "panda_joint4"};
+  params.armature = Eigen::Vector3d(0.5, 0.3, 0.4);
+  const RobotModels models(params);
+  const Eigen::VectorXd armature = models.armature();
+  CHECK(armature.size() == models.robot_model().nv);
+  // The reduced model keeps the joint order of the full model: 3, 4, 5.
+  CHECK((armature == Eigen::Vector3d(0.3, 0.4, 0.5)));
 }
 
 TEST_CASE("RobotModels (panda): collision pairs") {

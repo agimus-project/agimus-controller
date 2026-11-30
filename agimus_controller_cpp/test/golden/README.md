@@ -82,9 +82,10 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
   previous solution has no gains (`ricatti_gains = []`); size them as zeros in
   C++. The reference is ignored by Python (the test passes `[]`).
 - Outputs: `x0`, `xs` (4 rows), `us` (3 rows) after one `generate`.
-- Pending audit A13 (B18 proposed): the terminal state is never shifted when
-  its step is longer than dt, so `outputs.xs[3] == previous_xs[3]`. If B18 is
-  accepted, C++ differs at `xs[3]` only.
+- A13 (merged upstream, PR #353): the terminal state is always extrapolated
+  by one dt with the last control after the shift loop, so
+  `outputs.xs[3]` is `previous_xs[3]` advanced by one Euler step with
+  `previous_us[2]`. C++ matches on every element.
 
 ### `g4_ocp_croco_base.toml`: `test_ocp_croco_base.py` and its pickle
 
@@ -157,7 +158,11 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
     points, and with `factors = [1]` Python's size check agrees with
     `horizon`. No B1/B2 fix is applied in the script.
   - A12 does not apply: `timesteps[0] == dt` (the shift warm start asserts
-    it). A13 does not apply: every factor is 1.
+    it). A13 (terminal state always extrapolated by one dt) applies to the
+    shift warm start inside the loop.
+  - A14 (merged upstream, PR #336): `RobotModels.armature` is placed at each
+    moving joint's velocity indices; for panda (arm joints in model order,
+    all 0.1) the values do not change.
 - Script-side fix, aliasing: `OCPBaseCroco.integrate` returns
   `runningDatas[0].xnext`, a view into crocoddyl's data, and `MPC.integrate`
   stores slices of it as the state's `q` and `v`. The next solve overwrites

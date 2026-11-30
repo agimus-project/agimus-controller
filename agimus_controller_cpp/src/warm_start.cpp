@@ -132,11 +132,10 @@ void WarmStartShiftPreviousSolution::shift() {
       // The control is kept: we are still in the segment where us[i] applies.
     }
   }
-  // A13 (B18): the terminal state of a long last step moves by one dt too.
-  if (timesteps_.back() > dt_) {
-    integrator_->calc(integrator_data_, xs[n], us[n - 1]);
-    xs[n] = integrator_data_->xnext;
-  }
+  // A13 (B18, merged upstream): the terminal state sits at the end of a step,
+  // so it always moves forward by one dt with the last control.
+  integrator_->calc(integrator_data_, xs[n], us[n - 1]);
+  xs[n] = integrator_data_->xnext;
 }
 
 Status WarmStartShiftPreviousSolution::generate(

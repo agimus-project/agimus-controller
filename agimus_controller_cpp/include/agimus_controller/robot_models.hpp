@@ -68,12 +68,16 @@ class RobotModels {
     return collision_model_;
   }
   const pinocchio::GeometryModel& visual_model() const { return visual_model_; }
-  const Eigen::VectorXd& armature() const { return params_.armature; }
+  /// Armature of size nv of the reduced robot model: the value of each moving
+  /// joint (`params().armature`, ordered like `moving_joint_names`) is placed
+  /// at the joint's velocity indices (zero elsewhere, e.g. a free flyer).
+  const Eigen::VectorXd& armature() const { return armature_; }
 
  private:
   RobotModelParameters params_;
   pinocchio::Model full_robot_model_;
   pinocchio::Model robot_model_;
+  Eigen::VectorXd armature_;
   pinocchio::GeometryModel collision_model_;
   pinocchio::GeometryModel visual_model_;
 };
