@@ -74,6 +74,9 @@ endforeach()
 # Panda fixtures of test_ocp and test_cost_updater: their own translation
 # unit, to keep each test file under the compile-RAM limit.
 add_library(agimus_panda_ocp_fixtures STATIC panda_ocp.cpp)
+# Creates crocoddyl::ActivationModelWeightedQuad: built with NDEBUG, as
+# src/ocp_builders.cpp (see the top-level CMakeLists.txt).
+set_source_files_properties(panda_ocp.cpp PROPERTIES COMPILE_OPTIONS -DNDEBUG)
 target_link_libraries(agimus_panda_ocp_fixtures PUBLIC agimus_controller_cpp)
 target_compile_definitions(
     agimus_panda_ocp_fixtures
