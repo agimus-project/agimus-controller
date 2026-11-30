@@ -6,3 +6,4 @@ agimus_controller_ros/agimus_controller_ros/trajectory_weights_parameters.py
 .direnv
 install
 log
+.claude/

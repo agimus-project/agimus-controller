@@ -202,7 +202,8 @@ P5–P6 (crocoddyl-toml and the colmpc types) can run in parallel with P2–P4.
   detected); one example `@rt` function has its `Rt*` test and passes; and
   setting `AGIMUS_RT_ABORT_ON_ALLOC=1` makes a negative test abort, which the
   ledger records.
-- **T1.3 (H) Project skill.** Write the `rt-safe-cpp` skill (a checklist that
+- **T1.3 (H) Project skill.** Write the `rt-safe-cpp` skill, in
+  `doc/skills/rt-safe-cpp.md` (a checklist that
   points to rt_safety.md, the single source of truth) with
   `mattpocock-skills:writing-for-agents`.
   **Done when** an implementer briefed with only the skill name and a task

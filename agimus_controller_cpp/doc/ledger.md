@@ -178,7 +178,8 @@ Also: ROS `setup_mpc_initial_guess` sets `_first_call = False` without
   both are ported as in Python.
 
 ## T1.3 Project skill `rt-safe-cpp`: done
-- `.claude/skills/rt-safe-cpp/SKILL.md`, model-invoked: five steps and the
+- `doc/skills/rt-safe-cpp.md` (moved from `.claude/` on 2026-11-30, user
+  ruling: no `.claude/` in the repository), five steps and the
   red-test triage, pointing to rt_safety.md for every rule. Briefs name it
   in "Rulings in force" for any task with `@rt` code; the first such
   brief (T4.2) checks the done-when (the implementer finds the rules and
@@ -437,3 +438,8 @@ Consequences for the port:
 - Open: demo 08's geometry names assume the test environment URDF
   (`panda_hand_capsule_0`, `obstacle1_capsule_0`); visual-servoing weights
   are placeholders until demo 04's file is available.
+
+## Ruling: no `.claude/` in the repository (user, 2026-11-30)
+- Plans, rules and skills live in `agimus_controller_cpp/doc/`; the
+  `rt-safe-cpp` skill is `doc/skills/rt-safe-cpp.md` and task briefs point
+  to it. `.claude/` is in `.gitignore`.

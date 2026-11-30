@@ -6,7 +6,7 @@ description: Real-time rules and allocation harness for agimus_controller_cpp. U
 # Real-time C++ in agimus_controller_cpp
 
 The single source of truth is
-[agimus_controller_cpp/doc/rt_safety.md](../../../agimus_controller_cpp/doc/rt_safety.md).
+[agimus_controller_cpp/doc/rt_safety.md](../rt_safety.md).
 This skill is the order in which to use it. An `@rt` function is proven
 RT-safe by a test that goes **red** on any allocation, free or Eigen
 malloc inside it; unproven code is not RT code.
