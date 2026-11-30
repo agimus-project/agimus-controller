@@ -412,3 +412,14 @@ Consequences for the port:
   includes A13's terminal shift, and T4.4's test drops its `xs[N]`
   exception. G5 and G10a should not change (check).
 - A17 (capsule length) stays as ported until #337 is decided.
+
+## T3.2 armature by DoF, A13 as merged, golden regeneration: done (88567d0, 2b8c238, 21e6381, 133bc14)
+- A14: `RobotModels::armature()` has size nv, values at each moving joint's
+  `idx_v` (Python's `TestRobotModelsArmatureOrder` ported).
+- A13: the shift warm start always extrapolates `xs[N]` by `dt` with
+  `us[N-1]`, as the merged Python (user: the horizon end always moves by
+  one tick).
+- Golden files regenerated from agimus-controller main 15197934: G1, G2,
+  G4, G5 data unchanged; G3 `xs[N]` and every G10a tick changed (A13).
+  C++ matches all at 0 (G4 1.6e-11 against the pickle). 165/165 in A and B
+  (supervisor reran A in full); pytest 72 passed, 9 skipped.
