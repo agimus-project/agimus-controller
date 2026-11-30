@@ -1,0 +1,52 @@
+# Hand conversion of agimus_controller/agimus_controller/ocp/ocp_goal_reaching.yaml.
+# See CONVERSION.md. Frame "universe" is Python's `id: 0`: a placeholder that
+# update_frame_from_trajectory replaces by the trajectory point's end effector.
+
+format = 1
+
+[agimus]
+running_model = "running"
+terminal_model = "terminal"
+
+[agimus.running]
+update = ["control_reg", "state_reg"]
+update_frame_from_trajectory = ["goal_tracking"]
+
+[agimus.terminal]
+update = ["state_reg"]
+update_frame_from_trajectory = ["goal_tracking"]
+
+[models.running]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.running.costs.control_reg]
+weight = 1.0
+residual = {type = "control"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.goal_tracking]
+weight = 1.0
+residual = {type = "frame_placement", frame = "universe"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.state_reg]
+weight = 1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.terminal.costs.goal_tracking]
+weight = 1.0
+residual = {type = "frame_placement", frame = "universe"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal.costs.state_reg]
+weight = 1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
