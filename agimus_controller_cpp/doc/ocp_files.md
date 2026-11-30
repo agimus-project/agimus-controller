@@ -112,6 +112,26 @@ Rules:
   joint 0 and an identity placement (lines 479-486).
 - `[problem]` is ignored: the horizon comes from `OcpParams`.
 
+### Rulings from T7.3 (2026-11-30)
+
+- **Actuation comes from the file.** Every OCP file states
+  `actuation = {type = "full"}` (Python always uses `ActuationModelFull`);
+  `build_models_from_toml` passes no actuation through `BuildContext`, so
+  there is one source (crocoddyl-toml rejects both).
+- **Order of the published references:** the order of the `[agimus]`
+  arrays of the node: `update`, then `update_frame_from_trajectory`,
+  `collision_weight_from_trajectory`, `visual_servoing`. TOML cost tables
+  have no order; arrays do. `publish_residuals` keeps its array order.
+- **Python's exp activation:** `ActivationModelExp` with exponent 1 is
+  `colmpc_exp`, with exponent 2 `colmpc_quad_exp` (no `exponent` key).
+- **Collision weights:** a cost listed in
+  `collision_weight_from_trajectory` takes `w_collision_avoidance` as its
+  scalar weight, whatever its activation (colmpc activations have no
+  weights; Python bypasses the activation update too).
+- The converted test files and the conversion rules (the spec of the future
+  YAML-to-TOML translator) are in `CPP/test/resources/ocp/` and its
+  `CONVERSION.md`.
+
 ## Building the horizon from the templates
 
 T7.2, `build_models_from_toml`:

@@ -423,3 +423,17 @@ Consequences for the port:
   G4, G5 data unchanged; G3 `xs[N]` and every G10a tick changed (A13).
   C++ matches all at 0 (G4 1.6e-11 against the pickle). 165/165 in A and B
   (supervisor reran A in full); pytest 72 passed, 9 skipped.
+
+## T7.3 Test OCP files in TOML: done (stack part 11)
+- `goal_reaching.toml`, `panda_pick_and_place.toml`,
+  `collision_avoidance.toml` (demo 08, from ocp_files.md's quote),
+  `visual_servoing.toml` (from the description; demo 04's YAML is not in
+  this repo) and `CONVERSION.md` under `CPP/test/resources/ocp/`.
+- All parse (tomllib); three validate against crocoddyl-toml's editor
+  schema; the collision file only partly (colmpc types unknown to it).
+- Rulings (ocp_files.md): actuation from the file; reference order = the
+  `[agimus]` arrays; exp exponent 1/2 = `colmpc_exp`/`colmpc_quad_exp`;
+  collision weight on the scalar weight.
+- Open: demo 08's geometry names assume the test environment URDF
+  (`panda_hand_capsule_0`, `obstacle1_capsule_0`); visual-servoing weights
+  are placeholders until demo 04's file is available.
