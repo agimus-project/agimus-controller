@@ -41,6 +41,7 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
     list(
         APPEND AGIMUS_TESTS
         test_colmpc_activations
+        test_colmpc_collision2
         test_colmpc_residuals
         test_ocp_colmpc
     )
@@ -110,15 +111,22 @@ endforeach()
 
 # The colmpc tests build colmpc models by hand (colmpc is a private
 # dependency of the library). Fixtures of the type tests: their own
-# translation unit (compile RAM).
+# translation unit (compile RAM). colmpc's StateMultibody and free forward
+# dynamics are instantiated in the library (src/toml_types/colmpc_state.cpp,
+# colmpc_dynamics.cpp).
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
     add_library(agimus_colmpc_fixtures STATIC colmpc_fixtures.cpp)
     target_link_libraries(
         agimus_colmpc_fixtures
-        PUBLIC agimus_panda_ocp_fixtures doctest::doctest
+        PUBLIC agimus_panda_ocp_fixtures doctest::doctest colmpc::colmpc
     )
     target_compile_options(agimus_colmpc_fixtures PRIVATE -Wall -Wextra)
-    foreach(test_name test_colmpc_activations test_colmpc_residuals)
+    foreach(
+        test_name
+        test_colmpc_activations
+        test_colmpc_collision2
+        test_colmpc_residuals
+    )
         target_link_libraries(
             ${test_name}
             PRIVATE agimus_colmpc_fixtures colmpc::colmpc
@@ -128,6 +136,22 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         test_ocp_colmpc
         PRIVATE agimus_panda_ocp_fixtures colmpc::colmpc
     )
+    # Temporary (colmpc#209): the colmpc headers that colmpc 0.4.0 does not
+    # install (top-level CMakeLists.txt).
+    foreach(
+        target
+        agimus_colmpc_fixtures
+        test_colmpc_activations
+        test_colmpc_collision2
+        test_colmpc_residuals
+        test_ocp_colmpc
+    )
+        target_include_directories(
+            ${target}
+            SYSTEM
+            PRIVATE ${AGIMUS_COLMPC_EXTRA_INCLUDE_DIR}
+        )
+    endforeach()
 endif()
 
 # Fixtures of test_mpc (golden set G10a, goal-reaching MPC, unicycle) and the
@@ -161,7 +185,19 @@ foreach(test_name test_ocp test_ocp_builders test_ocp_params test_warm_start)
     )
 endforeach()
 
-foreach(test_name test_ocp_definition test_ocp_from_toml test_toml_parity)
+set(AGIMUS_OCP_FILE_TESTS
+    test_ocp_definition
+    test_ocp_from_toml
+    test_toml_parity
+)
+if(AGIMUS_CONTROLLER_WITH_COLMPC)
+    # The collision_avoidance.toml case needs the colmpc types.
+    target_compile_definitions(
+        test_ocp_definition
+        PRIVATE AGIMUS_CONTROLLER_WITH_COLMPC
+    )
+endif()
+foreach(test_name ${AGIMUS_OCP_FILE_TESTS})
     target_compile_definitions(
         ${test_name}
         PRIVATE

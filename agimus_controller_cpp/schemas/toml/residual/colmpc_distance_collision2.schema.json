@@ -1,0 +1,19 @@
+{
+  "description": "Distance between two objects of the collision model (colmpc::ResidualDistanceCollision2, nr = 1), read from the distances that the colmpc_free_fwd dynamics computes: needs colmpc's state and dynamics = {type = \"colmpc_free_fwd\"} in its model. Their pair is added to the collision model if it is not there.",
+  "type": "object",
+  "properties": {
+    "geometry_1": {
+      "description": "Name of the first object in the collision model.",
+      "type": "string"
+    },
+    "geometry_2": {
+      "description": "Name of the second object in the collision model.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "geometry_1",
+    "geometry_2"
+  ],
+  "additionalProperties": false
+}

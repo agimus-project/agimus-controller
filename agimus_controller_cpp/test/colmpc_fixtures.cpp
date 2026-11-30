@@ -5,6 +5,8 @@
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <colmpc/free-fwddyn.hpp>
+#include <colmpc/multibody.hpp>
 #include <crocoddyl/core/constraints/constraint-manager.hpp>
 #include <crocoddyl/core/costs/cost-sum.hpp>
 #include <crocoddyl/core/integrator/euler.hpp>
@@ -30,12 +32,13 @@ double max_abs(const Eigen::MatrixXd& a, const Eigen::MatrixXd& b) {
 
 }  // namespace
 
-crocoddyl_toml::Document load(const std::string& model_tables) {
+crocoddyl_toml::Document load(const std::string& model_tables,
+                              const std::string& dynamics) {
   agimus_controller_cpp::register_agimus_controller_cpp_types();
   return crocoddyl_toml::load_string(R"(format = 1
 
 [models.m]
-dynamics = {type = "free_fwd"}
+dynamics = {type = ")" + dynamics + R"("}
 integrator = {type = "euler"}
 actuation = {type = "full"}
 )" + model_tables,
@@ -51,6 +54,29 @@ std::shared_ptr<crocoddyl::StateMultibody> panda_state() {
 std::shared_ptr<pinocchio::GeometryModel> panda_geometry() {
   return std::make_shared<pinocchio::GeometryModel>(
       agimus_controller::test::panda_with_obstacle().collision_model());
+}
+
+std::shared_ptr<colmpc::StateMultibody> colmpc_state(
+    const std::shared_ptr<pinocchio::GeometryModel>& geometry) {
+  return std::make_shared<colmpc::StateMultibody>(
+      std::make_shared<pinocchio::Model>(
+          agimus_controller::test::panda_with_obstacle().robot_model()),
+      geometry);
+}
+
+std::shared_ptr<crocoddyl::ActionModelAbstract> hand_built_colmpc(
+    const std::shared_ptr<colmpc::StateMultibody>& state,
+    const std::shared_ptr<crocoddyl::CostModelSum>& costs,
+    std::shared_ptr<crocoddyl::ConstraintModelManager> constraints) {
+  auto actuation = std::make_shared<crocoddyl::ActuationModelFull>(state);
+  if (constraints == nullptr) {
+    constraints = std::make_shared<crocoddyl::ConstraintModelManager>(
+        state, actuation->get_nu());
+  }
+  return std::make_shared<crocoddyl::IntegratedActionModelEuler>(
+      std::make_shared<colmpc::DifferentialActionModelFreeFwdDynamics>(
+          state, actuation, costs, constraints),
+      kDt);
 }
 
 std::shared_ptr<crocoddyl::ActionModelAbstract> hand_built(
@@ -105,6 +131,11 @@ const crocoddyl::CostModelSum& costs_of(
 
 std::string collision_residual(const std::string& g1, const std::string& g2) {
   return R"({type = "colmpc_distance_collision", geometry_1 = ")" + g1 +
+         R"(", geometry_2 = ")" + g2 + R"("})";
+}
+
+std::string collision2_residual(const std::string& g1, const std::string& g2) {
+  return R"({type = "colmpc_distance_collision2", geometry_1 = ")" + g1 +
          R"(", geometry_2 = ")" + g2 + R"("})";
 }
 
