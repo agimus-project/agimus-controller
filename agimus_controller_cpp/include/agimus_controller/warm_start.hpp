@@ -62,9 +62,8 @@ class WarmStartReference : public WarmStart {
 /// solution by one dt. A step longer than dt is advanced by one dt with the
 /// integrator, keeping its control.
 ///
-/// Behaviour change A13 (B18): after the loop, if the last step is longer
-/// than dt, the terminal state xs[N] is advanced by one dt step with
-/// us.back() as well. Python leaves it unshifted.
+/// A13 (B18, merged upstream): after the loop, the terminal state xs[N] is
+/// always advanced by one dt step with us.back().
 class WarmStartShiftPreviousSolution : public WarmStart {
  public:
   /// Setup: builds the integrator and sizes the copy of the previous
