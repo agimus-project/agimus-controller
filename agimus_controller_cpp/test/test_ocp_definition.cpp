@@ -148,15 +148,40 @@ TEST_CASE("OcpDefinition visual_servoing.toml") {
   CHECK_FALSE(d.rolling_buffer);
 }
 
-// P6 registers colmpc_exp, colmpc_quad_exp and colmpc_distance_collision,
-// but not colmpc_free_fwd nor colmpc_distance_collision2: colmpc 0.4.0 does
-// not install their headers. To be flipped into a parse of the file, with the
-// checks of its [agimus] table, once they are registered.
-TEST_CASE(
-    "OcpDefinition collision_avoidance.toml: colmpc types not registered") {
+// Demo 08: colmpc_free_fwd dynamics and a colmpc_distance_collision2
+// constraint in both models; the frame costs follow their own frame.
+#ifdef AGIMUS_CONTROLLER_WITH_COLMPC
+TEST_CASE("OcpDefinition collision_avoidance.toml") {
+  const OcpFile file = load_ocp_file(resource("collision_avoidance.toml"));
+  const auto& d = file.definition;
+  CHECK(d.running_model == "running");
+  CHECK(d.terminal_model == "terminal");
+  CHECK(d.running.update == Names{"control_reg", "state_reg",
+                                  "target_pose_tracking",
+                                  "target_rotation_tracking"});
+  CHECK(d.terminal.update ==
+        Names{"state_reg", "target_pose_tracking", "target_rotation_tracking"});
+  for (const auto* node : {&d.running, &d.terminal}) {
+    CHECK(node->update_frame_from_trajectory.empty());
+    CHECK(node->collision_weight_from_trajectory.empty());
+    CHECK(node->publish_residuals.empty());
+    CHECK(node->visual_servoing.empty());
+  }
+  CHECK_FALSE(d.rolling_buffer);
+  for (const char* name : {"running", "terminal"}) {
+    CAPTURE(name);
+    const auto& model = file.document.models.at(name);
+    CHECK(model.dynamics.type == "colmpc_free_fwd");
+    REQUIRE(model.constraints.count("collision") == 1);
+    CHECK(model.constraints.at("collision").constraint.type == "residual");
+  }
+}
+#else
+TEST_CASE("OcpDefinition collision_avoidance.toml: colmpc types not built") {
   CHECK_THROWS_CONTAINING(load_ocp_file(resource("collision_avoidance.toml")),
                           ParseError, "colmpc_free_fwd");
 }
+#endif
 
 TEST_CASE("OcpDefinition missing file") {
   CHECK_THROWS_AS(load_ocp_file(resource("does_not_exist.toml")), ParseError);

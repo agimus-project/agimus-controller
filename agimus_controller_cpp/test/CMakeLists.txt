@@ -38,6 +38,7 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
     list(
         APPEND AGIMUS_TESTS
         test_colmpc_activations
+        test_colmpc_collision2
         test_colmpc_residuals
         test_ocp_colmpc
     )
@@ -108,12 +109,13 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
     add_library(agimus_colmpc_fixtures STATIC colmpc_fixtures.cpp)
     target_link_libraries(
         agimus_colmpc_fixtures
-        PUBLIC agimus_panda_ocp_fixtures doctest::doctest
+        PUBLIC agimus_panda_ocp_fixtures doctest::doctest colmpc::colmpc
     )
     jrl_target_set_default_compile_options(agimus_colmpc_fixtures PRIVATE)
     foreach(
         test_name
         test_colmpc_activations
+        test_colmpc_collision2
         test_colmpc_residuals
         test_ocp_colmpc
     )
@@ -158,6 +160,13 @@ foreach(test_name test_ocp test_ocp_builders test_ocp_params test_warm_start)
     )
 endforeach()
 
+if(AGIMUS_CONTROLLER_WITH_COLMPC)
+    # The collision_avoidance.toml case needs the colmpc types.
+    target_compile_definitions(
+        test_ocp_definition
+        PRIVATE AGIMUS_CONTROLLER_WITH_COLMPC
+    )
+endif()
 foreach(test_name test_ocp_definition test_ocp_from_toml)
     target_compile_definitions(
         ${test_name}
