@@ -38,7 +38,12 @@ set(AGIMUS_TESTS
     test_warm_start
 )
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
-    list(APPEND AGIMUS_TESTS test_colmpc_activations test_colmpc_residuals)
+    list(
+        APPEND AGIMUS_TESTS
+        test_colmpc_activations
+        test_colmpc_residuals
+        test_ocp_colmpc
+    )
 endif()
 foreach(test_name ${AGIMUS_TESTS})
     add_executable(${test_name} ${test_name}.cpp)
@@ -119,6 +124,10 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
             PRIVATE agimus_colmpc_fixtures colmpc::colmpc
         )
     endforeach()
+    target_link_libraries(
+        test_ocp_colmpc
+        PRIVATE agimus_panda_ocp_fixtures colmpc::colmpc
+    )
 endif()
 
 # Fixtures of test_mpc (golden set G10a, goal-reaching MPC, unicycle) and the
