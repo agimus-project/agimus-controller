@@ -402,9 +402,8 @@ def g3() -> None:
                     "Previous solution = crocoddyl rollout of inputs.previous_us from x = 0 "
                     "through OCPCrocoGoalReaching's running models; ricatti_gains empty "
                     "in Python (size them as zeros in C++).",
-                    "Pending audit A13 (B18 proposed): the terminal state xs[N] is never "
-                    "shifted when its step > dt; outputs.xs[N] equals previous_xs[N]. "
-                    "If B18 is accepted, C++ differs at xs[N] only.",
+                    "A13 (merged upstream): the terminal state xs[N] is always "
+                    "extrapolated by one dt with us[N-1] after the shift loop.",
                     "The shift integrator is Euler over free forward dynamics with "
                     "armature, step dt = timesteps[0].",
                 ],
@@ -834,7 +833,8 @@ def g10a() -> None:
                     "the solve (MPC.run ignores current_time_ns, audit A3).",
                     "A12 does not apply: timesteps[0] == dt (the shift warm start requires "
                     "it).",
-                    "A13 does not apply: every factor is 1.",
+                    "A13 (terminal state always extrapolated by one dt) applies to the shift "
+                    "warm start inside the loop.",
                     "Aliasing fix in the script: MPC.integrate returns views of "
                     "runningDatas[0].xnext; q and v are copied right after integrate, "
                     "otherwise the next solve would overwrite the state before it is "
