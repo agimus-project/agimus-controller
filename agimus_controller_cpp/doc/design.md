@@ -285,8 +285,8 @@ own object, because references differ per node.
   Wrong sizes return false without solving (crocoddyl would throw). Debug
   residuals need Euler nodes over `FreeFwdDynamics` (other node types throw
   at setup until P6/P8 add them); `running_updaters` may be empty
-  (hand-built problems). The `kControlGrav` debug reference is empty (B4;
-  Python publishes the unused `robot_effort`).
+  (hand-built problems). `control_grav` costs have no debug reference and
+  are left out of `reference_costs`, as the merged Python (#338).
 - `bool solve_without_limits(...)` takes the same arguments with 1000
   iterations and no timeout. It is the initial solve, so it is setup, not
   `@rt`.
@@ -342,7 +342,7 @@ struct NodeUpdater { std::vector<CostUpdater> costs; /* + soft contact in P8 */ 
 CostUpdater make_cost_updater(UpdateRule, crocoddyl::CostModelSum&,
     std::string_view cost_name, const pinocchio::Model&,
     std::string_view frame = {}, bool frame_from_trajectory = false,
-    std::size_t transform_index = 0);
+    std::size_t transform_index = 0, bool never_switch_off = false);
 ```
 
 `apply` takes a non-const `NodeUpdater`: it updates the frame cache. With a
@@ -447,6 +447,22 @@ Rules (Python source: `PY/ocp/ocp_croco_generic.py`, the `update` methods):
   (P7) is described in ocp_files.md.
 - Both apply `robot_models.armature()` to every differential model, and set
   the per-node dt from `OcpParams::timesteps` and dt 0 on the terminal model.
+- `build_models_from_toml` (T7.2): one `crocoddyl_toml::build_model` per
+  running node with its dt, terminal with dt 0, armature on every node
+  (Euler over `free_fwd`; colmpc in P6); BuildContext with a
+  `StateMultibody` over the reduced model, no actuation (the file gives it),
+  and a shared copy of the collision model only when a template has a
+  collision residual (cost or residual constraint). Updaters from the
+  `[agimus]` lists; a cost listed twice keeps its first position and the
+  more specific list sets its rule; each `visual_servoing` (world, object)
+  pair is stored once in `input_transforms` (the world frame must be fixed
+  to the universe, as Python). `reference_costs` = updated running costs
+  except collision and `control_grav`, in `[agimus]` array order;
+  `residual_costs` = `publish_residuals`, never switched off by B10
+  (`never_switch_off`); costs without an updater and zero weight start
+  inactive. A node cannot use both `update_frame_from_trajectory` and
+  `visual_servoing` (one end-effector input vs a `<frame>_vs` input; Python
+  has the same limit). `rolling_buffer` is copied; `Ocp` throws until T8.3.
 - `build_goal_reaching_models` leaves `geometry` null and `reference_costs`
   and `residual_costs` empty (Python's goal-reaching class has no debug
   references). Every node, terminal included, follows the frame of its own
