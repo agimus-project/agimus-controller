@@ -17,12 +17,12 @@
   <depend>mim_solvers</depend>
   <depend>pinocchio</depend>
 
-  <!-- The doctest and tomlplusplus rosdep keys are proposed to ros/rosdistro;
+  <!-- The doctest-dev and libtomlplusplus-dev rosdep keys are proposed to ros/rosdistro (#55853, #55854);
        until they exist, CI skips them and installs the packages itself. -->
-  <test_depend>doctest</test_depend>
+  <test_depend>doctest-dev</test_depend>
   <test_depend>example_robot_descriptions</test_depend>
   <test_depend>python3</test_depend>
-  <test_depend>tomlplusplus</test_depend>
+  <test_depend>libtomlplusplus-dev</test_depend>
 
   <export>
     <build_type>cmake</build_type>
