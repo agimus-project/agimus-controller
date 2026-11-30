@@ -2,7 +2,8 @@
 
 // Fixtures of test_mpc.cpp: mpc_goal_reaching.toml, the goal-reaching MPC of
 // that file with its start-up, and the hand-built unicycle OCP of
-// agimus_controller/tests/test_mpc_unicycle.py. Defined in mpc_fixtures.cpp
+// agimus_controller/tests/test_mpc_unicycle.py. Also the inputs of
+// ocp_goal_reaching.toml (test_ocp_from_toml.cpp). Defined in mpc_fixtures.cpp
 // (compile RAM, R6).
 
 #include <Eigen/Core>
@@ -50,6 +51,18 @@ struct MpcGoalReachingData {
 /// test/python_data/mpc_goal_reaching.toml, loaded once. Throws
 /// std::runtime_error on a missing key.
 const MpcGoalReachingData& mpc_goal_reaching_data();
+
+// ---- ocp_goal_reaching.toml, inputs only (test/python_data/README.md) -------
+
+struct GoalReachingData {
+  OcpParams params;                                // finalized
+  std::vector<WeightedTrajectoryPoint> reference;  // n_points equal points
+  Eigen::VectorXd x0, warm_start_x, warm_start_u;
+};
+
+/// The inputs of test/python_data/ocp_goal_reaching.toml, loaded once. Throws
+/// std::runtime_error on a missing key.
+const GoalReachingData& goal_reaching_data();
 
 // ---- Goal-reaching MPC on the panda (panda_ocp.hpp) -------------------------
 
