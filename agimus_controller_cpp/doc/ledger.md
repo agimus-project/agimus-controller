@@ -517,3 +517,21 @@ Consequences for the port:
   message string; `ResidualDistanceCollision::calcDiff` temporaries;
   `ActivationModelExp` N = 2 has no `break` (allocates). Also: its
   converting constructor drops `alpha_`.
+
+## P6 done (stack parts 16 and 17, #376 and #378)
+- Part 17: `colmpc_free_fwd`, `colmpc_distance_collision2`; colmpc's
+  `StateMultibody` on the shared `OcpModels::geometry` when a file uses
+  them; `colmpc_distance_collision2` under other dynamics is a setup error
+  (checked in `build_models_from_toml`; crocoddyl-toml unchanged). Demo 08's
+  collision OCP loads, builds and solves (constraint active, residual =
+  coal distance). G7 (T7.4) matches Python at 0. 228/228 in A and B
+  (supervisor reran both); pytest 72 passed, 9 skipped.
+- Temporary nix derivation for the missing colmpc headers (environment.md);
+  remove when colmpc#209 is released.
+- colmpc bugs to report: a free-fwd model without constraints segfaults
+  (agimus passes an empty manager); instantiations only in the Python
+  module. G7's generator applies #377's mapping fix (Python asserts
+  without it).
+- Compile RAM: test_colmpc_residuals.cpp 1.98 GB and
+  test_colmpc_collision2.cpp 1.95 GB at -O3 -g: split before adding.
+- P7 is complete (T7.1–T7.5 including G7). Next: P8 force feedback.
