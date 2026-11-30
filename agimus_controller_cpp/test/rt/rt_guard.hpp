@@ -5,6 +5,12 @@
 // CHECK_RT_SAFE(stmt)   stmt must not allocate or free (counted by the hook in
 //                       allocation_hook.cpp). An Eigen allocation in code
 //                       compiled with EIGEN_RUNTIME_NO_MALLOC aborts instead.
+// CHECK_RT_SAFE_KNOWN_VIOLATION(stmt)  as CHECK_RT_SAFE, for a statement with a
+//                       known third-party allocation (doc/rt_safety.md, Known
+//                       violations): it only counts, without forbidding Eigen
+//                       allocations, so that Eigen code compiled into the test
+//                       reports instead of aborting the process. Use it only
+//                       in tests marked doctest::may_fail().
 // CHECK_ALLOCATES(stmt) stmt must allocate or free (negative tests).
 // CHECK_ABORTS(stmt)    stmt must abort (Eigen asserts); runs in a fork. The
 //                       statement cannot use the test's local variables.
@@ -29,11 +35,11 @@ void start_counting() noexcept;
 AllocationCount stop_counting() noexcept;
 AllocationCount current_count() noexcept;
 
-/// Counts allocations of this thread and forbids Eigen allocations while
-/// alive.
+/// Counts allocations of this thread while alive and, unless told otherwise,
+/// forbids Eigen allocations (EIGEN_RUNTIME_NO_MALLOC builds).
 class ScopedRtGuard {
  public:
-  ScopedRtGuard() noexcept;
+  explicit ScopedRtGuard(bool forbid_eigen_malloc = true) noexcept;
   ~ScopedRtGuard();
   ScopedRtGuard(const ScopedRtGuard&) = delete;
   ScopedRtGuard& operator=(const ScopedRtGuard&) = delete;
@@ -42,6 +48,7 @@ class ScopedRtGuard {
   std::size_t bytes() const noexcept { return current_count().bytes; }
 
  private:
+  bool forbid_eigen_malloc_ = true;
   bool eigen_malloc_was_allowed_ = true;
 };
 
@@ -51,13 +58,16 @@ bool aborts(void (*fn)(void*), void* context);
 
 }  // namespace agimus_controller::test
 
-#define AGIMUS_RT_COUNT_(count_var, ...)                       \
-  ::agimus_controller::test::AllocationCount count_var;        \
-  {                                                            \
-    ::agimus_controller::test::ScopedRtGuard agimus_rt_guard_; \
-    __VA_ARGS__;                                               \
-    count_var = ::agimus_controller::test::current_count();    \
+#define AGIMUS_RT_COUNT_FORBID_(count_var, forbid_eigen, ...)                \
+  ::agimus_controller::test::AllocationCount count_var;                      \
+  {                                                                          \
+    ::agimus_controller::test::ScopedRtGuard agimus_rt_guard_(forbid_eigen); \
+    __VA_ARGS__;                                                             \
+    count_var = ::agimus_controller::test::current_count();                  \
   }
+
+#define AGIMUS_RT_COUNT_(count_var, ...) \
+  AGIMUS_RT_COUNT_FORBID_(count_var, true, __VA_ARGS__)
 
 #define CHECK_RT_SAFE(...)                                                 \
   do {                                                                     \
@@ -66,6 +76,15 @@ bool aborts(void (*fn)(void*), void* context);
                   "RT violation in `" #__VA_ARGS__ "`: "                   \
                       << agimus_rt_count_.calls << " allocation call(s), " \
                       << agimus_rt_count_.bytes << " bytes");              \
+  } while (0)
+
+#define CHECK_RT_SAFE_KNOWN_VIOLATION(...)                                    \
+  do {                                                                        \
+    AGIMUS_RT_COUNT_FORBID_(agimus_rt_count_, false, __VA_ARGS__)             \
+    CHECK_MESSAGE(agimus_rt_count_.calls == 0u,                               \
+                  "RT violation (known, third party) in `" #__VA_ARGS__ "`: " \
+                      << agimus_rt_count_.calls << " allocation call(s), "    \
+                      << agimus_rt_count_.bytes << " bytes");                 \
   } while (0)
 
 #define CHECK_ALLOCATES(...)                                       \

@@ -9,10 +9,13 @@
 
 namespace agimus_controller::test {
 
-ScopedRtGuard::ScopedRtGuard() noexcept {
+ScopedRtGuard::ScopedRtGuard(bool forbid_eigen_malloc) noexcept
+    : forbid_eigen_malloc_(forbid_eigen_malloc) {
 #ifdef EIGEN_RUNTIME_NO_MALLOC
-  eigen_malloc_was_allowed_ = Eigen::internal::is_malloc_allowed();
-  Eigen::internal::set_is_malloc_allowed(false);
+  if (forbid_eigen_malloc_) {
+    eigen_malloc_was_allowed_ = Eigen::internal::is_malloc_allowed();
+    Eigen::internal::set_is_malloc_allowed(false);
+  }
 #endif
   start_counting();
 }
@@ -20,7 +23,9 @@ ScopedRtGuard::ScopedRtGuard() noexcept {
 ScopedRtGuard::~ScopedRtGuard() {
   stop_counting();
 #ifdef EIGEN_RUNTIME_NO_MALLOC
-  Eigen::internal::set_is_malloc_allowed(eigen_malloc_was_allowed_);
+  if (forbid_eigen_malloc_) {
+    Eigen::internal::set_is_malloc_allowed(eigen_malloc_was_allowed_);
+  }
 #endif
 }
 

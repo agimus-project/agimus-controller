@@ -587,7 +587,7 @@ void rt_run_100_ticks(int n_threads) {
   REQUIRE(m.mpc->push_back(points[0]) == Status::kOk);
 
   Status s[kTicks][3] = {};
-  CHECK_RT_SAFE(for (int k = 0; k < kTicks; ++k) {
+  CHECK_RT_SAFE_KNOWN_VIOLATION(for (int k = 0; k < kTicks; ++k) {
     s[k][0] = m.mpc->run(state, state.time);
     s[k][1] = m.mpc->integrate(state, m.ocp->results().feed_forward_terms[0]);
     s[k][2] = m.mpc->push_back(points[static_cast<std::size_t>(k) + 1]);
