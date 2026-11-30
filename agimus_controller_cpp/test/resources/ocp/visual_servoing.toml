@@ -1,0 +1,60 @@
+# Visual-servoing OCP. Agimus-demos demo 04's YAML is not in this repository,
+# so this file is built from ocp_files.md's visual_servoing description (see
+# CONVERSION.md): regularisation costs plus one placement cost on the camera
+# or end-effector frame whose reference is world_T_object (from the vision
+# input) times the trajectory's object_T_frame (end effector "<frame>_vs").
+# "universe" has parent joint 0 and an identity placement, as the world frame
+# must.
+
+format = 1
+
+[agimus]
+running_model = "running"
+terminal_model = "terminal"
+
+[agimus.running]
+update = ["control_reg", "state_reg"]
+visual_servoing = [
+  {cost = "visual_servoing", world_frame = "universe", object_frame = "object"}
+]
+
+[agimus.terminal]
+update = ["state_reg"]
+visual_servoing = [
+  {cost = "visual_servoing", world_frame = "universe", object_frame = "object"}
+]
+
+[models.running]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.running.costs.control_reg]
+weight = 1.0
+residual = {type = "control"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.state_reg]
+weight = 1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.visual_servoing]
+weight = 1.0
+residual = {type = "frame_placement", frame = "panda_hand_tcp"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.terminal.costs.state_reg]
+weight = 1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal.costs.visual_servoing]
+weight = 1.0
+residual = {type = "frame_placement", frame = "panda_hand_tcp"}
+activation = {type = "weighted_quad", weights = 1.0}
