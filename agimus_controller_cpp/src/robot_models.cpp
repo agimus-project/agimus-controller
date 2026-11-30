@@ -284,6 +284,18 @@ RobotModels::RobotModels(RobotModelParameters params)
         pinocchio::CollisionPair(collision_model_.getGeometryId(name1),
                                  collision_model_.getGeometryId(name2)));
   }
+
+  // Armature: one value per moving joint (zip, like Python), placed at the
+  // joint's velocity indices in the reduced model.
+  armature_ = Eigen::VectorXd::Zero(robot_model_.nv);
+  const auto n_values = std::min<Eigen::Index>(
+      static_cast<Eigen::Index>(params_.moving_joint_names.size()),
+      params_.armature.size());
+  for (Eigen::Index i = 0; i < n_values; ++i) {
+    const auto& joint = robot_model_.joints[robot_model_.getJointId(
+        params_.moving_joint_names[static_cast<std::size_t>(i)])];
+    armature_.segment(joint.idx_v(), joint.nv()).setConstant(params_.armature[i]);
+  }
 }
 
 }  // namespace agimus_controller
