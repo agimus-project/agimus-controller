@@ -100,9 +100,9 @@ OcpParams read_params(const toml::table& tp) {
   return p;
 }
 
-MpcGoalReachingData load_mpc_goal_reaching_data() {
+MpcGoalReachingData load_mpc_goal_reaching_data(const char* file) {
   const toml::table python_data =
-      toml::parse_file(AGIMUS_PYTHON_DATA_DIR "/mpc_goal_reaching.toml");
+      toml::parse_file(std::string(AGIMUS_PYTHON_DATA_DIR) + "/" + file);
   MpcGoalReachingData g;
   g.params = read_params(table(python_data, "ocp_params"));
   const toml::table& inputs = table(python_data, "inputs");
@@ -189,9 +189,26 @@ MpcGoalReachingData load_mpc_goal_reaching_data() {
   return g;
 }
 
-GoalReachingData load_goal_reaching_data() {
+PythonSolution read_solution(const toml::table& outputs) {
+  PythonSolution s;
+  s.problem_solved = value<bool>(outputs, "problem_solved");
+  s.iterations = static_cast<int>(value<int64_t>(outputs, "iterations"));
+  s.qp_iterations = static_cast<int>(value<int64_t>(outputs, "qp_iterations"));
+  s.kkt = value<double>(outputs, "kkt");
+  s.xs = to_vectors(array(outputs, "xs"));
+  s.us = to_vectors(array(outputs, "us"));
+  s.K0 = to_matrix(*outputs["K0"].node());
+  return s;
+}
+
+pinocchio::SE3 read_se3(const toml::table& t) {
+  return pinocchio::SE3(to_matrix(*t["rotation"].node()),
+                        to_vector(*t["translation"].node()));
+}
+
+GoalReachingData load_goal_reaching_data(const char* file) {
   const toml::table python_data =
-      toml::parse_file(AGIMUS_PYTHON_DATA_DIR "/ocp_goal_reaching.toml");
+      toml::parse_file(std::string(AGIMUS_PYTHON_DATA_DIR) + "/" + file);
   GoalReachingData g;
   g.params = read_params(table(python_data, "ocp_params"));
   const toml::table& inputs = table(python_data, "inputs");
@@ -216,16 +233,86 @@ GoalReachingData load_goal_reaching_data() {
   g.x0 = to_vector(*inputs["x0"].node());
   g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
   g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
+  g.solution = read_solution(table(python_data, "outputs"));
+  return g;
+}
+
+VisualServoingData load_visual_servoing_data() {
+  const toml::table python_data =
+      toml::parse_file(AGIMUS_PYTHON_DATA_DIR "/ocp_visual_servoing.toml");
+  VisualServoingData g;
+  g.params = read_params(table(python_data, "ocp_params"));
+  const toml::table& inputs = table(python_data, "inputs");
+  g.x0 = to_vector(*inputs["x0"].node());
+  g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
+  g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
+  const toml::table& tf = table(inputs, "input_transform");
+  g.world_frame = value<std::string>(tf, "world_frame");
+  g.object_frame = value<std::string>(tf, "object_frame");
+  g.world_T_object = read_se3(table(tf, "pose"));
+
+  const toml::table& ref = table(inputs, "reference");
+  const Eigen::VectorXd q = to_vector(*ref["q"].node());
+  auto point = make_trajectory_point(q.size(), q.size());
+  point.q = q;
+  point.qdot = to_vector(*ref["v"].node());
+  point.robot_effort = to_vector(*ref["tau"].node());
+  point.w_q = to_vector(*ref["w_q"].node());
+  point.w_qdot = to_vector(*ref["w_v"].node());
+  point.w_robot_effort = to_vector(*ref["w_tau"].node());
+  EndEffectorInput ee;
+  ee.frame_name = FrameName(value<std::string>(ref, "ee_frame"));
+  ee.w_pose = to_vector(*ref["w_ee"].node());
+  point.ee_inputs.push_back(ee);
+  const toml::array& poses = array(ref, "object_t_frame");
+  if (poses.size() !=
+      static_cast<std::size_t>(value<int64_t>(ref, "n_points"))) {
+    missing("reference size");
+  }
+  for (const toml::node& pose : poses) {
+    const toml::table* t = pose.as_table();
+    if (t == nullptr) missing("object_t_frame");
+    point.ee_inputs[0].pose = read_se3(*t);
+    g.reference.push_back(point);
+  }
+
+  const toml::table& outputs = table(python_data, "outputs");
+  g.solution = read_solution(outputs);
+  g.reference_node1 = read_se3(table(outputs, "reference_node1"));
+  const toml::table& missing_tf = table(python_data, "missing_transform");
+  g.missing_transform_exception =
+      value<std::string>(missing_tf, "python_exception");
+  g.reference_zero_weights_node1 =
+      read_se3(table(missing_tf, "reference_zero_weights_node1"));
   return g;
 }
 
 const GoalReachingData& goal_reaching_data() {
-  static const GoalReachingData inputs = load_goal_reaching_data();
+  static const GoalReachingData inputs =
+      load_goal_reaching_data("ocp_goal_reaching.toml");
   return inputs;
 }
 
+const GoalReachingData& goal_reaching_generic_data() {
+  static const GoalReachingData data =
+      load_goal_reaching_data("ocp_goal_reaching_generic.toml");
+  return data;
+}
+
+const VisualServoingData& visual_servoing_data() {
+  static const VisualServoingData data = load_visual_servoing_data();
+  return data;
+}
+
 const MpcGoalReachingData& mpc_goal_reaching_data() {
-  static const MpcGoalReachingData data = load_mpc_goal_reaching_data();
+  static const MpcGoalReachingData data =
+      load_mpc_goal_reaching_data("mpc_goal_reaching.toml");
+  return data;
+}
+
+const MpcGoalReachingData& mpc_goal_reaching_generic_data() {
+  static const MpcGoalReachingData data =
+      load_mpc_goal_reaching_data("mpc_goal_reaching_generic.toml");
   return data;
 }
 
