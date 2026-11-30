@@ -235,7 +235,12 @@ test fails and the allocation is not in `CPP/` code:
 
 An `Rt*` test that is red only inside third-party code, with a confirmed
 backtrace, carries `* doctest::may_fail()` and the comment
-`// R3: third-party allocation`, and is listed here. It still runs, and its
+`// R3: third-party allocation`, uses `CHECK_RT_SAFE_KNOWN_VIOLATION`
+instead of `CHECK_RT_SAFE` for the offending statement, and is listed here.
+That macro only counts: it does not forbid Eigen allocations, because with
+some builds of the libraries (ROS binaries) their Eigen code is compiled
+into the test with `EIGEN_RUNTIME_NO_MALLOC`, and the Eigen assertion would
+abort the process, which `may_fail` cannot catch. It still runs, and its
 allocation count is still printed; remove the marker when the patch lands.
 
 | Test | Library and site | Trigger | Proposed patch |
