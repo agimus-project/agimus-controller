@@ -292,7 +292,8 @@ CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
                               std::shared_ptr<const pinocchio::Model> model,
                               std::string_view frame,
                               bool frame_from_trajectory,
-                              std::size_t transform_index) {
+                              std::size_t transform_index,
+                              bool never_switch_off) {
   const std::string name(cost_name);
   const std::string where =
       "make_cost_updater: cost '" + name + "' (" + rule_name(rule) + "): ";
@@ -360,8 +361,8 @@ CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
   u.weights_buffer = Eigen::VectorXd::Zero(nw);
 
   // B10 at setup.
-  u.toggles_active = u.item->active;
-  if (u.item->active) {
+  u.toggles_active = u.item->active && !never_switch_off;
+  if (u.toggles_active) {
     const bool weights_zero = u.activation != nullptr &&
                               rule != UpdateRule::kCollisionWeight &&
                               all_zero(u.activation->get_weights());
