@@ -1,0 +1,22 @@
+Add an include guard to data/geometry-data.hpp (colmpc 0.4.0).
+Upstream: agimus-project/colmpc#209. Remove with nix/colmpc-extra-headers.nix.
+
+diff --git a/include/colmpc/data/geometry-data.hpp b/include/colmpc/data/geometry-data.hpp
+index 6408e54..c488651 100644
+--- a/include/colmpc/data/geometry-data.hpp
++++ b/include/colmpc/data/geometry-data.hpp
+@@ -1,4 +1,8 @@
++#ifndef COLMPC_DATA_GEOMETRY_DATA_HPP_
++#define COLMPC_DATA_GEOMETRY_DATA_HPP_
++
+ #include <pinocchio/multibody/geometry.hpp>
++#include <stdexcept>
+
+ namespace colmpc {
+
+@@ -15,3 +19,5 @@ struct GeometryDataWrapper {
+   }
+ };
+ }  // namespace colmpc
++
++#endif  // COLMPC_DATA_GEOMETRY_DATA_HPP_

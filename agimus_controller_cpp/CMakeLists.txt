@@ -59,29 +59,27 @@ jrl_find_package(
     EXPECTED_TARGETS mim_solvers::mim_solvers
 )
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
-    jrl_find_package(colmpc CONFIG REQUIRED EXPECTED_TARGETS colmpc::colmpc)
-endif()
-if(BUILD_TESTING)
-    jrl_find_package(
-        doctest
-        CONFIG
-        REQUIRED
-        EXPECTED_TARGETS doctest::doctest
+    find_package(colmpc REQUIRED)
+    # Temporary: remove when colmpc#209 is released. colmpc 0.4.0 does not
+    # install the headers of its StateMultibody, its free forward dynamics and
+    # ResidualDistanceCollision2. nix provides them from colmpc's sources
+    # (nix/colmpc-extra-headers.nix).
+    # TODO(ROS CI): the ROS colmpc package lacks them too; industrial_ci fails
+    # here until colmpc#209 is released.
+    find_path(
+        AGIMUS_COLMPC_EXTRA_INCLUDE_DIR
+        colmpc/residual-distance-collision-2.hxx
+        HINTS ${colmpc_INCLUDE_DIRS}
     )
-    jrl_find_package(
-        example-robot-data
-        CONFIG
-        REQUIRED
-        EXPECTED_TARGETS example-robot-data::example-robot-data
-    )
-    # Python data (test/python_data); tests only.
-    jrl_find_package(
-        tomlplusplus
-        CONFIG
-        REQUIRED
-        EXPECTED_TARGETS tomlplusplus::tomlplusplus
-    )
-    jrl_find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    if(NOT AGIMUS_COLMPC_EXTRA_INCLUDE_DIR)
+        message(
+            FATAL_ERROR
+            "colmpc/residual-distance-collision-2.hxx not found: colmpc 0.4.0 "
+            "does not install it (colmpc#209). Install colmpc's headers from "
+            "a version with colmpc#209, or set AGIMUS_COLMPC_EXTRA_INCLUDE_DIR, "
+            "or turn AGIMUS_CONTROLLER_WITH_COLMPC off."
+        )
+    endif()
 endif()
 
 add_library(
@@ -166,6 +164,11 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
     # ours includes it: private, but the installed config still finds it, for
     # static builds.
     target_link_libraries(agimus_controller_cpp PRIVATE colmpc::colmpc)
+    target_include_directories(
+        agimus_controller_cpp
+        SYSTEM
+        PRIVATE ${AGIMUS_COLMPC_EXTRA_INCLUDE_DIR}
+    )
     # ocp_definition.cpp calls the generated registration function.
     target_compile_definitions(
         agimus_controller_cpp
