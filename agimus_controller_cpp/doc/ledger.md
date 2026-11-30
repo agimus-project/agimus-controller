@@ -484,3 +484,12 @@ Consequences for the port:
 - Open: G7 (demo 08 collisions) in P6; G8 checks the reconstruction, not
   demo 04's real file. test_toml_parity.cpp compiles at 1.86 GB: split it
   before adding to it.
+
+## Ruling: no versions in find_package / find_dependency (user, review of #360, 2026-11-30)
+- CMake dependency calls name no version (`find_package(Eigen3 REQUIRED
+  NO_MODULE)`, `find_dependency(Eigen3 NO_MODULE)`), so newer minor and
+  major releases stay compatible. The platform matrix (environment.md)
+  still documents the oldest supported versions.
+- Applied to the stack: commit on part 1, merged up through part 15
+  (merge commits in parts 4, 7 and 13 drop the versions they had added);
+  nix gate 206/206; pushed as fast-forwards. P6 (part 16) follows the rule.

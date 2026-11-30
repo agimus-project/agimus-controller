@@ -174,7 +174,9 @@ P5–P6 (crocoddyl-toml and the colmpc types) can run in parallel with P2–P4.
   `doc/environment.md` the version of every dependency (Eigen, pinocchio,
   crocoddyl, coal, mim_solvers, colmpc, force_feedback_mpc,
   example-robot-data, doctest, toml++, CMake, GCC) and the oldest one, which
-  becomes the minimum in the CMake `find_package` calls. Propose a CI job per
+  is the oldest version supported (documented, not written into the CMake
+  calls: `find_package`/`find_dependency` take no version, user review of
+  #360, so newer releases such as Eigen 5 stay usable). Propose a CI job per
   platform (nix build, and a ROS-based job per Ubuntu release).
   **Done when** the table is complete or marks what a platform lacks, and
   the user has approved the CI proposal. Needed before P4 adds crocoddyl
