@@ -1,0 +1,13 @@
+{
+  "description": "Sum of exp(-r_i / alpha) over the residual (colmpc::ActivationModelExp), for distance residuals: about 1 at contact, decreasing with the distance.",
+  "type": "object",
+  "properties": {
+    "alpha": {
+      "description": "Length scale of the exponential, in the unit of the residual (meters for a distance).",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "default": 1.0
+    }
+  },
+  "additionalProperties": false
+}
