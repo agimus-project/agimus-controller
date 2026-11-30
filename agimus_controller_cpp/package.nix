@@ -1,6 +1,7 @@
 {
   lib,
   stdenv,
+  callPackage,
   cmake,
   coal,
   colmpc,
@@ -33,6 +34,9 @@ stdenv.mkDerivation (finalAttrs: {
   };
 
   nativeBuildInputs = [ cmake ];
+  # Temporary: remove when colmpc#209 is released (nix/colmpc-extra-headers.nix).
+  # Headers only, used by our sources and tests, not by our installed headers.
+  buildInputs = [ (callPackage ./nix/colmpc-extra-headers.nix { }) ];
   propagatedBuildInputs = [
     coal
     colmpc # find_dependency in the installed config
