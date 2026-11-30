@@ -744,7 +744,7 @@ numbers. The robot is example-robot-data's `panda`, with
 | G5 | `OCPCrocoGoalReaching` | x0, reference, solution xs, us, K[0], kkt, iterations |
 | G6 | `OCPCrocoGeneric(ocp_goal_reaching.yaml)` | same content as G5 |
 | G7 | `OCPCrocoGeneric` with demo 08's collision OCP | solution plus collision residuals |
-| G8 | `OCPCrocoGeneric` with visual servoing | solution with a given transform, and the `kMissingTransform` case |
+| G8 | `OCPCrocoGeneric` with visual servoing (`test/golden/ocp_visual_servoing.yaml`, a reconstruction of demo 04) | solution with a given transform, and the `kMissingTransform` case |
 | G9 | `OCPCrocoForceFeedbackGeneric` (demo 07-like) | solution with 1D and 3D soft contact |
 | G10a/b | `MPC.run` closed loop, 20 ticks | per tick: u0, K0, nb_iter (a: goal-reaching class, b: TOML file) |
 
