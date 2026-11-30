@@ -128,6 +128,18 @@ Rules:
   `collision_weight_from_trajectory` takes `w_collision_avoidance` as its
   scalar weight, whatever its activation (colmpc activations have no
   weights; Python bypasses the activation update too).
+- **Names in the `[agimus]` lists are cost names**, never constraint names
+  (T7.1). Each list accepts only some residual types: `update` the seven
+  types with an update rule; `update_frame_from_trajectory` the `frame_*`
+  residuals; `visual_servoing` `frame_placement`;
+  `collision_weight_from_trajectory` `colmpc_distance_collision` and
+  `colmpc_distance_collision2`. A cost updated from the trajectory
+  (`update`, `update_frame_from_trajectory`, `visual_servoing`) needs a
+  `weighted_quad` activation; collision costs are exempt. A cost may be in
+  `update` and `update_frame_from_trajectory`, not in
+  `update_frame_from_trajectory` and `visual_servoing`.
+- **Errors** are `crocoddyl_toml::ParseError` with the message
+  `file:line:col: key.path: message`; unknown keys list the known ones.
 - The converted test files and the conversion rules (the spec of the future
   YAML-to-TOML translator) are in `CPP/test/resources/ocp/` and its
   `CONVERSION.md`.

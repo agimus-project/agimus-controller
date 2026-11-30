@@ -443,3 +443,18 @@ Consequences for the port:
 - Plans, rules and skills live in `agimus_controller_cpp/doc/`; the
   `rt-safe-cpp` skill is `doc/skills/rt-safe-cpp.md` and task briefs point
   to it. `.claude/` is in `.gitignore`.
+
+## T7.1 `[agimus]` table: done (stack part 13, #372)
+- `load_ocp_file` and the `OcpDefinition` structs (design.md); strict
+  `[agimus]` parsing per ocp_files.md (rules recorded there). 183/183 in A
+  and B (supervisor reran both on the final commit).
+- crocoddyl-toml dependency pinned at loco-3d/crocoddyl-toml `a10bbfe`
+  (PR #2): non-flake nix input built with our package set (same crocoddyl
+  and pinocchio), `find_package(crocoddyl-toml)`, `<depend>`, and
+  `github:loco-3d/crocoddyl-toml#<sha>` in the ROS CI upstream workspace.
+  Move the pin to a release or `main` once #1 and #2 are merged.
+- `collision_avoidance.toml` is expected to fail until P6 registers the
+  colmpc types (`register_agimus_controller_types()` is the hook): flip the
+  test then.
+- crocoddyl-toml wish (for its owner, not changed here): a `ParseError`
+  constructor or helper taking source, position, key path and message.
