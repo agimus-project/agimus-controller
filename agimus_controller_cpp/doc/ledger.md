@@ -470,3 +470,17 @@ Consequences for the port:
   ruling (keep, report upstream).
 - Open: the collision path (kCollisionWeight, geometry) is exercised in P6;
   crocoddyl-toml has no generic accessor for a frame residual's frame.
+
+## T7.4 (without G7), T7.5 TOML parity: done (stack part 15, #374)
+- Golden sets G6 (OCPCrocoGeneric on ocp_goal_reaching.yaml), G8 (visual
+  servoing, from `test/golden/ocp_visual_servoing.yaml`, a reconstruction
+  of demo 04 like visual_servoing.toml) and G10b (G10a's loop on the
+  generic OCP). C++ matches all at 0 (iterations and flags too).
+  206/206 in A and B (supervisor reran both); pytest 72 passed, 9 skipped.
+- Ported from test_ocp_croco_generic.py: ocp_solution, state/control/
+  control_grav residuals, no constraint manager (A9), the non-collision
+  half of the weighted-activation check. Left for P6: collision tests and
+  the collision exemption. Not ported: the `as_dict` round trip (A11).
+- Open: G7 (demo 08 collisions) in P6; G8 checks the reconstruction, not
+  demo 04's real file. test_toml_parity.cpp compiles at 1.86 GB: split it
+  before adding to it.
