@@ -1,7 +1,7 @@
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
-find_dependency(Eigen3 3.3 NO_MODULE)
+find_dependency(Eigen3 NO_MODULE)
 find_dependency(coal)
 find_dependency(pinocchio)
 
