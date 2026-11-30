@@ -148,8 +148,10 @@ TEST_CASE("OcpDefinition visual_servoing.toml") {
   CHECK_FALSE(d.rolling_buffer);
 }
 
-// The colmpc types are not registered yet (P6): to be flipped into a parse of
-// the file, with the checks of its [agimus] table, when P6 registers them.
+// P6 registers colmpc_exp, colmpc_quad_exp and colmpc_distance_collision,
+// but not colmpc_free_fwd nor colmpc_distance_collision2: colmpc 0.4.0 does
+// not install their headers. To be flipped into a parse of the file, with the
+// checks of its [agimus] table, once they are registered.
 TEST_CASE(
     "OcpDefinition collision_avoidance.toml: colmpc types not registered") {
   CHECK_THROWS_CONTAINING(load_ocp_file(resource("collision_avoidance.toml")),

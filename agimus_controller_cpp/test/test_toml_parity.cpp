@@ -2,8 +2,9 @@
 // (ocp_goal_reaching_generic.toml, ocp_visual_servoing.toml; the closed loop of
 // mpc_goal_reaching_generic.toml is in test_mpc.cpp), and the port of
 // agimus_controller/tests/test_ocp_croco_generic.py on the TOML files.
-// ocp_collision_avoidance.toml (demo 08 collisions) waits for the colmpc types
-// (P6).
+// ocp_collision_avoidance.toml (demo 08 collisions) waits for colmpc_free_fwd
+// and colmpc_distance_collision2 (P6: colmpc 0.4.0 does not install their
+// headers).
 
 #include <doctest/doctest.h>
 
@@ -331,7 +332,7 @@ TEST_CASE("OCPCrocoGeneric port: no constraint manager without constraints") {
 
 // test_update_requires_weighted_activation (audit A10, B17): a cost with
 // `update` needs an activation that takes weights. The collision exemption of
-// the Python test needs the colmpc types (P6).
+// the Python test is in test_ocp_colmpc.cpp.
 TEST_CASE("OCPCrocoGeneric port: update requires a weighted activation") {
   SUBCASE("default quadratic activation") {
     // Rejected when the file is loaded (crocoddyl-toml and [agimus] checks).
