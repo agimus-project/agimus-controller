@@ -152,6 +152,16 @@ void convert_to_capsules(pinocchio::GeometryModel& collision_model,
       collision_model.removeGeometryObject(object.name);  // Useless mesh.
     }
   }
+  // pinocchio's removeGeometryObject erases and renumbers collisionPairs but
+  // leaves collisionPairMapping as it was, so that existCollisionPair and
+  // findCollisionPair read stale entries: a pair that appendModel added
+  // between the environment and the robot, and the removal erased, still
+  // "exists" with an index past the end. Rebuild the mapping.
+  const auto pairs = collision_model.collisionPairs;  // Copy.
+  const auto n = static_cast<Eigen::Index>(collision_model.ngeoms);
+  collision_model.collisionPairs.clear();
+  collision_model.collisionPairMapping = Eigen::MatrixXi::Constant(n, n, -1);
+  for (const auto& pair : pairs) collision_model.addCollisionPair(pair);
 }
 
 void RobotModelParameters::finalize() {
