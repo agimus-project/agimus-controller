@@ -43,6 +43,7 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         test_colmpc_activations
         test_colmpc_collision2
         test_colmpc_residuals
+        test_ocp_collision_avoidance
         test_ocp_colmpc
     )
 endif()
@@ -136,6 +137,10 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         test_ocp_colmpc
         PRIVATE agimus_panda_ocp_fixtures colmpc::colmpc
     )
+    target_link_libraries(
+        test_ocp_collision_avoidance
+        PRIVATE agimus_mpc_fixtures colmpc::colmpc
+    )
     # Temporary (colmpc#209): the colmpc headers that colmpc 0.4.0 does not
     # install (top-level CMakeLists.txt).
     foreach(
@@ -144,6 +149,7 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         test_colmpc_activations
         test_colmpc_collision2
         test_colmpc_residuals
+        test_ocp_collision_avoidance
         test_ocp_colmpc
     )
         target_include_directories(
@@ -196,6 +202,7 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         test_ocp_definition
         PRIVATE AGIMUS_CONTROLLER_WITH_COLMPC
     )
+    list(APPEND AGIMUS_OCP_FILE_TESTS test_ocp_collision_avoidance)
 endif()
 foreach(test_name ${AGIMUS_OCP_FILE_TESTS})
     target_compile_definitions(

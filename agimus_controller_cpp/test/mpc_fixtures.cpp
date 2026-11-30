@@ -239,6 +239,39 @@ G5Inputs load_g5_inputs(const char* file) {
   return g;
 }
 
+G7 load_g7() {
+  const toml::table golden =
+      toml::parse_file(AGIMUS_GOLDEN_DIR "/g7_ocp_collision_avoidance.toml");
+  G7 g;
+  g.params = read_params(table(golden, "ocp_params"));
+  const toml::table& inputs = table(golden, "inputs");
+  g.x0 = to_vector(*inputs["x0"].node());
+  g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
+  g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
+  const toml::table& ref = table(inputs, "reference");
+  const Eigen::VectorXd q = to_vector(*ref["q"].node());
+  auto point = make_trajectory_point(q.size(), q.size());
+  point.q = q;
+  point.qdot = to_vector(*ref["v"].node());
+  point.robot_effort = to_vector(*ref["tau"].node());
+  point.w_q = to_vector(*ref["w_q"].node());
+  point.w_qdot = to_vector(*ref["w_v"].node());
+  point.w_robot_effort = to_vector(*ref["w_tau"].node());
+  point.w_collision_avoidance = value<double>(ref, "w_collision_avoidance");
+  EndEffectorInput ee;
+  ee.frame_name = FrameName(value<std::string>(ref, "ee_frame"));
+  ee.pose = read_se3(table(ref, "target_pose"));
+  ee.w_pose = to_vector(*ref["w_ee"].node());
+  point.ee_inputs.push_back(ee);
+  g.reference.assign(static_cast<std::size_t>(value<int64_t>(ref, "n_points")),
+                     point);
+  const toml::table& outputs = table(golden, "outputs");
+  g.solution = read_solution(outputs);
+  const Eigen::VectorXd d = to_vector(*outputs["collision_residuals"].node());
+  g.collision_residuals.assign(d.data(), d.data() + d.size());
+  return g;
+}
+
 G8 load_g8() {
   const toml::table golden =
       toml::parse_file(AGIMUS_GOLDEN_DIR "/g8_ocp_visual_servoing.toml");
@@ -299,6 +332,11 @@ const G5Inputs& g5_inputs() {
 const G5Inputs& g6() {
   static const G5Inputs golden =
       load_g5_inputs("g6_ocp_goal_reaching_generic.toml");
+  return golden;
+}
+
+const G7& g7() {
+  static const G7 golden = load_g7();
   return golden;
 }
 

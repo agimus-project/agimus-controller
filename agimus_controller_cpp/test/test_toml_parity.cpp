@@ -3,9 +3,7 @@
 // with a given input transform and the missing-transform case) and G10b (the
 // G10a closed loop on goal_reaching.toml), and the port of
 // agimus_controller/tests/test_ocp_croco_generic.py on the TOML files.
-// G7 (demo 08 collisions) waits for colmpc_free_fwd and
-// colmpc_distance_collision2 (P6: colmpc 0.4.0 does not install their
-// headers).
+// G7 (demo 08 collisions) is in test_ocp_collision_avoidance.cpp.
 
 #include <doctest/doctest.h>
 #include <unistd.h>

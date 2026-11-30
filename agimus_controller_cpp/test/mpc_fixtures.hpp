@@ -3,8 +3,9 @@
 // Fixtures of test_mpc.cpp: golden set G10a, the goal-reaching MPC of G10a
 // with its start-up, and the hand-built unicycle OCP of
 // agimus_controller/tests/test_mpc_unicycle.py. Also the inputs of golden set
-// G5 (test_ocp_from_toml.cpp) and the golden sets G6, G8 and G10b
-// (test_toml_parity.cpp). Defined in mpc_fixtures.cpp (compile RAM, R6).
+// G5 (test_ocp_from_toml.cpp), the golden sets G6, G8 and G10b
+// (test_toml_parity.cpp) and G7 (test_ocp_collision_avoidance.cpp). Defined
+// in mpc_fixtures.cpp (compile RAM, R6).
 
 #include <Eigen/Core>
 #include <chrono>
@@ -82,6 +83,24 @@ const G5Inputs& g5_inputs();
 /// Golden set G6: the same layout and the same inputs as G5, with
 /// OCPCrocoGeneric(ocp_goal_reaching.yaml) as the OCP.
 const G5Inputs& g6();
+
+// ---- Golden set G7 (test/golden/README.md) ----------------------------------
+
+struct G7 {
+  OcpParams params;  // finalized
+  Eigen::VectorXd x0, warm_start_x, warm_start_u;
+  /// n_points equal points, one end effector "panda_hand" (target_pose) and
+  /// w_collision_avoidance.
+  std::vector<WeightedTrajectoryPoint> reference;
+  GoldenSolution solution;
+  /// The collision pair's distance at the solution, per node (n_controls
+  /// running, then the terminal one).
+  std::vector<double> collision_residuals;
+};
+
+/// test/golden/g7_ocp_collision_avoidance.toml, loaded once. Throws
+/// std::runtime_error on a missing key.
+const G7& g7();
 
 // ---- Golden set G8 (test/golden/README.md) ----------------------------------
 

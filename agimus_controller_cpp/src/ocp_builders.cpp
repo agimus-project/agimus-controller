@@ -27,6 +27,10 @@
 
 #include "agimus_controller/ocp_definition.hpp"
 
+#ifdef AGIMUS_CONTROLLER_WITH_COLMPC
+#include <colmpc/multibody.hpp>
+#endif
+
 namespace agimus_controller {
 namespace {
 
@@ -88,6 +92,37 @@ bool uses_geometry(const crocoddyl_toml::ModelSpec& model) {
     }
   }
   return false;
+}
+
+// colmpc's free forward dynamics: the state must then be colmpc's
+// (ocp_files.md, Collision rules).
+bool uses_colmpc_state(const crocoddyl_toml::ModelSpec& model) {
+  return model.dynamics.type == "colmpc_free_fwd";
+}
+
+// colmpc_distance_collision2 reads the distances that colmpc_free_fwd
+// computes: under other dynamics, a BuildError at the residual's table.
+// crocoddyl-toml gives no dynamics type to a residual's build function, so
+// the check is here, on the document.
+void check_collision2_dynamics(const crocoddyl_toml::Document& doc,
+                               const crocoddyl_toml::ModelSpec& model) {
+  if (uses_colmpc_state(model)) return;
+  auto check = [&](const crocoddyl_toml::TypedSpec& residual) {
+    if (residual.type == "colmpc_distance_collision2") {
+      crocoddyl_toml::Where(doc.source, residual)
+          .fail(
+              "needs dynamics = {type = \"colmpc_free_fwd\"} in its model, "
+              "got \"" +
+              model.dynamics.type + "\"");
+    }
+  };
+  for (const auto& [name, cost] : model.costs) check(cost.residual);
+  for (const auto& [name, item] : model.constraints) {
+    if (item.constraint.type == "residual") {
+      check(item.constraint.as<crocoddyl_toml::ResidualConstraintSpec>()
+                .residual);
+    }
+  }
 }
 
 // One cost of a node's updater, resolved once from [agimus] and the template;
@@ -365,24 +400,41 @@ OcpModels build_models_from_toml(const OcpFile& file,
                                 "not in [models].");
   }
 
+  const crocoddyl_toml::ModelSpec& running_model = running_spec->second;
+  const crocoddyl_toml::ModelSpec& terminal_model = terminal_spec->second;
+  check_collision2_dynamics(doc, running_model);
+  check_collision2_dynamics(doc, terminal_model);
+
   OcpModels models;
-  auto state = std::make_shared<crocoddyl::StateMultibody>(
-      std::make_shared<pinocchio::Model>(robot_models.robot_model()));
-  models.state = state;
-  if (uses_geometry(running_spec->second) ||
-      uses_geometry(terminal_spec->second)) {
+  const bool colmpc_state =
+      uses_colmpc_state(running_model) || uses_colmpc_state(terminal_model);
+  if (colmpc_state || uses_geometry(running_model) ||
+      uses_geometry(terminal_model)) {
     models.geometry = std::make_shared<pinocchio::GeometryModel>(
         robot_models.collision_model());
   }
+  auto model = std::make_shared<pinocchio::Model>(robot_models.robot_model());
+  std::shared_ptr<crocoddyl::StateMultibody> state;
+  if (colmpc_state) {
+#ifdef AGIMUS_CONTROLLER_WITH_COLMPC
+    // colmpc's state shares the geometry model (design.md, OcpModels): the
+    // pairs the residuals add and the placements Ocp::set_geometry_placement
+    // sets are those its dynamics computes the distances of.
+    state = std::make_shared<colmpc::StateMultibody>(model, models.geometry);
+#endif
+  } else {
+    state = std::make_shared<crocoddyl::StateMultibody>(model);
+  }
+  models.state = state;
   // No actuation: the file gives it (ocp_files.md, Rulings from T7.3).
   const crocoddyl_toml::BuildContext context{state, nullptr, models.geometry};
   const pinocchio::Model& robot = *state->get_pinocchio();
 
   const std::vector<UpdatedCost> running_plan =
-      plan_node(def.running, running_spec->second, def.running_model, robot,
+      plan_node(def.running, running_model, def.running_model, robot,
                 models.input_transforms);
   const std::vector<UpdatedCost> terminal_plan =
-      plan_node(def.terminal, terminal_spec->second, def.terminal_model, robot,
+      plan_node(def.terminal, terminal_model, def.terminal_model, robot,
                 models.input_transforms);
 
   models.running.reserve(params.timesteps.size());
