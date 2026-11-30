@@ -2,9 +2,8 @@
 // (ocp_goal_reaching_generic.toml, ocp_visual_servoing.toml; the closed loop of
 // mpc_goal_reaching_generic.toml is in test_mpc.cpp), and the port of
 // agimus_controller/tests/test_ocp_croco_generic.py on the TOML files.
-// ocp_collision_avoidance.toml (demo 08 collisions) waits for colmpc_free_fwd
-// and colmpc_distance_collision2 (P6: colmpc 0.4.0 does not install their
-// headers).
+// ocp_collision_avoidance.toml (demo 08 collisions) is in
+// test_ocp_collision_avoidance.cpp.
 
 #include <doctest/doctest.h>
 

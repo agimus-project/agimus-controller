@@ -98,6 +98,24 @@ const GoalReachingData& goal_reaching_data();
 /// OCPCrocoGeneric(ocp_goal_reaching.yaml) as the OCP.
 const GoalReachingData& goal_reaching_generic_data();
 
+// ---- ocp_collision_avoidance.toml (test/python_data/README.md) --------------
+
+struct CollisionAvoidanceData {
+  OcpParams params;  // finalized
+  Eigen::VectorXd x0, warm_start_x, warm_start_u;
+  /// n_points equal points, one end effector "panda_hand" (target_pose) and
+  /// w_collision_avoidance.
+  std::vector<WeightedTrajectoryPoint> reference;
+  PythonSolution solution;
+  /// The collision pair's distance at the solution, per node (n_controls
+  /// running, then the terminal one).
+  std::vector<double> collision_residuals;
+};
+
+/// test/python_data/ocp_collision_avoidance.toml, loaded once. Throws
+/// std::runtime_error on a missing key.
+const CollisionAvoidanceData& collision_avoidance_data();
+
 // ---- ocp_visual_servoing.toml (test/python_data/README.md) ------------------
 
 struct VisualServoingData : GoalReachingData {

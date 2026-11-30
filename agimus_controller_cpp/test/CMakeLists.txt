@@ -40,6 +40,7 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         test_colmpc_activations
         test_colmpc_collision2
         test_colmpc_residuals
+        test_ocp_collision_avoidance
         test_ocp_colmpc
     )
 endif()
@@ -124,6 +125,10 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
             PRIVATE agimus_colmpc_fixtures colmpc::colmpc
         )
     endforeach()
+    target_link_libraries(
+        test_ocp_collision_avoidance
+        PRIVATE agimus_mpc_fixtures colmpc::colmpc
+    )
 endif()
 
 # Fixtures of the tests that read the Python data or the OCP files: their own
@@ -160,14 +165,16 @@ foreach(test_name test_ocp test_ocp_builders test_ocp_params test_warm_start)
     )
 endforeach()
 
+set(AGIMUS_OCP_FILE_TESTS test_ocp_definition test_ocp_from_toml)
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
     # The collision_avoidance.toml case needs the colmpc types.
     target_compile_definitions(
         test_ocp_definition
         PRIVATE AGIMUS_CONTROLLER_WITH_COLMPC
     )
+    list(APPEND AGIMUS_OCP_FILE_TESTS test_ocp_collision_avoidance)
 endif()
-foreach(test_name test_ocp_definition test_ocp_from_toml)
+foreach(test_name ${AGIMUS_OCP_FILE_TESTS})
     target_compile_definitions(
         ${test_name}
         PRIVATE
