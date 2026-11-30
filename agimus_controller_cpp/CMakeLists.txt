@@ -33,16 +33,17 @@ if(POLICY CMP0167)
     # pinocchio and coal look Boost up through its own CMake config.
     cmake_policy(SET CMP0167 NEW)
 endif()
-find_package(Eigen3 3.3 REQUIRED NO_MODULE)
-# Minimums: the oldest version on any supported platform (ledger, T0.5).
-find_package(pinocchio 4.1.0 REQUIRED)
-find_package(coal 3.0.3 REQUIRED)
+find_package(Eigen3 REQUIRED NO_MODULE)
+# No versions here (review of #360): the oldest supported versions are in
+# doc/environment.md (platform matrix).
+find_package(pinocchio REQUIRED)
+find_package(coal REQUIRED)
 # crocoddyl's config links OpenMP::OpenMP_CXX without looking it up.
 find_package(OpenMP REQUIRED COMPONENTS CXX)
-find_package(crocoddyl 3.2.0 REQUIRED)
+find_package(crocoddyl REQUIRED)
 # Exported by jrl-cmakemodules as crocoddyl-toml::crocoddyl-toml.
-find_package(crocoddyl-toml 0.0.0 REQUIRED)
-find_package(mim_solvers 0.3.0 REQUIRED)
+find_package(crocoddyl-toml REQUIRED)
+find_package(mim_solvers REQUIRED)
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
     find_package(colmpc REQUIRED)
 endif()
