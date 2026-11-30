@@ -25,6 +25,11 @@ inline constexpr int kN = 20;  // realistic horizon for the RT tests
 /// armature 0.1, capsules, no self collision. Loaded once.
 const RobotModels& panda();
 
+/// The collision panda: panda() with panda_collision.urdf (capsules, among
+/// them panda_hand_capsule_0) and test/resources/collision_environment.urdf
+/// (obstacle1_capsule_0). Loaded once.
+const RobotModels& panda_with_obstacle();
+
 /// A new crocoddyl state over a copy of the panda's reduced model.
 std::shared_ptr<crocoddyl::StateMultibody> panda_state();
 

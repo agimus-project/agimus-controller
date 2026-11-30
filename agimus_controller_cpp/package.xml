@@ -11,6 +11,7 @@
   <buildtool_depend>cmake</buildtool_depend>
 
   <depend>coal</depend>
+  <depend>colmpc</depend>
   <depend>crocoddyl</depend>
   <depend>crocoddyl-toml</depend>
   <depend>eigen</depend>

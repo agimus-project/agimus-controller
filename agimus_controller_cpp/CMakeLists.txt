@@ -23,6 +23,11 @@ option(
     "Real-time checks: EIGEN_RUNTIME_NO_MALLOC, NaN-initialized Eigen objects and assertions on. Not for production or benchmarks."
     ${BUILD_TESTING}
 )
+option(
+    AGIMUS_CONTROLLER_WITH_COLMPC
+    "The colmpc types of OCP files (doc/ocp_files.md): collision residuals and exp activations."
+    ON
+)
 
 if(POLICY CMP0167)
     # pinocchio and coal look Boost up through its own CMake config.
@@ -38,6 +43,9 @@ find_package(crocoddyl 3.2.0 REQUIRED)
 # Exported by jrl-cmakemodules as crocoddyl-toml::crocoddyl-toml.
 find_package(crocoddyl-toml 0.0.0 REQUIRED)
 find_package(mim_solvers 0.3.0 REQUIRED)
+if(AGIMUS_CONTROLLER_WITH_COLMPC)
+    find_package(colmpc REQUIRED)
+endif()
 
 add_library(
     agimus_controller_cpp
@@ -75,6 +83,39 @@ target_link_libraries(
         pinocchio::pinocchio
 )
 target_compile_options(agimus_controller_cpp PRIVATE -Wall -Wextra -Wpedantic)
+
+# Types of OCP files registered by agimus_controller_cpp (doc/ocp_files.md):
+# a schema file each, parsed and registered by code that crocoddyl-toml
+# generates in namespace agimus_controller_cpp, and a build function each.
+if(AGIMUS_CONTROLLER_WITH_COLMPC)
+    crocoddyl_toml_add_types(
+        agimus_controller_cpp
+        FAMILY activation
+        SCHEMAS
+            schemas/toml/activation/colmpc_exp.schema.json
+            schemas/toml/activation/colmpc_quad_exp.schema.json
+    )
+    crocoddyl_toml_add_types(
+        agimus_controller_cpp
+        FAMILY residual
+        SCHEMAS schemas/toml/residual/colmpc_distance_collision.schema.json
+    )
+    target_sources(
+        agimus_controller_cpp
+        PRIVATE
+            src/toml_types/colmpc_activations.cpp
+            src/toml_types/colmpc_residuals.cpp
+    )
+    # colmpc is header-only (its library is empty) and no public header of
+    # ours includes it: private, but the installed config still finds it, for
+    # static builds.
+    target_link_libraries(agimus_controller_cpp PRIVATE colmpc::colmpc)
+    # ocp_definition.cpp calls the generated registration function.
+    target_compile_definitions(
+        agimus_controller_cpp
+        PRIVATE AGIMUS_CONTROLLER_WITH_COLMPC
+    )
+endif()
 if(AGIMUS_CONTROLLER_RT_CHECKS)
     # PUBLIC so that tests and library agree on the Eigen configuration, but
     # build-tree only: installed consumers never inherit the checks.

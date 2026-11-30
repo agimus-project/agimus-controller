@@ -25,25 +25,46 @@
 
 namespace agimus_controller::test {
 
+namespace {
+
+/// The parameters of panda(), with the robot's URDF `urdf`.
+RobotModelParameters panda_parameters(const char* urdf) {
+  namespace fs = std::filesystem;
+  const fs::path dir = AGIMUS_EXAMPLE_ROBOT_DATA_DIR;
+  RobotModelParameters p;
+  p.q0 = Eigen::VectorXd::Zero(9);
+  for (int i = 1; i <= 7; ++i) {
+    p.moving_joint_names.push_back("panda_joint" + std::to_string(i));
+  }
+  p.robot_urdf_path =
+      (dir / "robots" / "panda_description" / "urdf" / urdf).string();
+  p.srdf_path =
+      (dir / "robots" / "panda_description" / "srdf" / "panda.srdf").string();
+  p.urdf_meshes_dir = dir.parent_path().string();
+  p.collision_as_capsule = true;
+  p.self_collision = false;
+  p.armature = Eigen::VectorXd::Constant(7, 0.1);
+  return p;
+}
+
+}  // namespace
+
 /// example-robot-data's panda as in the golden files: the 7 arm joints,
 /// armature 0.1, capsules, no self collision. Loaded once.
 const RobotModels& panda() {
+  static const RobotModels models(panda_parameters("panda.urdf"));
+  return models;
+}
+
+/// The collision panda: panda() with panda_collision.urdf (capsules, among
+/// them panda_hand_capsule_0) and test/resources/collision_environment.urdf
+/// (obstacle1_capsule_0). Loaded once.
+const RobotModels& panda_with_obstacle() {
   static const RobotModels models = [] {
-    namespace fs = std::filesystem;
-    const fs::path dir = AGIMUS_EXAMPLE_ROBOT_DATA_DIR;
-    RobotModelParameters p;
-    p.q0 = Eigen::VectorXd::Zero(9);
-    for (int i = 1; i <= 7; ++i) {
-      p.moving_joint_names.push_back("panda_joint" + std::to_string(i));
-    }
-    p.robot_urdf_path =
-        (dir / "robots" / "panda_description" / "urdf" / "panda.urdf").string();
-    p.srdf_path =
-        (dir / "robots" / "panda_description" / "srdf" / "panda.srdf").string();
-    p.urdf_meshes_dir = dir.parent_path().string();
-    p.collision_as_capsule = true;
-    p.self_collision = false;
-    p.armature = Eigen::VectorXd::Constant(7, 0.1);
+    RobotModelParameters p = panda_parameters("panda_collision.urdf");
+    p.env_urdf_path = (std::filesystem::path(AGIMUS_TEST_RESOURCES_DIR) /
+                       "collision_environment.urdf")
+                          .string();
     return RobotModels(p);
   }();
   return models;
