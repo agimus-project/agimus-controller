@@ -216,6 +216,9 @@ Accessors: `full_robot_model()`, `robot_model()`, `collision_model()`,
 `visual_model()`, `armature()`, `params()`. The models are owned by value and
 handed out as const references; the shared pointers that crocoddyl needs are
 created by the OCP builders.
+`armature()` (A14, merged upstream, PR #336) has size nv of the reduced
+model: the value of each moving joint (in `moving_joint_names` order) is
+written at its `idx_v`, over its nv; other entries are 0.
 
 ## OCP
 
@@ -479,8 +482,11 @@ class WarmStart {
   `update_previous_solution` is ignored (it returns void) and the previous
   solution is kept. The shift constructor throws unless the params are
   finalized, `timesteps[0] == dt` and every step is at least `dt`.
-- A13: when the last step is longer than `dt`, the shift also advances
-  `xs[N]` by one `dt` with `us.back()`; Python leaves it unchanged.
+- A13 (merged upstream, PR #353): after the loop the shift always advances
+  `xs[N]` by one `dt` with `us.back()`, whatever the last step: one tick
+  later the horizon ends `dt` beyond the previous solution, so the terminal
+  state must be extrapolated. Python and C++ agree; G3 compares every
+  element.
 - `WarmStartShiftPreviousSolutionForceFeedback` (P8) appends `contact_force`
   restricted to the enabled directions to x0.
 
