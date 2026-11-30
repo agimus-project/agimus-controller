@@ -12,6 +12,7 @@
 
   <depend>coal</depend>
   <depend>crocoddyl</depend>
+  <depend>crocoddyl-toml</depend>
   <depend>eigen</depend>
   <depend>mim_solvers</depend>
   <depend>pinocchio</depend>

@@ -7,6 +7,7 @@ find_dependency(coal >= 3.0.3)
 # crocoddyl's config links OpenMP::OpenMP_CXX without looking it up.
 find_dependency(OpenMP COMPONENTS CXX)
 find_dependency(crocoddyl >= 3.2.0)
+find_dependency(crocoddyl-toml >= 0.0.0)
 find_dependency(mim_solvers >= 0.3.0)
 find_dependency(pinocchio >= 4.1.0)
 

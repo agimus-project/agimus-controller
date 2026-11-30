@@ -35,6 +35,8 @@ find_package(coal 3.0.3 REQUIRED)
 # crocoddyl's config links OpenMP::OpenMP_CXX without looking it up.
 find_package(OpenMP REQUIRED COMPONENTS CXX)
 find_package(crocoddyl 3.2.0 REQUIRED)
+# Exported by jrl-cmakemodules as crocoddyl-toml::crocoddyl-toml.
+find_package(crocoddyl-toml 0.0.0 REQUIRED)
 find_package(mim_solvers 0.3.0 REQUIRED)
 
 add_library(
@@ -67,6 +69,7 @@ target_link_libraries(
         Eigen3::Eigen
         coal::coal
         crocoddyl::crocoddyl
+        crocoddyl-toml::crocoddyl-toml
         mim_solvers::mim_solvers
         pinocchio::pinocchio
 )
