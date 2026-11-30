@@ -493,3 +493,27 @@ Consequences for the port:
 - Applied to the stack: commit on part 1, merged up through part 15
   (merge commits in parts 4, 7 and 13 drop the versions they had added);
   nix gate 206/206; pushed as fast-forwards. P6 (part 16) follows the rule.
+
+## P6 colmpc types, part 1: done (stack part 16, #376); rest in part 17
+- `colmpc_exp`, `colmpc_quad_exp` (key `alpha` > 0) and
+  `colmpc_distance_collision` (`geometry_1`, `geometry_2`) through
+  crocoddyl-toml's `crocoddyl_toml_add_types` (downstream path works
+  unchanged); compared with colmpc built by hand (1e-12); collision OCP
+  from TOML with a shared geometry; collision-weight updaters RT-safe.
+  218/218 in A and B (supervisor reran both after merging the version-free
+  part 15). Test environment: `test/resources/collision_environment.urdf`
+  + example-robot-data's `panda_collision.urdf`.
+- Blocked, done in part 17: `colmpc_distance_collision2`, `colmpc_free_fwd`,
+  colmpc's `StateMultibody`, demo 08's OCP and G7. colmpc 0.4.0 does not
+  install their headers, and `data/geometry-data.hpp` has no include guard.
+  User ruling: upstream PR + temporary nix fix. PR: agimus-project/colmpc#209
+  (install list + include guard, tested with a CMake consumer).
+- pinocchio bug: `removeGeometryObject` leaves `collisionPairMapping`
+  stale. User ruling: keep the C++ fix (RobotModels rebuilds the mapping
+  after the capsule conversion) and report upstream: Python fix
+  agimus-project/agimus-controller#377 (draft), pinocchio issue
+  stack-of-tasks/pinocchio#2987.
+- colmpc RT sites (known violations): `coal::distance` builds an exception
+  message string; `ResidualDistanceCollision::calcDiff` temporaries;
+  `ActivationModelExp` N = 2 has no `break` (allocates). Also: its
+  converting constructor drops `alpha_`.
