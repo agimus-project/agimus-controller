@@ -1,0 +1,74 @@
+# YAML equivalent of ../resources/ocp/visual_servoing.toml, for
+# ocp_visual_servoing.toml (generate.py). Agimus-demos demo 04's YAML is not in
+# this repository: this file is built from ocp_files.md's visual-servoing
+# description and the TOML file (see ../resources/ocp/CONVERSION.md, section 7).
+# Regularisation costs plus one ResidualModelVisualServoing on panda_hand_tcp,
+# in both nodes. "universe" has parent joint 0 and an identity placement, as the
+# world frame must.
+running_model:
+  class: IntegratedActionModelEuler
+  differential:
+    class: DifferentialActionModelFreeFwdDynamics
+    costs:
+    - name: control_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelControl
+    - name: state_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelState
+    - name: visual_servoing
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelVisualServoing
+          world_frame: universe
+          object_frame: object
+          robot_frame: panda_hand_tcp
+
+terminal_model:
+  class: IntegratedActionModelEuler
+  differential:
+    class: DifferentialActionModelFreeFwdDynamics
+    costs:
+    - name: state_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelState
+    - name: visual_servoing
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelVisualServoing
+          world_frame: universe
+          object_frame: object
+          robot_frame: panda_hand_tcp

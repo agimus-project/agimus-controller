@@ -31,6 +31,7 @@ import tomli_w
 from agimus_controller.factory.robot_model import RobotModelParameters, RobotModels
 from agimus_controller.mpc import MPC
 from agimus_controller.mpc_data import OCPResults
+from agimus_controller.ocp.ocp_croco_generic import OCPCrocoGeneric
 from agimus_controller.ocp.ocp_croco_goal_reaching import OCPCrocoGoalReaching
 from agimus_controller.ocp_base_croco import OCPBaseCroco
 from agimus_controller.ocp_param_base import DTFactorsNSeq, OCPParamsBaseCroco
@@ -597,7 +598,8 @@ def write_ocp_croco_base() -> None:
 # ocp_goal_reaching.toml: OCPCrocoGoalReaching (mirrors
 # test_ocp_croco_goal_reaching.py).
 # --------------------------------------------------------------------------- #
-def write_ocp_goal_reaching() -> None:
+def goal_reaching_problem() -> dict:
+    """The goal-reaching problem: panda, 200 nodes of 50 ms, one repeated point."""
     robot_models = panda_robot_models()
     model = robot_models.robot_model
     nq, nv = model.nq, model.nv
@@ -612,8 +614,6 @@ def write_ocp_goal_reaching() -> None:
     ee_pose = pin.SE3(np.eye(3), np.array([0.5, 0.2, 0.5]))
     n_states = p.n_controls + 1
     x0 = np.concatenate((q0, np.zeros(nv)))
-    xs_ws = [x0] * n_states
-    us_ws = [np.zeros(nv)] * p.n_controls
     point = weighted_point(
         q=q0,
         v=np.zeros(nv),
@@ -625,30 +625,235 @@ def write_ocp_goal_reaching() -> None:
         w_tau=0.0001 * np.ones(nv),
         w_ee=1e3 * np.ones(6),
     )
-    ocp = OCPCrocoGoalReaching(robot_models, p)
-    ocp.set_reference_weighted_trajectory([point] * n_states)
+    return {
+        "robot_models": robot_models,
+        "params": p,
+        "x0": x0,
+        "xs_ws": [x0] * n_states,
+        "us_ws": [np.zeros(nv)] * p.n_controls,
+        "point": point,
+        "ee_pose": ee_pose,
+        "n_states": n_states,
+    }
+
+
+def goal_reaching_content(pb: dict, ocp, meta_table: dict) -> dict:
+    """Solve `ocp` on the problem `pb` and lay it out as ocp_goal_reaching.toml is."""
+    robot_models, p, x0, point = pb["robot_models"], pb["params"], pb["x0"], pb["point"]
+    nv = robot_models.robot_model.nv
+    ocp.set_reference_weighted_trajectory([point] * pb["n_states"])
+    ocp.solve(x0, pb["xs_ws"], pb["us_ws"])
+    res = ocp.ocp_results
+    dbg = ocp.debug_data
+    return {
+        "meta": meta_table,
+        "robot": panda_robot_table(robot_models),
+        "ocp_params": ocp_params_table(p),
+        "inputs": {
+            "x0": vec(x0),
+            "warm_start_x": vec(x0),
+            "warm_start_u": vec(np.zeros(nv)),
+            "reference": {
+                "n_points": pb["n_states"],
+                "ee_frame": EE_FRAME,
+                "q": vec(point.point.robot_configuration),
+                "v": vec(point.point.robot_velocity),
+                "tau": vec(point.point.robot_effort),
+                "ee_pose": se3_table(pb["ee_pose"]),
+                "w_q": vec(point.weights.w_robot_configuration),
+                "w_v": vec(point.weights.w_robot_velocity),
+                "w_tau": vec(point.weights.w_robot_effort),
+                "w_ee": vec(point.weights.w_end_effector_poses[EE_FRAME]),
+            },
+        },
+        "outputs": {
+            "problem_solved": bool(dbg.problem_solved),
+            "iterations": int(dbg.nb_iter),
+            "qp_iterations": int(dbg.nb_qp_iter),
+            "kkt": float(dbg.kkt_norm),
+            "xs": rows(res.states),
+            "us": rows(res.feed_forward_terms),
+            "K0": mat(res.ricatti_gains[0]),
+        },
+    }
+
+
+def write_ocp_goal_reaching() -> None:
+    pb = goal_reaching_problem()
+    ocp = OCPCrocoGoalReaching(pb["robot_models"], pb["params"])
+    notes = [
+        "The reference is one weighted point repeated n_points = n_controls + 1 "
+        "times; the warm start is x0 repeated n_controls + 1 times and zero "
+        "controls.",
+        "Pending audit A4 (B12 proposed): the terminal goalTracking cost uses "
+        "the ee frame id of the last running node; same frame here, no effect.",
+        "Pending audit A6 (B14 proposed): state weights sized nq + nv instead of "
+        "ndx; panda has nq == nv, no effect.",
+        "Running costs: stateReg (State, WeightedQuad), ctrlReg (Control, "
+        "WeightedQuad), goalTracking (FramePlacement, WeightedQuad), each with "
+        "cost weight 1; terminal: stateReg and goalTracking. Terminal Euler "
+        "step 0.",
+    ]
+    write(
+        "ocp_goal_reaching.toml",
+        goal_reaching_content(
+            pb,
+            ocp,
+            meta(
+                "ocp_goal_reaching",
+                "agimus_controller.ocp.ocp_croco_goal_reaching.OCPCrocoGoalReaching",
+                notes,
+            ),
+        ),
+    )
+
+
+# --------------------------------------------------------------------------- #
+# ocp_goal_reaching_generic.toml: OCPCrocoGeneric(ocp_goal_reaching.yaml) on the
+# problem of ocp_goal_reaching.toml.
+# --------------------------------------------------------------------------- #
+GOAL_REACHING_YAML = PY_PACKAGE / "ocp" / "ocp_goal_reaching.yaml"
+
+
+def write_ocp_goal_reaching_generic() -> None:
+    pb = goal_reaching_problem()
+    ocp = OCPCrocoGeneric(pb["robot_models"], pb["params"], GOAL_REACHING_YAML)
+    write(
+        "ocp_goal_reaching_generic.toml",
+        goal_reaching_content(
+            pb,
+            ocp,
+            meta(
+                "ocp_goal_reaching_generic",
+                "agimus_controller.ocp.ocp_croco_generic.OCPCrocoGeneric with "
+                "agimus_controller/ocp/ocp_goal_reaching.yaml",
+                [
+                    "Same problem and layout as ocp_goal_reaching.toml (inputs identical); only the OCP "
+                    "class differs. The C++ side builds it from "
+                    "test/resources/ocp/goal_reaching.toml.",
+                    "The YAML file is read from the Python package; its costs are "
+                    "control_reg, state_reg and goal_tracking (ResidualModelFramePlacement "
+                    "id 0, frame from the trajectory), all update: true, weight 1, "
+                    "WeightedQuad.",
+                ],
+            ),
+        ),
+    )
+
+
+# --------------------------------------------------------------------------- #
+# ocp_visual_servoing.toml: OCPCrocoGeneric with visual servoing
+# (ocp_visual_servoing.yaml).
+# --------------------------------------------------------------------------- #
+VISUAL_SERVOING_YAML = PYTHON_DATA_DIR / "ocp_visual_servoing.yaml"
+VS_KEY = ("universe", "object")
+
+
+def write_ocp_visual_servoing() -> None:
+    robot_models = panda_robot_models()
+    model = robot_models.robot_model
+    nq, nv = model.nq, model.nv
+    p = OCPParamsBaseCroco(
+        dt=0.01,
+        horizon_size=20,
+        dt_factor_n_seq=DTFactorsNSeq(factors=[1], n_steps=[20]),
+        solver_iters=50,
+        callbacks=False,
+    )
+    n_points = p.n_controls + 1
+    q0 = np.array([0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785])
+    x0 = np.concatenate((q0, np.zeros(nv)))
+    # wMo (the vision input) and oMf (the target in the object frame, moving
+    # along x by 2 mm per point): the cost reference is wMo * oMf.
+    w_m_o = pin.SE3(pin.utils.rotate("z", 0.3), np.array([0.3, -0.1, 0.1]))
+    o_m_f = [
+        pin.SE3(pin.utils.rotate("x", np.pi), np.array([0.2 + 0.002 * k, 0.0, 0.3]))
+        for k in range(n_points)
+    ]
+    vs_frame = EE_FRAME + "_vs"
+    w_q = 0.01 * np.ones(nq)
+    w_v = 0.01 * np.ones(nv)
+    w_tau = 0.0001 * np.ones(nv)
+    w_ee = 1e3 * np.ones(6)
+
+    def trajectory(w_pose):
+        pts = []
+        for k in range(n_points):
+            wp = weighted_point(
+                q=q0.copy(),
+                v=np.zeros(nv),
+                a=None,
+                tau=np.zeros(nv),
+                ee_pose=o_m_f[k],
+                w_q=w_q,
+                w_v=w_v,
+                w_tau=w_tau,
+                w_ee=w_pose,
+            )
+            # The end effector key of ResidualModelVisualServoing is
+            # "<robot_frame>_vs", not the frame name.
+            wp.point.end_effector_poses = {vs_frame: o_m_f[k]}
+            wp.weights.w_end_effector_poses = {vs_frame: w_pose}
+            pts.append(wp)
+        return pts
+
+    xs_ws = [x0] * n_points
+    us_ws = [np.zeros(nv)] * p.n_controls
+
+    def node1_reference(ocp_):
+        return (
+            ocp_._problem.runningModels[1]
+            .differential.costs.costs["visual_servoing"]
+            .cost.residual.reference
+        )
+
+    ocp = OCPCrocoGeneric(robot_models, p, VISUAL_SERVOING_YAML)
+    assert list(ocp.input_transforms) == [VS_KEY]
+    ocp.input_transforms[VS_KEY] = w_m_o
+    ocp.set_reference_weighted_trajectory(trajectory(w_ee))
     ocp.solve(x0, xs_ws, us_ws)
     res = ocp.ocp_results
     dbg = ocp.debug_data
+    ref1 = pin.SE3(node1_reference(ocp))
+    assert ref1.isApprox(w_m_o * o_m_f[1])
+
+    # Missing transform: Python asserts when the weights are not all zero.
+    ocp_missing = OCPCrocoGeneric(robot_models, p, VISUAL_SERVOING_YAML)
+    assert ocp_missing.input_transforms[VS_KEY] is None
+    try:
+        ocp_missing.set_reference_weighted_trajectory(trajectory(w_ee))
+    except AssertionError as e:
+        missing_error = str(e)
+    else:
+        raise RuntimeError("Python accepted a missing transform with weights")
+    # With all-zero pose weights, no transform is needed.
+    ocp_zero = OCPCrocoGeneric(robot_models, p, VISUAL_SERVOING_YAML)
+    ocp_zero.set_reference_weighted_trajectory(trajectory(np.zeros(6)))
+    ref_zero = pin.SE3(node1_reference(ocp_zero))
+    assert ref_zero.isApprox(o_m_f[1])
 
     write(
-        "ocp_goal_reaching.toml",
+        "ocp_visual_servoing.toml",
         {
             "meta": meta(
-                "ocp_goal_reaching",
-                "agimus_controller.ocp.ocp_croco_goal_reaching.OCPCrocoGoalReaching",
+                "ocp_visual_servoing",
+                "agimus_controller.ocp.ocp_croco_generic.OCPCrocoGeneric with a "
+                "visual-servoing OCP",
                 [
-                    "The reference is one weighted point repeated n_points = n_controls + 1 "
-                    "times; the warm start is x0 repeated n_controls + 1 times and zero "
-                    "controls.",
-                    "Pending audit A4 (B12 proposed): the terminal goalTracking cost uses "
-                    "the ee frame id of the last running node; same frame here, no effect.",
-                    "Pending audit A6 (B14 proposed): state weights sized nq + nv instead of "
-                    "ndx; panda has nq == nv, no effect.",
-                    "Running costs: stateReg (State, WeightedQuad), ctrlReg (Control, "
-                    "WeightedQuad), goalTracking (FramePlacement, WeightedQuad), each with "
-                    "cost weight 1; terminal: stateReg and goalTracking. Terminal Euler "
-                    "step 0.",
+                    "OCP: test/python_data/ocp_visual_servoing.yaml, written for this set "
+                    "as the YAML equivalent of test/resources/ocp/visual_servoing.toml "
+                    "(demo 04's YAML is not in the repository). The generator reads "
+                    "that YAML, no dataclass is built in the script.",
+                    "Each point carries one end effector keyed 'panda_hand_tcp_vs' "
+                    "(Python's input_key = robot_frame + '_vs'); its pose is oMf_target. "
+                    "The OCP input transform ('universe', 'object') is wMo. The cost "
+                    "reference at node k is wMo * oMf_target[k].",
+                    "Missing transform: with non-zero pose weights and no transform "
+                    "Python raises AssertionError (C++: Status::kMissingTransform). "
+                    "With all-zero pose weights it needs none: the reference is "
+                    "oMf_target itself (reference_zero_weights_node1).",
+                    "The terminal node has no control_reg; its state_reg and "
+                    "visual_servoing costs follow the same point.",
                 ],
             ),
             "robot": panda_robot_table(robot_models),
@@ -657,17 +862,22 @@ def write_ocp_goal_reaching() -> None:
                 "x0": vec(x0),
                 "warm_start_x": vec(x0),
                 "warm_start_u": vec(np.zeros(nv)),
+                "input_transform": {
+                    "world_frame": VS_KEY[0],
+                    "object_frame": VS_KEY[1],
+                    "pose": se3_table(w_m_o),
+                },
                 "reference": {
-                    "n_points": n_states,
-                    "ee_frame": EE_FRAME,
-                    "q": vec(point.point.robot_configuration),
-                    "v": vec(point.point.robot_velocity),
-                    "tau": vec(point.point.robot_effort),
-                    "ee_pose": se3_table(ee_pose),
-                    "w_q": vec(point.weights.w_robot_configuration),
-                    "w_v": vec(point.weights.w_robot_velocity),
-                    "w_tau": vec(point.weights.w_robot_effort),
-                    "w_ee": vec(point.weights.w_end_effector_poses[EE_FRAME]),
+                    "n_points": n_points,
+                    "ee_frame": vs_frame,
+                    "q": vec(q0),
+                    "v": vec(np.zeros(nv)),
+                    "tau": vec(np.zeros(nv)),
+                    "w_q": vec(w_q),
+                    "w_v": vec(w_v),
+                    "w_tau": vec(w_tau),
+                    "w_ee": vec(w_ee),
+                    "object_t_frame": [se3_table(m) for m in o_m_f],
                 },
             },
             "outputs": {
@@ -678,6 +888,12 @@ def write_ocp_goal_reaching() -> None:
                 "xs": rows(res.states),
                 "us": rows(res.feed_forward_terms),
                 "K0": mat(res.ricatti_gains[0]),
+                "reference_node1": se3_table(ref1),
+            },
+            "missing_transform": {
+                "python_exception": "AssertionError",
+                "message": missing_error,
+                "reference_zero_weights_node1": se3_table(ref_zero),
             },
         },
     )
@@ -686,7 +902,8 @@ def write_ocp_goal_reaching() -> None:
 # --------------------------------------------------------------------------- #
 # mpc_goal_reaching.toml: MPC.run closed loop, goal-reaching OCP, 20 ticks.
 # --------------------------------------------------------------------------- #
-def write_mpc_goal_reaching() -> None:
+def closed_loop(set_id: str, file: str, under_test: str, make_ocp, ocp_notes) -> None:
+    """The 20-tick closed loop of the mpc_goal_reaching files; `make_ocp(robot_models, p)` builds the OCP."""
     robot_models = panda_robot_models()
     model = robot_models.robot_model
     nq, nv = model.nq, model.nv
@@ -727,7 +944,7 @@ def write_mpc_goal_reaching() -> None:
         wp.point.time_ns = k * dt_ns
         buffer.append(wp)
 
-    ocp = OCPCrocoGoalReaching(robot_models, p)
+    ocp = make_ocp(robot_models, p)
     ws_shift = WarmStartShiftPreviousSolution()
     ws_shift.setup(robot_models, p)
     mpc = MPC()
@@ -810,13 +1027,13 @@ def write_mpc_goal_reaching() -> None:
         ticks["v_next"].append(vec(state.robot_velocity))
 
     write(
-        "mpc_goal_reaching.toml",
+        file,
         {
             "meta": meta(
-                "mpc_goal_reaching",
-                "agimus_controller.mpc.MPC.run with OCPCrocoGoalReaching and "
-                "WarmStartShiftPreviousSolution",
-                [
+                set_id,
+                under_test,
+                ocp_notes
+                + [
                     "No B1/B2 fix applied: the loop runs without them. The buffer holds "
                     "n_ticks + n_controls points from the start, so the Python size check "
                     "(B2) never fails, and factors = [1] makes it agree with horizon().",
@@ -878,6 +1095,37 @@ def write_mpc_goal_reaching() -> None:
     )
 
 
+def write_mpc_goal_reaching() -> None:
+    closed_loop(
+        "mpc_goal_reaching",
+        "mpc_goal_reaching.toml",
+        "agimus_controller.mpc.MPC.run with OCPCrocoGoalReaching and "
+        "WarmStartShiftPreviousSolution",
+        OCPCrocoGoalReaching,
+        [],
+    )
+
+
+# --------------------------------------------------------------------------- #
+# mpc_goal_reaching_generic.toml: the same closed loop with
+# OCPCrocoGeneric(ocp_goal_reaching.yaml).
+# --------------------------------------------------------------------------- #
+def write_mpc_goal_reaching_generic() -> None:
+    closed_loop(
+        "mpc_goal_reaching_generic",
+        "mpc_goal_reaching_generic.toml",
+        "agimus_controller.mpc.MPC.run with OCPCrocoGeneric "
+        "(ocp_goal_reaching.yaml) and WarmStartShiftPreviousSolution",
+        lambda robot_models, p: OCPCrocoGeneric(robot_models, p, GOAL_REACHING_YAML),
+        [
+            "Identical to mpc_goal_reaching.toml (same parameters, reference, initial state, "
+            "start-up and ticks) except that the OCP is OCPCrocoGeneric built from "
+            "agimus_controller/ocp/ocp_goal_reaching.yaml. The C++ side builds it "
+            "from test/resources/ocp/goal_reaching.toml.",
+        ],
+    )
+
+
 def main() -> None:
     global VERSIONS
     VERSIONS = {
@@ -895,7 +1143,10 @@ def main() -> None:
     write_warm_start_shift()
     write_ocp_croco_base()
     write_ocp_goal_reaching()
+    write_ocp_goal_reaching_generic()
+    write_ocp_visual_servoing()
     write_mpc_goal_reaching()
+    write_mpc_goal_reaching_generic()
 
 
 if __name__ == "__main__":
