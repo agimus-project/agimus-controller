@@ -458,3 +458,15 @@ Consequences for the port:
   test then.
 - crocoddyl-toml wish (for its owner, not changed here): a `ParseError`
   constructor or helper taking source, position, key path and message.
+
+## T7.2 OCP from a TOML file: done (stack part 14, #373)
+- `build_models_from_toml` (design.md, Builders). goal_reaching.toml gives
+  the hand-built goal-reaching solution exactly on G5 (xs, us, K0, kkt 0;
+  same iterations) and over warm-started ticks with a frame switch.
+  194/194 in A and B (supervisor reran both after the control_grav change).
+- Rulings: `make_cost_updater(..., never_switch_off)` for published
+  residuals; `control_grav` has no debug reference (merged Python #338);
+  the weighted-quad `NDEBUG` workaround follows the user's floating-base
+  ruling (keep, report upstream).
+- Open: the collision path (kCollisionWeight, geometry) is exercised in P6;
+  crocoddyl-toml has no generic accessor for a frame residual's frame.
