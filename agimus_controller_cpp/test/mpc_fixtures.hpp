@@ -3,9 +3,10 @@
 // Fixtures of test_mpc.cpp: mpc_goal_reaching.toml, the goal-reaching MPC of
 // that file with its start-up, and the hand-built unicycle OCP of
 // agimus_controller/tests/test_mpc_unicycle.py. Also the inputs of
-// ocp_goal_reaching.toml (test_ocp_from_toml.cpp) and
+// ocp_goal_reaching.toml (test_ocp_from_toml.cpp),
 // ocp_goal_reaching_generic.toml, ocp_visual_servoing.toml and
-// mpc_goal_reaching_generic.toml (test_toml_parity.cpp). Defined in
+// mpc_goal_reaching_generic.toml (test_toml_parity.cpp) and
+// ocp_collision_avoidance.toml (test_ocp_collision_avoidance.cpp). Defined in
 // mpc_fixtures.cpp (compile RAM, R6).
 
 #include <Eigen/Core>
@@ -86,6 +87,24 @@ const GoalReachingData& goal_reaching_data();
 /// same inputs as ocp_goal_reaching.toml, with
 /// OCPCrocoGeneric(ocp_goal_reaching.yaml) as the OCP.
 const GoalReachingData& goal_reaching_generic_data();
+
+// ---- ocp_collision_avoidance.toml (test/python_data/README.md) --------------
+
+struct CollisionAvoidanceData {
+  OcpParams params;  // finalized
+  Eigen::VectorXd x0, warm_start_x, warm_start_u;
+  /// n_points equal points, one end effector "panda_hand" (target_pose) and
+  /// w_collision_avoidance.
+  std::vector<WeightedTrajectoryPoint> reference;
+  PythonSolution solution;
+  /// The collision pair's distance at the solution, per node (n_controls
+  /// running, then the terminal one).
+  std::vector<double> collision_residuals;
+};
+
+/// test/python_data/ocp_collision_avoidance.toml, loaded once. Throws
+/// std::runtime_error on a missing key.
+const CollisionAvoidanceData& collision_avoidance_data();
 
 // ---- ocp_visual_servoing.toml (test/python_data/README.md) ------------------
 

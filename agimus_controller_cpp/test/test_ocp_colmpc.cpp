@@ -8,8 +8,7 @@
 // The cost and constraint use colmpc_distance_collision under free_fwd
 // between the hand and the obstacle of the collision panda
 // (panda_with_obstacle()). colmpc_distance_collision2, colmpc_free_fwd and
-// demo 08's collision_avoidance.toml need colmpc headers that colmpc 0.4.0
-// does not install (P6 report).
+// demo 08's collision_avoidance.toml are in test_ocp_collision_avoidance.cpp.
 
 #include <doctest/doctest.h>
 #include <unistd.h>
