@@ -4,8 +4,8 @@
 # fer_hand            -> panda_hand
 # fer_hand_sc_capsule_0 -> panda_hand_capsule_0
 # obstacle_capsule_0  -> obstacle1_capsule_0
-# The obstacle capsule comes from the environment URDF of the tests (not part
-# of this file); the geometry names are an assumption to check against it.
+# The obstacle capsule comes from the environment URDF of the tests
+# (test/resources/collision_environment.urdf, not part of this file).
 
 format = 1
 

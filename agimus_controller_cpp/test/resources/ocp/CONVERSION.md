@@ -324,13 +324,16 @@ All files: `format = 1`; each model has `dynamics`, `integrator = euler`,
    model (crocoddyl_toml.md example). If `build_models_from_toml` provides
    the actuation through `BuildContext`, delete the key from the four files
    and the translator's rule (`BuildError` if both are set).
-2. **Geometry names** in `collision_avoidance.toml` are an assumption:
+2. **Geometry names** in `collision_avoidance.toml` (checked):
    `panda_hand_capsule_0` follows from `collision_as_capsule` naming
-   (`<base>_capsule_<i>`, base of `panda_hand_0`), and `obstacle1_capsule_0`
-   from `agimus_controller/tests/resources/environment.xacro`. The environment
-   URDF of the tests does not exist in `CPP/test/resources/` yet; the names
-   must be checked when it is added. Demo 08's real names are
-   `fer_hand_sc_capsule_0`, `obstacle_capsule_0`, frame `fer_hand`.
+   (`<base>_capsule_<i>`, base of `panda_hand_0`) on example-robot-data's
+   `panda_collision.urdf`, and `obstacle1_capsule_0` from
+   `CPP/test/resources/collision_environment.urdf`, written for these names
+   (after `agimus_controller/tests/resources/environment.xacro`).
+   `test_ocp_collision_avoidance.cpp` builds and solves the file on that
+   robot and environment, and golden set G7 compares it with Python. Demo
+   08's real names are `fer_hand_sc_capsule_0`, `obstacle_capsule_0`, frame
+   `fer_hand`.
 3. **demo 08 and demo 04 YAML** are not in this repository: demo 08 is
    rebuilt from the quote in `ocp_files.md`, demo 04 only from the
    description. Weights of `visual_servoing.toml` (all 1.0) are therefore
