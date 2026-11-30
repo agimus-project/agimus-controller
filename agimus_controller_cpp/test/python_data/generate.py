@@ -21,6 +21,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import colmpc
 import crocoddyl
 import example_robot_data as robex
 import mim_solvers
@@ -742,6 +743,179 @@ def write_ocp_goal_reaching_generic() -> None:
 
 
 # --------------------------------------------------------------------------- #
+# ocp_collision_avoidance.toml: OCPCrocoGeneric on demo 08's collision OCP
+# (ocp_collision_avoidance.yaml).
+# --------------------------------------------------------------------------- #
+COLLISION_AVOIDANCE_YAML = PYTHON_DATA_DIR / "ocp_collision_avoidance.yaml"
+PANDA_COLLISION_URDF = "robots/panda_description/urdf/panda_collision.urdf"
+# The environment of the C++ tests: one capsule, obstacle1_capsule_0.
+COLLISION_ENVIRONMENT_URDF = "test/resources/collision_environment.urdf"
+HAND_FRAME = "panda_hand"
+COLLISION_PAIR = ("panda_hand_capsule_0", "obstacle1_capsule_0")
+
+
+def panda_with_obstacle_robot_models() -> RobotModels:
+    """The collision panda of the C++ tests (panda_with_obstacle()): panda()
+    with panda_collision.urdf and the test environment."""
+    robot = robex.load("panda")
+    urdf_path = Path(robot.urdf)
+    params = RobotModelParameters(
+        q0=np.zeros(robot.model.nq),
+        free_flyer=False,
+        moving_joint_names=list(PANDA_ARM_JOINTS),
+        robot_urdf=urdf_path.parent / Path(PANDA_COLLISION_URDF).name,
+        env_urdf=REPO_ROOT / "agimus_controller_cpp" / COLLISION_ENVIRONMENT_URDF,
+        srdf=Path(robot.urdf.replace("urdf", "srdf")),
+        urdf_meshes_dir=urdf_path.parent.parent.parent.parent.parent,
+        collision_as_capsule=True,
+        self_collision=False,
+        armature=np.full(len(PANDA_ARM_JOINTS), PANDA_ARMATURE),
+    )
+    return RobotModels(params)
+
+
+def write_ocp_collision_avoidance() -> None:
+    robot_models = panda_with_obstacle_robot_models()
+    model = robot_models.robot_model
+    nq, nv = model.nq, model.nv
+    p = OCPParamsBaseCroco(
+        dt=0.01,
+        horizon_size=20,
+        dt_factor_n_seq=DTFactorsNSeq(factors=[1], n_steps=[20]),
+        solver_iters=50,
+        callbacks=False,
+    )
+    n_points = p.n_controls + 1
+    # The hand starts 2.5 cm above the obstacle; the target, 25 cm lower,
+    # pulls it down along the obstacle, so the 1 cm constraint is active.
+    q0 = np.array([0.0, 0.22, 0.0, -1.5, 0.0, 1.8, 0.8])
+    x0 = np.concatenate((q0, np.zeros(nv)))
+    data = model.createData()
+    pin.framesForwardKinematics(model, data, q0)
+    hand_start = data.oMf[model.getFrameId(HAND_FRAME)]
+    target = pin.SE3(hand_start.rotation, np.array([0.65, 0.0, 0.3]))
+    w_q = 0.01 * np.ones(nq)
+    w_v = 0.01 * np.ones(nv)
+    w_tau = 0.0001 * np.ones(nv)
+    w_ee = 1e3 * np.ones(6)
+    w_collision = 1.0
+    reference = []
+    for _ in range(n_points):
+        wp = WeightedTrajectoryPoint(
+            TrajectoryPoint(
+                robot_configuration=q0.copy(),
+                robot_velocity=np.zeros(nv),
+                robot_acceleration=None,
+                robot_effort=np.zeros(nv),
+                end_effector_poses={HAND_FRAME: target},
+            ),
+            TrajectoryPointWeights(
+                w_robot_configuration=w_q,
+                w_robot_velocity=w_v,
+                w_robot_effort=w_tau,
+                w_end_effector_poses={HAND_FRAME: w_ee},
+                w_collision_avoidance=w_collision,
+            ),
+        )
+        reference.append(wp)
+
+    ocp = OCPCrocoGeneric(robot_models, p, COLLISION_AVOIDANCE_YAML)
+    assert isinstance(ocp._state, colmpc.StateMultibody)
+    ocp.set_reference_weighted_trajectory(reference)
+    ocp.solve(x0, [x0] * n_points, [np.zeros(nv)] * p.n_controls)
+    res = ocp.ocp_results
+    dbg = ocp.debug_data
+
+    # The collision residual of every node (running and terminal) at the
+    # solution: the coal distance of the pair, as colmpc's dynamics computes
+    # it (computeDistances). colmpc's data is not exposed to Python, so it is
+    # recomputed here with pinocchio.
+    collision_model = robot_models.collision_model
+    pair_id = collision_model.findCollisionPair(
+        pin.CollisionPair(*(collision_model.getGeometryId(n) for n in COLLISION_PAIR))
+    )
+    geometry_data = pin.GeometryData(collision_model)
+    collision_residuals = []
+    for x in res.states:
+        pin.computeDistances(model, data, collision_model, geometry_data, x[:nq])
+        collision_residuals.append(
+            float(geometry_data.distanceResults[pair_id].min_distance)
+        )
+    assert min(collision_residuals) > 0.01 - 1e-4
+
+    meta_table = meta(
+        "ocp_collision_avoidance",
+        "agimus_controller.ocp.ocp_croco_generic.OCPCrocoGeneric with demo 08's "
+        "collision OCP",
+        [
+            "OCP: test/python_data/ocp_collision_avoidance.yaml, written for this set as "
+            "the YAML equivalent of test/resources/ocp/collision_avoidance.toml "
+            "(demo 08's YAML is not in the repository). Its "
+            "ResidualDistanceCollision2 constraint makes OCPCrocoGeneric use "
+            "colmpc's StateMultibody and colmpc's free forward dynamics.",
+            "Robot: the collision panda of the C++ tests (panda_with_obstacle()): "
+            "panda_collision.urdf plus test/resources/collision_environment.urdf, "
+            "otherwise as [robot] of the other sets.",
+            "The reference is one point repeated n_points times: q = x0's q, v = "
+            "tau = 0, one end effector panda_hand at target_pose (the start "
+            "rotation, 25 cm lower). collision_residuals has one value per node "
+            "(n_controls running, then the terminal one) at the solution xs, "
+            "computed with pinocchio.computeDistances.",
+        ],
+    )
+    meta_table["colmpc"] = _store_version(colmpc, "colmpc")
+    write(
+        "ocp_collision_avoidance.toml",
+        {
+            "meta": meta_table,
+            "robot": {
+                "example_robot_data_urdf": PANDA_COLLISION_URDF,
+                "example_robot_data_srdf": PANDA_SRDF,
+                "environment_urdf": COLLISION_ENVIRONMENT_URDF,
+                "free_flyer": False,
+                "q0": vec(robot_models.params.q0),
+                "moving_joint_names": list(PANDA_ARM_JOINTS),
+                "armature": vec(robot_models.armature),
+                "collision_as_capsule": True,
+                "self_collision": False,
+                "nq": int(nq),
+                "nv": int(nv),
+            },
+            "ocp_params": ocp_params_table(p),
+            "inputs": {
+                "x0": vec(x0),
+                "warm_start_x": vec(x0),
+                "warm_start_u": vec(np.zeros(nv)),
+                "collision_pair": list(COLLISION_PAIR),
+                "reference": {
+                    "n_points": n_points,
+                    "ee_frame": HAND_FRAME,
+                    "q": vec(q0),
+                    "v": vec(np.zeros(nv)),
+                    "tau": vec(np.zeros(nv)),
+                    "target_pose": se3_table(target),
+                    "w_q": vec(w_q),
+                    "w_v": vec(w_v),
+                    "w_tau": vec(w_tau),
+                    "w_ee": vec(w_ee),
+                    "w_collision_avoidance": float(w_collision),
+                },
+            },
+            "outputs": {
+                "problem_solved": bool(dbg.problem_solved),
+                "iterations": int(dbg.nb_iter),
+                "qp_iterations": int(dbg.nb_qp_iter),
+                "kkt": float(dbg.kkt_norm),
+                "xs": rows(res.states),
+                "us": rows(res.feed_forward_terms),
+                "K0": mat(res.ricatti_gains[0]),
+                "collision_residuals": collision_residuals,
+            },
+        },
+    )
+
+
+# --------------------------------------------------------------------------- #
 # ocp_visual_servoing.toml: OCPCrocoGeneric with visual servoing
 # (ocp_visual_servoing.yaml).
 # --------------------------------------------------------------------------- #
@@ -1144,6 +1318,7 @@ def main() -> None:
     write_ocp_croco_base()
     write_ocp_goal_reaching()
     write_ocp_goal_reaching_generic()
+    write_ocp_collision_avoidance()
     write_ocp_visual_servoing()
     write_mpc_goal_reaching()
     write_mpc_goal_reaching_generic()

@@ -42,7 +42,8 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
   `share/example-robot-data`), no free flyer, `moving_joint_names` = the 7 arm
   joints, the fingers locked at `q0` = 0, armature 0.1 on every arm joint,
   `collision_as_capsule = true`, `self_collision = false` (as the Python
-  tests). End-effector frame: `panda_hand_tcp`.
+  tests). End-effector frame: `panda_hand_tcp`. `ocp_collision_avoidance.toml`
+  uses the collision panda instead (see its section).
 - `[ocp_params]` (all files but `ocp_params.toml` and
   `warm_start_reference.toml`) holds every field of `OCPParamsBaseCroco` as
   used, including the derived `n_controls`, `timesteps`, `total_time`.
@@ -132,6 +133,35 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
   shares the inputs, which are identical in both files); only the OCP differs:
   `OCPCrocoGeneric` built from `agimus_controller/ocp/ocp_goal_reaching.yaml`.
   The C++ side builds the OCP from `test/resources/ocp/goal_reaching.toml`.
+
+### `ocp_collision_avoidance.toml`: `OCPCrocoGeneric`, demo 08's collision OCP
+
+- OCP: `ocp_collision_avoidance.yaml` in this directory, written for this set
+  as the YAML equivalent of `test/resources/ocp/collision_avoidance.toml`
+  (demo 08's YAML is not in the repository). Its `ResidualDistanceCollision2`
+  constraint (`panda_hand_capsule_0`, `obstacle1_capsule_0`, lower 0.01)
+  makes Python use colmpc's `StateMultibody` and colmpc's free forward
+  dynamics in both nodes. The C++ side builds it from the TOML file.
+- Robot `[robot]`: the collision panda of the C++ tests
+  (`panda_with_obstacle()`): example-robot-data's `panda_collision.urdf`
+  (`example_robot_data_urdf`) and `environment_urdf`
+  (`test/resources/collision_environment.urdf`, relative to
+  `agimus_controller_cpp`), otherwise as the panda of the other sets.
+  `[meta]` also records the `colmpc` version.
+- Parameters: `dt = 0.01`, 20 nodes, `solver_iters = 50`. Warm start: `x0`
+  repeated 21 times, zero controls. `x0`: q = `[0, 0.22, 0, -1.5, 0, 1.8,
+  0.8]`, zero velocity; the hand starts 2.5 cm above the obstacle (with the
+  full-length capsules of #337).
+- Reference: one point repeated `n_points = 21` times: `q` = x0's q,
+  `v = tau = 0`, the weights `w_q`, `w_v`, `w_tau`, `w_ee`,
+  `w_collision_avoidance` (1; no collision cost uses it), and one end
+  effector `panda_hand` at `target_pose` (the start rotation, 25 cm lower),
+  which pulls the hand along the obstacle: the constraint is active.
+- `[outputs]`: as in `ocp_goal_reaching.toml`, plus `collision_residuals`: the
+  pair's distance at the solution `xs`, one per node (20 running, then the
+  terminal one), computed with `pinocchio.computeDistances` (colmpc's data is
+  not exposed to Python; the C++ side reads the constraint data after
+  `problem->calc(xs, us)`).
 
 ### `ocp_visual_servoing.toml`: `OCPCrocoGeneric`, visual servoing
 
