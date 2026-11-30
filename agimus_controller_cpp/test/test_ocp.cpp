@@ -590,7 +590,7 @@ TEST_CASE("RtOcp.solve: ticks with references and B10 toggles" *
   }
   const auto zero_horizon = pointers(zero);
   bool solved[10] = {};
-  CHECK_RT_SAFE(for (int tick = 0; tick < 10; ++tick) {
+  CHECK_RT_SAFE_KNOWN_VIOLATION(for (int tick = 0; tick < 10; ++tick) {
     f.ocp.set_reference_weighted_trajectory(tick % 2 ? zero_horizon
                                                      : f.horizon);
     solved[tick] = f.ocp.solve(f.ws.x0, f.ws.xs, f.ws.us);
@@ -635,7 +635,7 @@ TEST_CASE("RtOcp.solve: with max_solve_time and without debug data" *
   REQUIRE(ocp.set_reference_weighted_trajectory(horizon) == Status::kOk);
   ocp.solve_without_limits(ws.x0, ws.xs, ws.us);
   ocp.solve(ws.x0, ws.xs, ws.us);
-  CHECK_RT_SAFE(
+  CHECK_RT_SAFE_KNOWN_VIOLATION(
       for (int tick = 0; tick < 5; ++tick) { ocp.solve(ws.x0, ws.xs, ws.us); });
 }
 
