@@ -23,7 +23,7 @@ if(POLICY CMP0167)
     # pinocchio and coal look Boost up through its own CMake config.
     cmake_policy(SET CMP0167 NEW)
 endif()
-find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+find_package(Eigen3 REQUIRED NO_MODULE)
 find_package(pinocchio REQUIRED)
 
 add_library(
