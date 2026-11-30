@@ -1,7 +1,6 @@
 #pragma once
 
 #include <crocoddyl-toml/document.hpp>
-
 #include <filesystem>
 #include <string>
 #include <vector>
