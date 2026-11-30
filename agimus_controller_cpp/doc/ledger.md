@@ -390,3 +390,21 @@ A3 are fixed or used there. Upstream real-time fixes for the R3 sites
   in the model while `Arr` is per data, missing `find_dependency(OpenMP)`.
 - Open: ModelSpec has no position (model-level errors lack line:col);
   T6.2 will add `std::string_view dynamics` to ResidualArgs.
+
+## Rulings through the upstream PRs (state 2026-11-30)
+Merged into agimus-controller `main` (the user's ruling: accepted fix):
+A4 #347, A5 #341, A6 #346, A7 #342, A8 #340, A9 #344, A10 #345, A11 #354,
+A13 #353, A14 #336, A15 #339, A16 #351, A18 #348, B3 #349, B4 #338,
+B5 #335, B6 #355, B8 #343. Still open: A2 #352, A17 #337, B7 #350.
+
+Consequences for the port:
+- Python now behaves like C++ for A4, A6, A9, A13, A18, B3, B5: these are
+  no longer behaviour changes from Python.
+- **A14 accepted: C++ `RobotModels` must follow** (armature mapped to each
+  moving joint's `idx_v`, size nv). T3.1 ported the old behaviour:
+  follow-up task T3.2.
+- **Golden files:** regenerate from the new `main` (T4.1 generator). G3 then
+  includes A13's terminal shift, and T4.4's test drops its `xs[N]`
+  exception. G5 and G10a should not change (check).
+- A17 (capsule length) and B7 (rolling buffer) stay as ported until their
+  PRs are decided.
