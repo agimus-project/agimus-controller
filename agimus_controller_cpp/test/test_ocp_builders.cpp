@@ -21,6 +21,7 @@
 #include <toml++/toml.hpp>
 #include <vector>
 
+#include "check_throws.hpp"
 #include "goal_reaching_ocp.hpp"
 #include "panda_ocp.hpp"
 #include "robot_models_fixtures.hpp"
@@ -255,8 +256,8 @@ TEST_CASE("build_goal_reaching_models: structure") {
 
 TEST_CASE("build_goal_reaching_models: setup errors") {
   OcpParams raw;
-  CHECK_THROWS_WITH_AS(build_goal_reaching_models(panda(), raw),
-                       doctest::Contains("finalized"), std::invalid_argument);
+  CHECK_THROWS_CONTAINING(build_goal_reaching_models(panda(), raw),
+                          std::invalid_argument, "finalized");
 }
 
 // ---- Ticks ------------------------------------------------------------------
