@@ -1,7 +1,7 @@
 [meta]
 set = "warm_start_reference"
 python_under_test = "agimus_controller.warm_start_reference.WarmStartReference.generate"
-agimus_controller_commit = "1ef2f86b9e04bf4b40eba9f3cc111da4d78fe3e1"
+agimus_controller_commit = "151979341905187b726b8c413fcecd796944ac0f"
 pinocchio = "4.1.0"
 crocoddyl = "3.2.1"
 mim_solvers = "0.3.0"
