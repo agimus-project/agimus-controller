@@ -398,8 +398,11 @@ OcpModels build_models_from_toml(const OcpFile& file,
       file, def.terminal_model, terminal_plan, def.terminal.publish_residuals,
       context, robot_models.armature(), 0.0, models.terminal_updater);
 
+  // Debug references: updated costs, except collision weights (no reference)
+  // and control_grav (r = u - g(q) has none; Python leaves it out too, #338).
   for (const UpdatedCost& u : running_plan) {
-    if (u.rule != UpdateRule::kCollisionWeight) {
+    if (u.rule != UpdateRule::kCollisionWeight &&
+        u.rule != UpdateRule::kControlGrav) {
       models.reference_costs.push_back(u.name);
     }
   }
