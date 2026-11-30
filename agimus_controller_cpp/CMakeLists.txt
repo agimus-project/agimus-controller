@@ -31,41 +31,11 @@ jrl_find_package(
     EXPECTED_TARGETS pinocchio::pinocchio
 )
 # crocoddyl's config links OpenMP::OpenMP_CXX without looking it up.
-jrl_find_package(OpenMP REQUIRED COMPONENTS CXX)
-jrl_find_package(
-    crocoddyl
-    CONFIG
-    REQUIRED
-    EXPECTED_TARGETS crocoddyl::crocoddyl
-)
-jrl_find_package(
-    mim_solvers
-    CONFIG
-    REQUIRED
-    EXPECTED_TARGETS mim_solvers::mim_solvers
-)
-if(BUILD_TESTING)
-    jrl_find_package(
-        doctest
-        CONFIG
-        REQUIRED
-        EXPECTED_TARGETS doctest::doctest
-    )
-    jrl_find_package(
-        example-robot-data
-        CONFIG
-        REQUIRED
-        EXPECTED_TARGETS example-robot-data::example-robot-data
-    )
-    # Python data (test/python_data); tests only.
-    jrl_find_package(
-        tomlplusplus
-        CONFIG
-        REQUIRED
-        EXPECTED_TARGETS tomlplusplus::tomlplusplus
-    )
-    jrl_find_package(Python3 REQUIRED COMPONENTS Interpreter)
-endif()
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+find_package(crocoddyl 3.2.0 REQUIRED)
+# Exported by jrl-cmakemodules as crocoddyl-toml::crocoddyl-toml.
+find_package(crocoddyl-toml 0.0.0 REQUIRED)
+find_package(mim_solvers 0.3.0 REQUIRED)
 
 add_library(
     agimus_controller_cpp
@@ -96,6 +66,7 @@ target_link_libraries(
         Eigen3::Eigen
         coal::coal
         crocoddyl::crocoddyl
+        crocoddyl-toml::crocoddyl-toml
         mim_solvers::mim_solvers
         pinocchio::pinocchio
 )

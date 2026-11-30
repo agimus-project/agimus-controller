@@ -4,6 +4,7 @@
   cmake,
   coal,
   crocoddyl,
+  crocoddyl-toml,
   doctest,
   eigen,
   example-robot-data,
@@ -35,6 +36,7 @@ stdenv.mkDerivation (finalAttrs: {
   propagatedBuildInputs = [
     coal
     crocoddyl
+    crocoddyl-toml
     eigen
     mim-solvers
     pinocchio

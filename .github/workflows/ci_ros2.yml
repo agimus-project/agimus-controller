@@ -11,10 +11,11 @@ jobs:
       fail-fast: false
       matrix:
         env:
-          # No toml++ package on Ubuntu 22.04: build the pinned release.
+          # No toml++ package on Ubuntu 22.04: build the pinned release, before
+          # the upstream workspace (crocoddyl-toml needs it).
           - ROS_DISTRO: humble
             ADDITIONAL_DEBS: git
-            BEFORE_BUILD_TARGET_WORKSPACE: >-
+            AFTER_INSTALL_UPSTREAM_DEPENDENCIES: >-
               git clone --depth 1 --branch v3.4.0
               https://github.com/marzer/tomlplusplus /tmp/tomlplusplus &&
               cmake -S /tmp/tomlplusplus -B /tmp/tomlplusplus/build
@@ -25,6 +26,9 @@ jobs:
           - {ROS_DISTRO: lyrical, ADDITIONAL_DEBS: libtomlplusplus-dev}
           - {ROS_DISTRO: rolling, ADDITIONAL_DEBS: libtomlplusplus-dev}
     env:
+      # crocoddyl-toml: PR #2 of loco-3d/crocoddyl-toml, pinned by commit (not
+      # merged); industrial_ci's vcs import checks a commit out. Drop the pin
+      # for #main once merged.
       # rosdep key proposed to ros/rosdistro; installed through ADDITIONAL_DEBS
       # (or from source on humble) until it exists.
       # openmp (force_feedback_mpc) has no rosdep key; gcc ships it.
@@ -42,6 +46,7 @@ jobs:
         github:agimus-project/colmpc#main
         github:gepetto/example-robot-data#devel
         github:machines-in-motion/force_feedback_mpc#main
+        github:loco-3d/crocoddyl-toml#a10bbfe354e33bb3d7f8e7d1aefe49f38a174069
         github:machines-in-motion/mim_solvers#devel
     runs-on: ubuntu-latest
     steps:
