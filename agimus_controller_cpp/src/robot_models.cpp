@@ -294,7 +294,8 @@ RobotModels::RobotModels(RobotModelParameters params)
   for (Eigen::Index i = 0; i < n_values; ++i) {
     const auto& joint = robot_model_.joints[robot_model_.getJointId(
         params_.moving_joint_names[static_cast<std::size_t>(i)])];
-    armature_.segment(joint.idx_v(), joint.nv()).setConstant(params_.armature[i]);
+    armature_.segment(joint.idx_v(), joint.nv())
+        .setConstant(params_.armature[i]);
   }
 }
 
