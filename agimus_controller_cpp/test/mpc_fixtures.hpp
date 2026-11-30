@@ -3,11 +3,13 @@
 // Fixtures of test_mpc.cpp: golden set G10a, the goal-reaching MPC of G10a
 // with its start-up, and the hand-built unicycle OCP of
 // agimus_controller/tests/test_mpc_unicycle.py. Also the inputs of golden set
-// G5 (test_ocp_from_toml.cpp). Defined in mpc_fixtures.cpp (compile RAM, R6).
+// G5 (test_ocp_from_toml.cpp) and the golden sets G6, G8 and G10b
+// (test_toml_parity.cpp). Defined in mpc_fixtures.cpp (compile RAM, R6).
 
 #include <Eigen/Core>
 #include <chrono>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "agimus_controller/mpc.hpp"
@@ -51,17 +53,55 @@ struct G10a {
 /// std::runtime_error on a missing key.
 const G10a& g10a();
 
+/// Golden set G10b: the same layout as G10a, with the OCP of
+/// ocp_goal_reaching.yaml (test/golden/g10b_mpc_goal_reaching_generic.toml).
+const G10a& g10b();
+
 // ---- Golden set G5, inputs only (test/golden/README.md) ---------------------
+
+/// A solution as G5, G6 and G8 record it (`[outputs]`).
+struct GoldenSolution {
+  bool problem_solved = false;
+  int iterations = 0, qp_iterations = 0;
+  double kkt = 0.0;
+  std::vector<Eigen::VectorXd> xs, us;
+  Eigen::MatrixXd K0;
+};
 
 struct G5Inputs {
   OcpParams params;                                // finalized
   std::vector<WeightedTrajectoryPoint> reference;  // n_points equal points
   Eigen::VectorXd x0, warm_start_x, warm_start_u;
+  GoldenSolution solution;  // Python's
 };
 
-/// The inputs of test/golden/g5_ocp_goal_reaching.toml, loaded once. Throws
-/// std::runtime_error on a missing key.
+/// The inputs (and outputs) of test/golden/g5_ocp_goal_reaching.toml, loaded
+/// once. Throws std::runtime_error on a missing key.
 const G5Inputs& g5_inputs();
+
+/// Golden set G6: the same layout and the same inputs as G5, with
+/// OCPCrocoGeneric(ocp_goal_reaching.yaml) as the OCP.
+const G5Inputs& g6();
+
+// ---- Golden set G8 (test/golden/README.md) ----------------------------------
+
+struct G8 {
+  OcpParams params;  // finalized
+  Eigen::VectorXd x0, warm_start_x, warm_start_u;
+  std::string world_frame, object_frame;  // the input transform's pair
+  pinocchio::SE3 world_T_object;          // its value
+  /// n_points points, one end effector "panda_hand_tcp_vs" whose pose is
+  /// object_T_frame.
+  std::vector<WeightedTrajectoryPoint> reference;
+  GoldenSolution solution;
+  pinocchio::SE3 reference_node1;  // node 1's cost reference after the solve
+  std::string missing_transform_exception;      // Python's, "AssertionError"
+  pinocchio::SE3 reference_zero_weights_node1;  // all-zero w_pose, no transform
+};
+
+/// test/golden/g8_ocp_visual_servoing.toml, loaded once. Throws
+/// std::runtime_error on a missing key.
+const G8& g8();
 
 // ---- Goal-reaching MPC on the panda (panda_ocp.hpp) -------------------------
 

@@ -32,6 +32,7 @@ set(AGIMUS_TESTS
     test_robot_models
     test_robot_models_more
     test_rt_harness
+    test_toml_parity
     test_trajectory_buffer
     test_trajectory_point
     test_warm_start
@@ -91,14 +92,16 @@ foreach(
     test_ocp
     test_ocp_builders
     test_ocp_from_toml
+    test_toml_parity
     test_warm_start
 )
     target_link_libraries(${test_name} PRIVATE agimus_panda_ocp_fixtures)
 endforeach()
 
 # Fixtures of test_mpc (golden set G10a, goal-reaching MPC, unicycle) and the
-# G5 inputs of test_ocp_from_toml: their own translation unit, so that only
-# it parses golden TOML (compile RAM).
+# G5 inputs of test_ocp_from_toml and golden sets G6, G8, G10b of
+# test_toml_parity: their own translation unit, so that only it parses golden
+# TOML (compile RAM).
 add_library(agimus_mpc_fixtures STATIC mpc_fixtures.cpp)
 target_link_libraries(
     agimus_mpc_fixtures
@@ -112,6 +115,7 @@ target_compile_definitions(
 target_compile_options(agimus_mpc_fixtures PRIVATE -Wall -Wextra)
 target_link_libraries(test_mpc PRIVATE agimus_mpc_fixtures)
 target_link_libraries(test_ocp_from_toml PRIVATE agimus_mpc_fixtures)
+target_link_libraries(test_toml_parity PRIVATE agimus_mpc_fixtures)
 # test_mpc calls omp_get_thread_limit() itself: link OpenMP explicitly (it
 # only comes through crocoddyl's link interface in some builds).
 target_link_libraries(test_mpc PRIVATE OpenMP::OpenMP_CXX)
@@ -125,7 +129,7 @@ foreach(test_name test_ocp test_ocp_builders test_ocp_params test_warm_start)
     )
 endforeach()
 
-foreach(test_name test_ocp_definition test_ocp_from_toml)
+foreach(test_name test_ocp_definition test_ocp_from_toml test_toml_parity)
     target_compile_definitions(
         ${test_name}
         PRIVATE
