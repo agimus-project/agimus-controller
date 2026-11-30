@@ -34,6 +34,9 @@ set(AGIMUS_TESTS
     test_trajectory_point
     test_warm_start
 )
+if(AGIMUS_CONTROLLER_WITH_COLMPC)
+    list(APPEND AGIMUS_TESTS test_colmpc_activations test_colmpc_residuals)
+endif()
 foreach(test_name ${AGIMUS_TESTS})
     add_executable(${test_name} ${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE agimus_rt_test_support)
@@ -69,9 +72,9 @@ add_library(agimus_panda_ocp_fixtures STATIC panda_ocp.cpp)
 set_source_files_properties(panda_ocp.cpp PROPERTIES COMPILE_OPTIONS -DNDEBUG)
 target_link_libraries(
     agimus_panda_ocp_fixtures
-    PUBLIC agimus_controller_cpp
-    # Defines EXAMPLE_ROBOT_DATA_MODEL_DIR.
-    PRIVATE example-robot-data::example-robot-data
+    PRIVATE
+        AGIMUS_EXAMPLE_ROBOT_DATA_DIR="${AGIMUS_EXAMPLE_ROBOT_DATA_DIR}"
+        AGIMUS_TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources"
 )
 jrl_target_set_default_compile_options(agimus_panda_ocp_fixtures PRIVATE)
 foreach(
@@ -88,6 +91,24 @@ foreach(
 endforeach()
 
 target_link_libraries(test_ocp_builders PRIVATE agimus_controller_examples)
+
+# The colmpc tests build colmpc models by hand (colmpc is a private
+# dependency of the library). Fixtures of the type tests: their own
+# translation unit (compile RAM).
+if(AGIMUS_CONTROLLER_WITH_COLMPC)
+    add_library(agimus_colmpc_fixtures STATIC colmpc_fixtures.cpp)
+    target_link_libraries(
+        agimus_colmpc_fixtures
+        PUBLIC agimus_panda_ocp_fixtures doctest::doctest
+    )
+    target_compile_options(agimus_colmpc_fixtures PRIVATE -Wall -Wextra)
+    foreach(test_name test_colmpc_activations test_colmpc_residuals)
+        target_link_libraries(
+            ${test_name}
+            PRIVATE agimus_colmpc_fixtures colmpc::colmpc
+        )
+    endforeach()
+endif()
 
 # Fixtures of the tests that read the Python data or the OCP files: their own
 # translation unit, so that only it parses the Python data (compile RAM).
