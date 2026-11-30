@@ -301,6 +301,17 @@ class RobotModels:
             ):
                 self._collision_model.removeGeometryObject(geom_object.name)
 
+        # removeGeometryObject (pinocchio) erases the pairs of the removed objects
+        # from collisionPairs but not from collisionPairMapping, so
+        # existCollisionPair and findCollisionPair go stale. Rebuild the mapping.
+        pairs = [
+            pin.CollisionPair(pair.first, pair.second)
+            for pair in self._collision_model.collisionPairs
+        ]
+        self._collision_model.removeAllCollisionPairs()
+        for pair in pairs:
+            self._collision_model.addCollisionPair(pair)
+
     def _update_collision_model_to_self_collision(self) -> None:
         """Update the collision model to self collision."""
         self._collision_model.addAllCollisionPairs()
