@@ -71,16 +71,22 @@ Plugin `agimus_ros2_control/AgimusController`
 
 ### Interfaces and state
 
-- No command interfaces (LFC owns the actuators) and no state interfaces.
-- The state comes from LFC's `sensor` topic
-  (`linear_feedback_controller_msgs/Sensor`), as in the Python node: the
-  subscription callback stores it in a `realtime_tools::RealtimeBuffer`, and
-  `update` reads the latest one. The message is also the `initial_state` of
-  `Control`, so LFC's feedback `u = feedforward + K (x - initial_state)`
-  compares its own state with the very state the MPC started from (user
-  choice of LFC coupling, 2026-12-01; reading the hardware interfaces
-  directly would be fresher by at most one LFC cycle but would differ from
-  LFC's state if LFC filters or estimates it).
+- No command interfaces: LFC owns the actuators.
+- State interfaces `<joint>/position`, `<joint>/velocity` and
+  `<joint>/effort` of each joint of `moving_joint_names`, read-only and
+  shared, read in `update` (user, 2026-12-01: the MPC reads ros2_control's
+  state as LFC does, not LFC's `sensor` topic).
+- The state processing is copied from LFC
+  (`LinearFeedbackControllerRos::read_state_from_references`, loco-3d
+  linear-feedback-controller): positions and efforts as read, in
+  `moving_joint_names` order; velocities smoothed by
+  `filters::exponentialSmoothing` with `joint_velocity_filter_coefficient`.
+  With LFC's coefficient, the MPC starts from the state LFC uses. (LFC reads
+  the same values from its reference interfaces, filled from these state
+  interfaces by its upstream chained controller; those are command-type
+  interfaces the MPC cannot claim.)
+- That state fills `Control.initial_state`, so LFC's feedback
+  `u = feedforward + K (x - initial_state)` compares like with like.
 
 ### Parameters (generate_parameter_library)
 
@@ -98,6 +104,7 @@ these changes:
     following another controller's updates is future work;
   - `buffer_capacity` (the trajectory buffer's fixed capacity, B9);
   - `feedback_gains` (default true): false sends zero Riccati gains to LFC.
+  - `joint_velocity_filter_coefficient`: as LFC's parameter (set both alike).
 - `rolling_buffer` comes from the OCP file (`[agimus]`), not a parameter.
 - `free_flyer: true` is rejected for now: the state is joints only, as in the
   Python node.
@@ -129,8 +136,9 @@ these changes:
 
 ### Real-time path (`update`, async thread at `update_rate`)
 
-1. Read the latest `sensor` message from its `RealtimeBuffer` into a
-   `RobotState` (allocated at configure); no message yet: return.
+1. Read the state interfaces into a `RobotState` and the `initial_state` of
+   the `Control` message (both allocated at configure), with LFC's velocity
+   smoothing.
 2. Drain the input queue into `Mpc::push_back` (`kBufferFull` counted, not
    logged from here).
 3. Apply pending transforms (`Ocp::set_input_transform` / `clear`) and
