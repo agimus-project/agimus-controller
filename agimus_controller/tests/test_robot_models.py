@@ -471,5 +471,72 @@ class TestRobotModelsArmatureOrder(unittest.TestCase):
         np.testing.assert_array_equal(armature, [0.3, 0.4, 0.5])
 
 
+TINY_URDF = """<?xml version="1.0"?>
+<robot name="tiny">
+  <link name="base"/>
+  <link name="link1">
+    <inertial><mass value="1"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <collision><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+    <collision><origin xyz="0 0 0.2"/><geometry><cylinder radius="0.05" length="0.3"/></geometry></collision>
+    <collision><origin xyz="0 0 0.05"/><geometry><sphere radius="0.05"/></geometry></collision>
+    <collision><origin xyz="0 0 0.35"/><geometry><sphere radius="0.05"/></geometry></collision>
+  </link>
+  <link name="link2">
+    <inertial><mass value="1"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial>
+    <collision><geometry><box size="0.1 0.1 0.1"/></geometry></collision>
+  </link>
+  <joint name="j1" type="revolute">
+    <parent link="base"/><child link="link1"/><axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" effort="1" velocity="1"/>
+  </joint>
+  <joint name="j2" type="revolute">
+    <parent link="link1"/><child link="link2"/><origin xyz="0 0 1"/><axis xyz="0 1 0"/>
+    <limit lower="-1" upper="1" effort="1" velocity="1"/>
+  </joint>
+</robot>
+"""
+
+OBSTACLE_URDF = """<?xml version="1.0"?>
+<robot name="environment">
+  <link name="obstacle"><collision><origin xyz="1 0 0"/>
+    <geometry><box size="0.1 0.1 0.1"/></geometry></collision></link>
+</robot>
+"""
+
+
+class TestCollisionPairMapping(unittest.TestCase):
+    def test_mapping_consistent_after_capsules(self):
+        """removeGeometryObject leaves collisionPairMapping stale: after the
+        capsule conversion, existCollisionPair and findCollisionPair must
+        still agree with collisionPairs."""
+        models = RobotModels(
+            RobotModelParameters(
+                robot_urdf=TINY_URDF,
+                env_urdf=OBSTACLE_URDF,
+                moving_joint_names=["j1", "j2"],
+                collision_as_capsule=True,
+            )
+        )
+        geometry = models.collision_model
+        pairs = [(cp.first, cp.second) for cp in geometry.collisionPairs]
+        for a in range(geometry.ngeoms):
+            for b in range(a + 1, geometry.ngeoms):
+                pair = pin.CollisionPair(a, b)
+                with self.subTest(pair=(a, b)):
+                    self.assertEqual(geometry.existCollisionPair(pair), (a, b) in pairs)
+                    if (a, b) in pairs:
+                        self.assertEqual(
+                            geometry.findCollisionPair(pair), pairs.index((a, b))
+                        )
+        # A pair removed with the cylinder triplet can be added again.
+        capsule_obstacle = pin.CollisionPair(
+            geometry.getGeometryId("obstacle_0"),
+            geometry.getGeometryId("link1_capsule_0"),
+        )
+        if not geometry.existCollisionPair(capsule_obstacle):
+            geometry.addCollisionPair(capsule_obstacle)
+        self.assertTrue(geometry.existCollisionPair(capsule_obstacle))
+
+
 if __name__ == "__main__":
     unittest.main()
