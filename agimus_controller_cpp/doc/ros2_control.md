@@ -1,0 +1,195 @@
+# agimus_ros2_control: design
+
+A ros2_control controller that runs `agimus_controller_cpp` inside the
+robot's controller manager, in place of the Python node
+`agimus_controller_ros` (`agimus_controller.py`).
+
+## Intent
+
+Run the agimus MPC on board the robot, in its real-time process. The Python
+node runs as a separate process with Python-speed solves and no real-time
+guarantees. The C++ port (`agimus_controller_cpp`) gives the same solutions
+(golden sets G1–G10) with an allocation-free real-time path, except inside
+the solver (rt_safety.md, Known violations). This package makes it a
+controller.
+
+## Goals
+
+- Same behaviour as the Python node, for the same inputs: start-up, buffer
+  handling, `constant_delay`, the `Control` message sent to
+  linear_feedback_controller (LFC), the debug topics.
+- Never stall the controller manager's loop (LFC at 1 kHz) on a 2–4 ms solve.
+- No allocation on the real-time path from our code; the solver's known
+  third-party allocations stay listed in rt_safety.md.
+- Parameter names follow the Python node where the meaning is unchanged, so
+  launch files and configurations port over with few edits.
+
+## Non-goals
+
+- Changing LFC. Chaining the MPC into LFC through reference interfaces
+  (approach B below) is a later optimisation, if the topic hop shows up in
+  measurements.
+- ROS 2 Humble (no async controllers in its ros2_control).
+- Force feedback: no contact-force input yet, so a soft-contact OCP is
+  rejected at configuration.
+- A direct mode where the MPC writes the actuator commands itself (user,
+  2026-12-01): LFC stays in the loop. With `feedback_gains: false` the
+  controller sends zero gains, and LFC then applies the MPC's feedforward
+  alone, which gives that pattern.
+- A comparison harness against the running Python node: parity is proven by
+  the chain golden sets (C++ equals Python) plus the unit test (the
+  published `Control` equals `Mpc::run` on the same inputs).
+- Removing the Python node.
+
+## Anti-goals
+
+- A controller whose `update` can block the controller manager's loop.
+- A control output that differs from the Python node's for the same inputs
+  (beyond the documented behaviour changes B1–B11).
+
+## Approaches
+
+| | Approach | Trade-off |
+|---|---|---|
+| **A (chosen)** | A standalone controller with `is_async: true`: the controller manager runs its `update` in its own thread at the MPC rate. It reads the joint state from state interfaces, receives `mpc_input` through a subscription and a lock-free queue, and publishes LFC's `Control` through a real-time publisher. | One DDS hop to LFC (inside one process, off the 1 kHz loop); LFC unchanged. |
+| B | Chained to LFC: the MPC exports its feedforward and gain as reference interfaces. | No topic hop, but LFC must change (it reads `Control` from a topic only) and the two controllers are coupled. Kept as a later optimisation. |
+| C | A standalone real-time C++ node, outside ros2_control. | Simpler to deploy, but outside the robot's real-time process, against the intent. Dropped. |
+
+The user picked A (2026-12-01), on Jazzy or newer.
+
+## Design
+
+### Package
+
+`agimus_ros2_control/` in the agimus-controller repository, next to
+`agimus_controller_ros`. ament_cmake. Depends on `agimus_controller_cpp`,
+`controller_interface`, `hardware_interface`, `realtime_tools`,
+`rclcpp_lifecycle`, `pluginlib`, `generate_parameter_library`, `agimus_msgs`,
+`linear_feedback_controller_msgs`, `tf2_ros`, `geometry_msgs`, `std_msgs`.
+Plugin `agimus_ros2_control/AgimusController`
+(`controller_interface::ControllerInterface`, not chainable).
+
+### Interfaces and state
+
+- No command interfaces (LFC owns the actuators) and no state interfaces.
+- The state comes from LFC's `sensor` topic
+  (`linear_feedback_controller_msgs/Sensor`), as in the Python node: the
+  subscription callback stores it in a `realtime_tools::RealtimeBuffer`, and
+  `update` reads the latest one. The message is also the `initial_state` of
+  `Control`, so LFC's feedback `u = feedforward + K (x - initial_state)`
+  compares its own state with the very state the MPC started from (user
+  choice of LFC coupling, 2026-12-01; reading the hardware interfaces
+  directly would be fresher by at most one LFC cycle but would differ from
+  LFC's state if LFC filters or estimates it).
+
+### Parameters (generate_parameter_library)
+
+Those of `agimus_controller_parameters.yaml`, same names and meanings, with
+these changes:
+
+- `rate` is gone: the controller manager's per-controller `update_rate` sets
+  the MPC rate, with `is_async: true` and `thread_priority`.
+- `ocp.definition_yaml_file` becomes `ocp.definition_file`, a TOML OCP file
+  (ocp_files.md; `package://` resolved with ament_index).
+- New:
+  - `moving_joint_names` (the Python node read LFC's parameter);
+  - `q0`: the full configuration the locked joints are reduced at (empty:
+    neutral). The user's ruling on A2 (#352, 2026-11-27): a YAML parameter;
+    following another controller's updates is future work;
+  - `buffer_capacity` (the trajectory buffer's fixed capacity, B9);
+  - `feedback_gains` (default true): false sends zero Riccati gains to LFC.
+- `rolling_buffer` comes from the OCP file (`[agimus]`), not a parameter.
+- `free_flyer: true` is rejected for now: the state is joints only, as in the
+  Python node.
+- The MPC rate is `update_rate`. To run as fast as possible, set it above
+  what the solve allows: the async controller then runs back to back,
+  skipping the cycles it overran.
+
+### Lifecycle
+
+- `on_init`: declare parameters.
+- `on_configure` (not real-time, may allocate and throw):
+  - read parameters;
+  - robot models: the URDF from the controller manager
+    (`get_robot_description()`), the SRDF and the environment URDF from the
+    transient-local topics `/robot_srdf_description` and
+    `/environment_description`, as the Python node does;
+  - `RobotModels`, `load_ocp_file`, `build_models_from_toml`, `Ocp`,
+    `WarmStartShiftPreviousSolution` (force-feedback constructor for a
+    soft-contact OCP), `TrajectoryBuffer` (standard: sliding; constant:
+    constant), `Mpc`;
+  - preallocate everything the real-time path uses: the input queue's
+    slots, the `Control` message (gain `nu x ndx`, feedforward `nu`,
+    initial state), the debug messages, the transform and geometry slots.
+- `on_activate`: nothing heavy (Jazzy may run it inside the controller
+  manager's loop). A second activation after a deactivate fails with an
+  error asking for cleanup and configure: the library has no reset (user
+  ruling), and a stale rolling-buffer id must not survive a restart.
+- `on_deactivate`: stop publishing.
+
+### Real-time path (`update`, async thread at `update_rate`)
+
+1. Read the latest `sensor` message from its `RealtimeBuffer` into a
+   `RobotState` (allocated at configure); no message yet: return.
+2. Drain the input queue into `Mpc::push_back` (`kBufferFull` counted, not
+   logged from here).
+3. Apply pending transforms (`Ocp::set_input_transform` / `clear`) and
+   geometry placements (`Ocp::set_geometry_placement`).
+4. Start-up: until the buffer holds 2 horizons of points, return. Then run
+   the Python node's start-up once (`setup_mpc_initial_guess`: references,
+   `WarmStartReference`, solve without limits, `update_previous_solution`).
+   It allocates once per activation (the solver; a longer solve).
+5. Buffer level as the Python node: below 1.5 horizons warn, below 1 horizon
+   error and append a copy of the last point.
+6. `constant_delay`: publish the previous result first, then integrate the
+   state by one step with its first control (`Mpc::integrate`).
+7. `Mpc::run`, then fill and publish `Control` through a
+   `realtime_tools::RealtimePublisher` (skip the cycle if it is busy), and
+   the debug topics when `publish_debug_data` is set.
+
+Logging from the real-time path allocates: `update` sets counters and flags,
+and a non-real-time timer on the controller's node logs them (throttled).
+
+### Inputs from other threads
+
+- `mpc_input` (`agimus_msgs/MpcInput`): the subscription callback converts
+  the message into a preallocated `WeightedTrajectoryPoint` slot (the
+  conversion of `ros_utils.mpc_msg_to_weighted_traj_point`) and pushes the
+  slot index into a lock-free single-producer single-consumer queue. A full
+  queue drops the point and counts it.
+- Input transforms (visual servoing): a non-real-time timer looks them up
+  with tf2 (`latest` time, 0.5 s staleness rule of the Python node) and
+  hands each to `update` through a `realtime_tools::RealtimeBuffer`.
+- Moving geometries: one `geometry_msgs/Pose` subscription per entry of
+  `moving_geometries_names`, each handed over through a `RealtimeBuffer`.
+
+### Outputs
+
+As the Python node: `control` (`linear_feedback_controller_msgs/Control`,
+with `initial_state` the state given to the solver), and with
+`publish_debug_data`: `ocp_solve_time`, `ocp_x0`, `mpc_debug`; with
+`publish_buffer_size`: `mpc_buffer_size`.
+
+### Tests
+
+- Unit: configure the controller on the panda (example-robot-data) with
+  `goal_reaching.toml`, feed `MpcInput` points, check that the published
+  `Control` equals `Mpc::run` on the same inputs.
+- Real time: `update` after start-up runs under the allocation hook of
+  `agimus_controller_cpp`'s tests (`CHECK_RT_SAFE`, the solve as a known
+  violation).
+- Unit and real-time tests run in the nix ROS build (the `ros-jazzy`
+  output the CI builds), which gates progress.
+- On the robot, by hand: the controller manager with LFC and this
+  controller; the controller manager's overrun statistics show that LFC
+  never misses a cycle because of the MPC.
+
+## Open to the builder
+
+- How the input queue and slots are implemented (realtime_tools'
+  lock-free queue, or a small fixed ring of our own).
+- How `on_configure` waits for the transient-local description topics
+  without deadlocking the controller manager's executor (a timeout and a
+  clear error are required).
+- The nix packaging of the new ROS package (the nix build gates progress)
+  and the ROS CI entry.
