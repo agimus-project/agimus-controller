@@ -29,7 +29,7 @@ class TestIAMSoftContactAugmentedForceBounds(unittest.TestCase):
     def _build(self, **bounds):
         differential = types.SimpleNamespace(
             enabled_directions=(True, True, True),
-            build=lambda data: object(),
+            build=lambda data: types.SimpleNamespace(constraints=None),
         )
         model = IAMSoftContactAugmented(differential=differential, **bounds)
         with mock.patch.object(
@@ -46,6 +46,49 @@ class TestIAMSoftContactAugmentedForceBounds(unittest.TestCase):
     def test_no_bounds_leaves_force_constraint_off(self):
         iam = self._build()
         self.assertFalse(iam.with_force_constraint)
+
+
+class TestIAMSoftContactAugmentedConstraintBounds(unittest.TestCase):
+    def test_keeps_the_bounds_of_the_dam_constraints(self):
+        # The real IAM, before any calc: its bounds are the constraint's, then
+        # the force bounds.
+        import crocoddyl
+
+        model = pinocchio.buildSampleModelManipulator()
+        state = crocoddyl.StateMultibody(model)
+        actuation = crocoddyl.ActuationModelFull(state)
+        constraints = crocoddyl.ConstraintModelManager(state, model.nv)
+        constraints.addConstraint(
+            "control",
+            crocoddyl.ConstraintModelResidual(
+                state,
+                crocoddyl.ResidualModelControl(state, model.nv),
+                -np.ones(model.nv),
+                2 * np.ones(model.nv),
+            ),
+        )
+        dam = force_feedback_mpc.DAMSoftContact3DAugmentedFwdDynamics(
+            state,
+            actuation,
+            crocoddyl.CostModelSum(state, model.nv),
+            model.nframes - 1,
+            np.ones(3),
+            np.ones(3),
+            np.zeros(3),
+            constraints,
+        )
+        differential = types.SimpleNamespace(
+            enabled_directions=(True, True, True), build=lambda data: dam
+        )
+        iam = IAMSoftContactAugmented(
+            differential=differential, force_ub=[1.0, 2.0, 3.0]
+        ).build(None)
+        np.testing.assert_array_equal(
+            iam.g_lb, np.concatenate([-np.ones(model.nv), np.full(3, -np.inf)])
+        )
+        np.testing.assert_array_equal(
+            iam.g_ub, np.concatenate([2 * np.ones(model.nv), [1.0, 2.0, 3.0]])
+        )
 
 
 class TestDAMSoftContactUpdate(unittest.TestCase):
