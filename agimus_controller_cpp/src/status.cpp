@@ -18,6 +18,8 @@ const char* to_string(Status status) noexcept {
       return "size mismatch";
     case Status::kNoPreviousSolution:
       return "no previous solution";
+    case Status::kNegativeWeight:
+      return "negative weight";
   }
   return "unknown status";
 }

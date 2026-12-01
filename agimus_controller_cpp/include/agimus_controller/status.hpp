@@ -11,6 +11,7 @@ enum class Status {
   kMissingTransform,
   kSizeMismatch,
   kNoPreviousSolution,
+  kNegativeWeight,
 };
 
 /// @rt to_string
