@@ -181,7 +181,10 @@ if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
     )
     target_sources(
         agimus_controller_cpp
-        PRIVATE src/soft_contact_updater.cpp src/toml_types/soft_contact.cpp
+        PRIVATE
+            src/soft_contact_updater.cpp
+            src/toml_types/soft_contact.cpp
+            src/warm_start_force_feedback.cpp
     )
     target_link_libraries(
         agimus_controller_cpp

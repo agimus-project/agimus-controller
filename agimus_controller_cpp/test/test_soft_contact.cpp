@@ -19,11 +19,13 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "agimus_controller/ocp.hpp"
 #include "agimus_controller/ocp_builders.hpp"
 #include "agimus_controller/ocp_definition.hpp"
+#include "agimus_controller/warm_start.hpp"
 #include "agimus_controller_cpp/types.hpp"
 #include "check_throws.hpp"
 #include "panda_ocp.hpp"
@@ -182,7 +184,9 @@ upper = [2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0]
 namespace {
 
 // Running and terminal models: state regularization over `dynamics`.
-agimus_controller::OcpFile soft_contact_ocp(const std::string& dynamics) {
+agimus_controller::OcpFile soft_contact_ocp(
+    const std::string& dynamics,
+    const std::string& integrator = R"({type = "soft_contact_euler"})") {
   std::string text = R"(format = 1
 
 [agimus]
@@ -197,8 +201,7 @@ update = ["state_reg"]
 )";
   for (const char* name : {"running", "terminal"}) {
     text += std::string("\n[models.") + name + "]\ndynamics = " + dynamics +
-            R"(
-integrator = {type = "soft_contact_euler"}
+            "\nintegrator = " + integrator + R"(
 actuation = {type = "full"}
 
 [models.)" + name +
@@ -315,4 +318,77 @@ TEST_CASE("RtFree.apply_soft_contact: force, weights, contact on and off") {
   CHECK_RT_SAFE(status = agimus_controller::apply(u, missing));
   CHECK(status == Status::kUnknownFrame);
   CHECK_FALSE(dynamics.get_active_contact());
+}
+
+// ---- T8.3: the force-feedback warm start
+// -------------------------------------
+
+namespace {
+
+// A previous solution whose states and controls are all different.
+agimus_controller::OcpResults previous_solution(std::size_t n, Eigen::Index nx,
+                                                Eigen::Index ndx,
+                                                Eigen::Index nu) {
+  agimus_controller::OcpResults r;
+  r.resize(n, nx, ndx, nu);
+  for (std::size_t i = 0; i <= n; ++i) {
+    r.states[i] = Eigen::VectorXd::Constant(nx, 0.01 * static_cast<double>(i));
+  }
+  for (std::size_t i = 0; i < n; ++i) {
+    r.feed_forward_terms[i] = Eigen::VectorXd::Constant(nu, 0.1);
+  }
+  return r;
+}
+
+}  // namespace
+
+TEST_CASE(
+    "RtWarmStartShiftPreviousSolution.generate: force feedback, x0 ends with "
+    "the contact force") {
+  const auto& robot = agimus_controller::test::panda();
+  const pinocchio::Model& model = robot.robot_model();
+  const auto params = agimus_controller::test::make_params(4, 1);
+  const std::size_t n = 4;
+  for (const auto& [dynamics, nc, force] :
+       {std::tuple{std::string(k3d), Eigen::Index{3},
+                   Eigen::VectorXd(Eigen::Vector3d(1., 2., 3.))},
+        std::tuple{std::string(k1dTauGrav), Eigen::Index{1},
+                   Eigen::VectorXd(Eigen::VectorXd::Constant(1, 2.))}}) {
+    CAPTURE(nc);
+    agimus_controller::WarmStartShiftPreviousSolution ws(
+        robot, params, soft_contact_ocp(dynamics));
+    const Eigen::Index nx = model.nq + model.nv + nc;
+    const auto previous = previous_solution(n, nx, 2 * model.nv + nc, model.nv);
+    ws.update_previous_solution(previous);
+
+    auto state = agimus_controller::make_robot_state(model.nq, model.nv);
+    state.q.setConstant(0.5);
+    state.v.setConstant(-0.5);
+    state.contact_force = Eigen::Vector3d(1., 2., 3.);
+    Eigen::VectorXd x0 = Eigen::VectorXd::Zero(nx);
+    std::vector<Eigen::VectorXd> xs(n + 1, Eigen::VectorXd::Zero(nx));
+    std::vector<Eigen::VectorXd> us(n, Eigen::VectorXd::Zero(model.nv));
+    const std::vector<const WeightedTrajectoryPoint*> horizon;
+    Status status = Status::kSizeMismatch;
+    CHECK_RT_SAFE(status = ws.generate(state, horizon, x0, xs, us));
+    REQUIRE(status == Status::kOk);
+    CHECK(x0.head(model.nq) == state.q);
+    CHECK(x0.segment(model.nq, model.nv) == state.v);
+    CHECK(x0.tail(nc) == force);
+    // Equal time steps: the solution moves by one node.
+    for (std::size_t i = 0; i < n; ++i) {
+      CHECK(xs[i] == previous.states[i + 1]);
+    }
+    CHECK(xs[n].size() == nx);
+    CHECK(xs[n].allFinite());
+  }
+}
+
+TEST_CASE("WarmStartShiftPreviousSolution: force feedback needs soft contact") {
+  CHECK_THROWS_CONTAINING(
+      agimus_controller::WarmStartShiftPreviousSolution(
+          agimus_controller::test::panda(),
+          agimus_controller::test::make_params(4, 1),
+          soft_contact_ocp(R"({type = "free_fwd"})", R"({type = "euler"})")),
+      std::invalid_argument, "not a soft-contact model");
 }
