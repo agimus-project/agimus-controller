@@ -1,8 +1,16 @@
-// Benchmark of Mpc::run on the goal-reaching OCP of golden set G10a
-// (design.md, "Benchmark"). A plain executable, not a test: it never fails on
-// time. See benchmark/CMakeLists.txt for how to build it.
+// Benchmark of Mpc::run (design.md, "Benchmark"). A plain executable, not a
+// test: it never fails on time. See benchmark/CMakeLists.txt for how to build
+// it.
 //
 //   bench_mpc [--threads N] [--mode agimus|croco] [--ticks N] [--warmup N]
+//             [--ocp goal_reaching|goal_reaching_toml|collision|
+//                    visual_servoing|force_feedback]
+//
+// --ocp (agimus mode only, but goal_reaching): goal_reaching is the hand-built
+// OCP of golden set G10a; the others are the OCP files of test/resources/ocp
+// with the reference and the initial state of their golden set (G10b, G7, G8,
+// G9's 3D case). force_feedback runs open loop (the state is held):
+// Mpc::integrate does not support the contact force in the state.
 //
 // agimus: Mpc::run closed by Mpc::integrate, with the MpcDebugData phase
 //         timers.
@@ -27,7 +35,9 @@
 #include <crocoddyl/core/optctrl/shooting.hpp>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <mim_solvers/csqp.hpp>
 #include <numeric>
@@ -37,6 +47,8 @@
 
 #include "agimus_controller/mpc.hpp"
 #include "agimus_controller/ocp.hpp"
+#include "agimus_controller/ocp_builders.hpp"
+#include "agimus_controller/ocp_definition.hpp"
 #include "mpc_fixtures.hpp"
 #include "panda_ocp.hpp"
 
@@ -206,30 +218,140 @@ void print_header() {
       "|\n|---|---|---|---|---|---|---|---|---|---|---|\n");
 }
 
+// ---- The OCPs
+// ----------------------------------------------------------------
+
+// An MPC, the point k of its reference and its initial state.
+struct Case {
+  GoalReachingMpc m;
+  std::function<WeightedTrajectoryPoint(int)> point;
+  RobotState state;
+  bool force_feedback = false;  // open loop, see the header
+};
+
+// Point k of a golden reference, with id k and time k * 10 ms; `index` picks
+// which of the reference's points.
+std::function<WeightedTrajectoryPoint(int)> golden_point(
+    const std::vector<WeightedTrajectoryPoint>& reference,
+    std::function<std::size_t(int)> index) {
+  return [&reference, index](int k) {
+    WeightedTrajectoryPoint p = reference[index(k)];
+    p.id = k;
+    p.time = k * 10ms;
+    return p;
+  };
+}
+
+Case make_case(const std::string& ocp, const OcpParams& params,
+               std::size_t capacity) {
+  Case c;
+  if (ocp == "goal_reaching") {
+    c.m = make_goal_reaching_mpc(params, capacity);
+    c.point = bench_point;
+    c.state = initial_state();
+    return c;
+  }
+  const char* file = nullptr;
+  const RobotModels* robot = &panda();
+  Eigen::VectorXd x0;
+  if (ocp == "goal_reaching_toml") {
+    file = "goal_reaching.toml";
+    c.point = bench_point;
+  } else if (ocp == "collision") {
+    file = "collision_avoidance.toml";
+    robot = &panda_with_obstacle();
+    c.point = golden_point(g7().reference, [](int) { return 0; });
+    x0 = g7().x0;
+  } else if (ocp == "visual_servoing") {
+    file = "visual_servoing.toml";
+    // G8's 21 object_T_frame poses, back and forth.
+    c.point = golden_point(g8().reference, [](int k) {
+      const int m = k % 40;
+      return static_cast<std::size_t>(m <= 20 ? m : 40 - m);
+    });
+    x0 = g8().x0;
+  } else if (ocp == "force_feedback") {
+    file = "force_feedback_3d.toml";
+    c.point =
+        golden_point(g9().soft_contact_3d.reference, [](int) { return 0; });
+    x0 = g9().soft_contact_3d.x0;
+    c.force_feedback = true;
+  } else {
+    throw std::invalid_argument("unknown --ocp " + ocp);
+  }
+  const OcpFile f =
+      load_ocp_file(std::filesystem::path(AGIMUS_OCP_RESOURCES_DIR) / file);
+  const pinocchio::Model& model = robot->robot_model();
+  c.m.ocp =
+      std::make_shared<Ocp>(build_models_from_toml(f, *robot, params), params);
+  c.m.warm_start =
+      c.force_feedback
+          ? std::make_shared<WarmStartShiftPreviousSolution>(*robot, params, f)
+          : std::make_shared<WarmStartShiftPreviousSolution>(*robot, params);
+  c.m.buffer = std::make_shared<TrajectoryBuffer>(
+      params.dt_factor_n_seq, capacity, BufferMode::kSliding,
+      make_trajectory_point(model.nq, model.nv));
+  c.m.mpc = std::make_unique<Mpc>(c.m.ocp, c.m.warm_start, c.m.buffer);
+  if (ocp == "visual_servoing") {
+    c.m.ocp->set_input_transform(0, g8().world_T_object);
+  }
+  if (x0.size() == 0) {
+    c.state = initial_state();
+  } else {
+    c.state = make_robot_state(model.nq, model.nv);
+    c.state.q = x0.head(model.nq);
+    c.state.v = x0.segment(model.nq, model.nv);
+    if (c.force_feedback) c.state.contact_force = x0.tail(3);
+  }
+  return c;
+}
+
+// The initial solve without limits. WarmStartReference only builds [q, v],
+// so with force feedback the warm start is x0 repeated.
+void case_start_up(Case& c) {
+  if (!c.force_feedback) {
+    start_up(*c.m.mpc, *c.m.warm_start, c.state);
+    return;
+  }
+  Ocp& ocp = *c.m.ocp;
+  if (ocp.set_reference_weighted_trajectory(c.m.buffer->horizon()) !=
+      Status::kOk) {
+    throw std::runtime_error("set_reference_weighted_trajectory");
+  }
+  const auto n = static_cast<std::size_t>(ocp.n_controls());
+  const Eigen::VectorXd& x0 = g9().soft_contact_3d.x0;
+  ocp.solve_without_limits(
+      x0, std::vector<Eigen::VectorXd>(n + 1, x0),
+      std::vector<Eigen::VectorXd>(n, Eigen::VectorXd::Zero(ocp.nu())));
+  c.m.warm_start->update_previous_solution(ocp.results());
+}
+
 // ---- Mpc::run closed by Mpc::integrate -------------------------------------
 
-std::vector<Tick> run_agimus(const OcpParams& params, int n_ticks, int warmup) {
+std::vector<Tick> run_agimus(const std::string& ocp, const OcpParams& params,
+                             int n_ticks, int warmup) {
   const int n_initial = 2 * (params.n_controls + 1);  // as the ROS node
   const int total = warmup + n_ticks;
-  GoalReachingMpc m =
-      make_goal_reaching_mpc(params, static_cast<std::size_t>(n_initial));
+  Case c = make_case(ocp, params, static_cast<std::size_t>(n_initial));
+  GoalReachingMpc& m = c.m;
   std::vector<WeightedTrajectoryPoint> points;
-  for (int k = 0; k < n_initial + total + 1; ++k)
-    points.push_back(bench_point(k));
+  for (int k = 0; k < n_initial + total + 1; ++k) points.push_back(c.point(k));
   for (int k = 0; k < n_initial; ++k) {
     if (m.mpc->push_back(points[static_cast<std::size_t>(k)]) != Status::kOk) {
       throw std::runtime_error("push_back");
     }
   }
-  RobotState state = initial_state();
-  start_up(*m.mpc, *m.warm_start, state);  // the initial solve, no limits
+  RobotState& state = c.state;
+  case_start_up(c);  // the initial solve, no limits
   std::vector<Tick> ticks;
   ticks.reserve(static_cast<std::size_t>(n_ticks));
   for (int k = 0; k < total; ++k) {
     const auto t0 = Clock::now();
     const Status s1 = m.mpc->run(state, state.time);
     const Status s2 =
-        m.mpc->integrate(state, m.ocp->results().feed_forward_terms[0]);
+        c.force_feedback
+            ? Status::kOk
+            : m.mpc->integrate(state, m.ocp->results().feed_forward_terms[0]);
     const auto t1 = Clock::now();
     if (s1 != Status::kOk || s2 != Status::kOk) {
       throw std::runtime_error("Mpc::run or integrate failed");
@@ -331,7 +453,7 @@ std::vector<Tick> run_croco(const OcpParams& params, int n_ticks, int warmup) {
 
 int main(int argc, char** argv) {
   int n_threads = 1, n_ticks = 1000, warmup = 50;
-  std::string mode = "agimus";
+  std::string mode = "agimus", ocp = "goal_reaching";
   for (int i = 1; i + 1 < argc; i += 2) {
     const std::string a = argv[i];
     if (a == "--threads")
@@ -342,6 +464,8 @@ int main(int argc, char** argv) {
       n_ticks = std::atoi(argv[i + 1]);
     else if (a == "--warmup")
       warmup = std::atoi(argv[i + 1]);
+    else if (a == "--ocp")
+      ocp = argv[i + 1];
     else {
       std::fprintf(stderr, "unknown option %s\n", a.c_str());
       return 2;
@@ -360,9 +484,10 @@ int main(int argc, char** argv) {
   print_conditions(n_threads, n_ticks, warmup);
   print_header();
   if (mode == "agimus") {
-    print_row("agimus Mpc::run + integrate", n_threads,
-              run_agimus(params, n_ticks, warmup), true);
-  } else if (mode == "croco") {
+    const std::string label = "agimus Mpc::run + integrate, " + ocp;
+    print_row(label.c_str(), n_threads,
+              run_agimus(ocp, params, n_ticks, warmup), true);
+  } else if (mode == "croco" && ocp == "goal_reaching") {
     print_row("bare crocoddyl", n_threads, run_croco(params, n_ticks, warmup),
               false);
   } else {
