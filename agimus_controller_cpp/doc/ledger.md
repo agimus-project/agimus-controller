@@ -739,3 +739,10 @@ Consequences for the port:
   `agimus_controller_cpp/benchmark/run_session.sh` (sudo: performance
   governor, `chrt -f 99`, pinned to CPU 3, perf profiles per OCP for T10.1,
   rolling against plain for T10.2).
+- Solve allocations on the pinned stack (RT-check build, 5 solves, N = 20;
+  before -> after): hand-built goal reaching 17,380 -> 12,590 (-28 %);
+  demo 08 collision 36,850 -> 15,370 (-58 %); force feedback 53,120 ->
+  40,910 (-23 %); TOML visual servoing 8,780 (no earlier count);
+  `resizeData()` after a rotation 121 (unchanged). The crocoddyl part
+  (`ResidualModelState::calcCostDiff`, single-thread OpenMP regions) is
+  loco-3d/crocoddyl#1553, opened without a local build (user request).
