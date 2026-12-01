@@ -1,5 +1,6 @@
 #include "agimus_controller/ocp.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <crocoddyl/core/action-base.hpp>
 #include <crocoddyl/core/costs/cost-sum.hpp>
@@ -163,9 +164,15 @@ Ocp::Ocp(OcpModels models, const OcpParams& params) : params_(params) {
         "Ocp: OcpParams is not finalized (call finalize()).");
   }
   if (models.rolling_buffer) {
-    throw std::invalid_argument(
-        "Ocp: rolling_buffer is not implemented until T8.3.");
+    // B7: a node keeps its dt when it moves to the end.
+    for (const double step : params_.timesteps) {
+      if (step != params_.dt) {
+        throw std::invalid_argument(
+            "Ocp: rolling_buffer needs every time step equal to dt.");
+      }
+    }
   }
+  rolling_buffer_ = models.rolling_buffer;
   if (!models.state || !models.terminal) {
     throw std::invalid_argument(
         "Ocp: OcpModels::state and terminal are "
@@ -230,7 +237,8 @@ Ocp::Ocp(OcpModels models, const OcpParams& params) : params_(params) {
           "' has no reference updater in running node 0.");
     }
     const auto [rows, cols] = reference_shape(*u);
-    debug_references_.push_back(u);
+    debug_references_.push_back(
+        static_cast<std::size_t>(u - running_updaters_[0].costs.data()));
     debug_data_.references.push_back({name, Eigen::MatrixXd::Zero(rows, cols)});
   }
   const auto& datas = problem_->get_runningDatas();
@@ -262,13 +270,39 @@ Status Ocp::set_reference_weighted_trajectory(
   if (horizon.size() != n + 1) {
     return Status::kSizeMismatch;
   }
-  for (std::size_t i = 0; i < running_updaters_.size(); ++i) {
-    const Status status = apply(running_updaters_[i], *horizon[i], transforms_);
+  const bool roll = rolling_buffer_ && previous_node1_id_ >= 0 &&
+                    horizon[0]->id == previous_node1_id_ &&
+                    !running_updaters_.empty();
+  previous_node1_id_ = -1;  // until this call succeeds
+  if (roll) {
+    // Node 0 moves to the end with its data (no createData) and updater.
+    const auto& models = problem_->get_runningModels();
+    const auto& datas = problem_->get_runningDatas();
+    problem_->circularAppend(models[0], datas[0]);
+    std::rotate(running_updaters_.begin(), running_updaters_.begin() + 1,
+                running_updaters_.end());
+    for (auto& vectors : residual_vectors_) {
+      std::rotate(vectors.begin(), vectors.begin() + 1, vectors.end());
+    }
+    const Status status =
+        apply(running_updaters_.back(), *horizon[n - 1], transforms_);
     if (status != Status::kOk) {
       return status;
     }
+  } else {
+    for (std::size_t i = 0; i < running_updaters_.size(); ++i) {
+      const Status status =
+          apply(running_updaters_[i], *horizon[i], transforms_);
+      if (status != Status::kOk) {
+        return status;
+      }
+    }
   }
-  return apply(terminal_updater_, *horizon.back(), transforms_);
+  const Status status = apply(terminal_updater_, *horizon.back(), transforms_);
+  if (status == Status::kOk && rolling_buffer_ && n > 0) {
+    previous_node1_id_ = horizon[1]->id;
+  }
+  return status;
 }
 
 bool Ocp::solve(const Eigen::VectorXd& x0,
@@ -337,7 +371,8 @@ void Ocp::fill_debug_data(bool solved) noexcept {
   debug_data_.nb_qp_iter = static_cast<int>(csqp_->get_qp_iters());
   // References from node 0 only, as Python.
   for (std::size_t i = 0; i < debug_references_.size(); ++i) {
-    write_reference(*debug_references_[i], debug_data_.references[i].data);
+    write_reference(running_updaters_[0].costs[debug_references_[i]],
+                    debug_data_.references[i].data);
   }
   for (std::size_t i = 0; i < residual_vectors_.size(); ++i) {
     Eigen::MatrixXd& out = debug_data_.residuals[i].data;

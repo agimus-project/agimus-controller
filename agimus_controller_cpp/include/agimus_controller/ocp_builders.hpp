@@ -32,7 +32,7 @@ struct OcpFile;  // ocp_definition.hpp (which pulls in toml++)
 ///   visual_servoing; a cost listed twice keeps its first place).
 ///   residual_costs: `publish_residuals`, in its order; B10 never switches
 ///   these off. Other costs with zero weight in the file start inactive.
-/// - rolling_buffer is copied; Ocp rejects it until T8.3.
+/// - rolling_buffer is copied (Ocp, B7).
 ///
 /// Throws std::invalid_argument naming the model and cost (unfinalized
 /// `params`, armature size, a cost or rule that does not fit, a visual

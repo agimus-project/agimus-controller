@@ -24,7 +24,7 @@ jrl_option(
     "The colmpc types of OCP files (doc/ocp_files.md): collision residuals and exp activations."
     ON
 )
-option(
+jrl_option(
     AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
     "The soft-contact types of OCP files (doc/ocp_files.md), from force_feedback_mpc."
     ON
@@ -51,10 +51,25 @@ jrl_find_package(
     EXPECTED_TARGETS crocoddyl::crocoddyl
 )
 # Exported by jrl-cmakemodules as crocoddyl-toml::crocoddyl-toml.
-find_package(crocoddyl-toml REQUIRED)
-find_package(mim_solvers REQUIRED)
+jrl_find_package(
+    crocoddyl-toml
+    CONFIG
+    REQUIRED
+    EXPECTED_TARGETS crocoddyl-toml::crocoddyl-toml
+)
+jrl_find_package(
+    mim_solvers
+    CONFIG
+    REQUIRED
+    EXPECTED_TARGETS mim_solvers::mim_solvers
+)
 if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
-    find_package(force_feedback_mpc REQUIRED)
+    jrl_find_package(
+        force_feedback_mpc
+        CONFIG
+        REQUIRED
+        EXPECTED_TARGETS force_feedback_mpc::force_feedback_mpc
+    )
 endif()
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
     jrl_find_package(colmpc CONFIG REQUIRED EXPECTED_TARGETS colmpc::colmpc)
@@ -226,7 +241,10 @@ if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
     )
     target_sources(
         agimus_controller_cpp
-        PRIVATE src/soft_contact_updater.cpp src/toml_types/soft_contact.cpp
+        PRIVATE
+            src/soft_contact_updater.cpp
+            src/toml_types/soft_contact.cpp
+            src/warm_start_force_feedback.cpp
     )
     target_link_libraries(
         agimus_controller_cpp
@@ -238,6 +256,7 @@ if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
         PRIVATE AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
     )
 endif()
+
 if(AGIMUS_CONTROLLER_RT_CHECKS)
     # PUBLIC so that tests and library agree on the Eigen configuration, but
     # build-tree only: installed consumers never inherit the checks.
