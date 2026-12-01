@@ -618,3 +618,24 @@ Consequences for the port:
   bump is needed.
 - Compile RAM: at most 1.65 GB (mpc_fixtures.cpp,
   test_force_feedback_parity.cpp).
+
+## T9.1 RT coverage audit (stack part 19)
+- `check_rt_coverage` passes: 32 `@rt` entries, each with its `Rt*` test.
+  Spot-check of the realistic branch: every entry runs on a panda OCP of
+  the realistic size (N = 20) after a warm-up, except the pure helpers
+  (fixed-capacity types, `to_string`, `same_sizes`, `find_ee_input`), which
+  need no OCP. One gap: the rolling buffer was only tested without soft
+  contact, though Python's force-feedback OCP takes `expect_rolling_buffer`.
+  New: `RtOcp.set_reference_weighted_trajectory: rolling force-feedback OCP`
+  (contact switching every 7 points, a skipped tick and a jump; every node
+  equals the OCP without rolling). Green.
+- force_feedback_mpc bug found by it (Python and C++, rolling or not): with
+  the contact off, the soft-contact DAM's `calc` does not write `fout` (the
+  force derivative) and `calcDiff` does not write `dfdt_dx`, `dfdt_du`,
+  `dfdt_df`. The IAM integrates the force with them, so a node whose
+  contact went off uses the values of its last contact-on computation:
+  wrong force prediction and derivatives while the reference switches the
+  contact (`src/softcontact/dam{3d,1d}-augmented.cpp`, inactive branches).
+  New data starts at zero, so G9 is not affected. Fix: zero them in the
+  inactive branches. The test compares `xnext` only on contact-on nodes
+  until then. Upstream PR: to be decided by the user.
