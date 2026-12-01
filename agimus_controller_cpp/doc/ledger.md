@@ -535,3 +535,22 @@ Consequences for the port:
 - Compile RAM: test_colmpc_residuals.cpp 1.98 GB and
   test_colmpc_collision2.cpp 1.95 GB at -O3 -g: split before adding.
 - P7 is complete (T7.1–T7.5 including G7). Next: P8 force feedback.
+- colmpc bugs reported with a fix: agimus-project/colmpc#210 (stacked on
+  #209): instantiations compiled into libcolmpc, null check on the
+  constraints. Once released, drop agimus' instantiations and the empty
+  manager of `colmpc_free_fwd`.
+
+## T8.1 done (stack part 18)
+- force_feedback_mpc 1.0.1 built locally from gepetto/nix (user ruling),
+  C++ and Python.
+- `soft_contact_1d`, `soft_contact_3d`, `soft_contact_euler`
+  (ocp_files.md), behind `AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK` (ON).
+  3D has no `enabled_directions` key (Python allows only all three).
+  test_soft_contact: keys, calc/calcDiff equal to the model built by hand,
+  build errors. 231/231 in B. Compile RAM: soft_contact.cpp 1.52 GB,
+  test_soft_contact.cpp 1.70 GB.
+- force_feedback_mpc bug: the DAM constructor checks the size of `Kv`
+  twice and never `Kp` (`src/softcontact/dam-augmented.cpp:62`); the
+  `soft_contact_3d` schema fixes `kp` to three items, so agimus is not
+  affected. Not reported yet.
+- Next: T8.2 (soft-contact updater, IAM bounds, nx + nc).
