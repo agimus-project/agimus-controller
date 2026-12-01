@@ -24,6 +24,11 @@ jrl_option(
     "The colmpc types of OCP files (doc/ocp_files.md): collision residuals and exp activations."
     ON
 )
+option(
+    AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
+    "The soft-contact types of OCP files (doc/ocp_files.md), from force_feedback_mpc."
+    ON
+)
 
 # No versions here (review of #360): the oldest supported versions are in
 # doc/environment.md (platform matrix).
@@ -46,18 +51,11 @@ jrl_find_package(
     EXPECTED_TARGETS crocoddyl::crocoddyl
 )
 # Exported by jrl-cmakemodules as crocoddyl-toml::crocoddyl-toml.
-jrl_find_package(
-    crocoddyl-toml
-    CONFIG
-    REQUIRED
-    EXPECTED_TARGETS crocoddyl-toml::crocoddyl-toml
-)
-jrl_find_package(
-    mim_solvers
-    CONFIG
-    REQUIRED
-    EXPECTED_TARGETS mim_solvers::mim_solvers
-)
+find_package(crocoddyl-toml REQUIRED)
+find_package(mim_solvers REQUIRED)
+if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
+    find_package(force_feedback_mpc REQUIRED)
+endif()
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
     jrl_find_package(colmpc CONFIG REQUIRED EXPECTED_TARGETS colmpc::colmpc)
     # Temporary: remove when colmpc#209 is released. colmpc 0.4.0 does not
@@ -213,7 +211,33 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         PRIVATE AGIMUS_CONTROLLER_WITH_COLMPC
     )
 endif()
-
+if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
+    crocoddyl_toml_add_types(
+        agimus_controller_cpp
+        FAMILY dynamics
+        SCHEMAS
+            schemas/toml/dynamics/soft_contact_1d.schema.json
+            schemas/toml/dynamics/soft_contact_3d.schema.json
+    )
+    crocoddyl_toml_add_types(
+        agimus_controller_cpp
+        FAMILY integrator
+        SCHEMAS schemas/toml/integrator/soft_contact_euler.schema.json
+    )
+    target_sources(
+        agimus_controller_cpp
+        PRIVATE src/toml_types/soft_contact.cpp
+    )
+    target_link_libraries(
+        agimus_controller_cpp
+        PRIVATE force_feedback_mpc::force_feedback_mpc
+    )
+    # ocp_definition.cpp calls the generated registration function.
+    target_compile_definitions(
+        agimus_controller_cpp
+        PRIVATE AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
+    )
+endif()
 if(AGIMUS_CONTROLLER_RT_CHECKS)
     # PUBLIC so that tests and library agree on the Eigen configuration, but
     # build-tree only: installed consumers never inherit the checks.
