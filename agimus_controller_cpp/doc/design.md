@@ -732,7 +732,10 @@ C++:
   rotates only when the new node 0's point has that id (not negative: ids
   come from the producer, and a point without one never rotates).
   Otherwise (first call, skipped tick, jump, failed call) it updates every
-  node, exactly as without the rolling buffer (fixes 2). The running
+  node, exactly as without the rolling buffer (fixes 2). Ids identify
+  points only if they strictly increase along the horizon (a producer may
+  leave every id at 0), so a horizon whose ids do not is never rotated, nor
+  remembered (T9.5 review). The running
   updaters and the debug residual pointers rotate with the nodes; debug
   references are indexes into node 0's updaters.
 - It rotates with the two-argument `circularAppend(model, data)`, passing
