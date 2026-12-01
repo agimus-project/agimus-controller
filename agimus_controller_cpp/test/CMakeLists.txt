@@ -186,7 +186,6 @@ if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
         test_force_feedback_parity
         PRIVATE agimus_mpc_fixtures
     )
-    list(APPEND AGIMUS_OCP_FILE_TESTS test_force_feedback_parity)
 endif()
 foreach(test_name ${AGIMUS_OCP_FILE_TESTS})
     target_compile_definitions(
