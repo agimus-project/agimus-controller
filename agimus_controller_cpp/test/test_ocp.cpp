@@ -260,11 +260,17 @@ TEST_CASE("Ocp: setup errors") {
     CHECK_THROWS_CONTAINING(Ocp(build_models(params).models, raw),
                             std::invalid_argument, "finalize");
   }
-  SUBCASE("rolling buffer") {
-    auto b = build_models(params);
+  SUBCASE("rolling buffer with a dt factor other than 1 (B7)") {
+    OcpParams uneven;
+    uneven.dt = 0.01;
+    uneven.dt_factor_n_seq = {{1, 2}, {2, 2}};
+    uneven.horizon_size = 4;
+    uneven.solver_iters = 10;
+    uneven.finalize();
+    auto b = build_models(uneven);
     b.models.rolling_buffer = true;
-    CHECK_THROWS_CONTAINING(Ocp(std::move(b.models), params),
-                            std::invalid_argument, "T8.3");
+    CHECK_THROWS_CONTAINING(Ocp(std::move(b.models), uneven),
+                            std::invalid_argument, "equal to dt");
   }
   SUBCASE("number of nodes") {
     auto b = build_models(params);
@@ -675,4 +681,81 @@ TEST_CASE("RtOcp.clear_input_transform: then a tick") {
   CHECK_RT_SAFE(f.ocp.clear_input_transform(0);
                 s = f.ocp.set_reference_weighted_trajectory(f.horizon));
   CHECK(s == Status::kMissingTransform);
+}
+
+// B7: with the rolling buffer, every node has the references it has without
+// it, over ticks that advance by one point, skip one and jump; a rotation
+// does not allocate.
+TEST_CASE("RtOcp.set_reference_weighted_trajectory: rolling buffer") {
+  const auto params = make_params(kN, 10);
+  auto rolling_built = build_models(params);
+  rolling_built.models.rolling_buffer = true;
+  const pinocchio::Model& model = *rolling_built.state->get_pinocchio();
+  Ocp rolling(std::move(rolling_built.models), params);
+  Ocp plain(build_models(params).models, params);
+  const auto points = make_points(model, kN + 60, Frames::kFixed);
+  std::vector<const WeightedTrajectoryPoint*> horizon(kN + 1);
+  const auto at = [&](int start) {
+    for (int i = 0; i <= kN; ++i) {
+      horizon[static_cast<std::size_t>(i)] =
+          &points[static_cast<std::size_t>(start + i)];
+    }
+  };
+  WarmStart ws{model, kN};
+  for (Ocp* ocp : {&rolling, &plain}) {
+    ocp->set_input_transform(0, pinocchio::SE3::Identity());
+  }
+  at(0);
+  REQUIRE(rolling.set_reference_weighted_trajectory(horizon) == Status::kOk);
+  rolling.solve_without_limits(ws.x0, ws.xs, ws.us);  // warm-up
+
+  at(1);  // node 0 is the old node 1: rotation
+  Status status = Status::kSizeMismatch;
+  CHECK_RT_SAFE(status = rolling.set_reference_weighted_trajectory(horizon));
+  CHECK(status == Status::kOk);
+
+  // One point per tick, a skipped tick (21 -> 23) and a jump (30 -> 45).
+  std::vector<int> starts;
+  for (int t = 2; t <= 21; ++t) starts.push_back(t);
+  for (int t = 23; t <= 30; ++t) starts.push_back(t);
+  for (int t = 45; t <= 60; ++t) starts.push_back(t);
+  for (const int start : starts) {
+    CAPTURE(start);
+    at(start);
+    REQUIRE(rolling.set_reference_weighted_trajectory(horizon) == Status::kOk);
+    REQUIRE(plain.set_reference_weighted_trajectory(horizon) == Status::kOk);
+    rolling.problem()->calc(ws.xs, ws.us);
+    plain.problem()->calc(ws.xs, ws.us);
+    const auto& a = rolling.problem()->get_runningDatas();
+    const auto& b = plain.problem()->get_runningDatas();
+    for (std::size_t node = 0; node < a.size(); ++node) {
+      CAPTURE(node);
+      CHECK(a[node]->cost == doctest::Approx(b[node]->cost).epsilon(1e-14));
+    }
+    CHECK(rolling.problem()->get_terminalData()->cost ==
+          doctest::Approx(plain.problem()->get_terminalData()->cost));
+  }
+}
+
+// B7: a rotation marks the problem updated, so the next solve first runs the
+// solver's resizeData(). With the same sizes it still allocates, in
+// crocoddyl/mim_solvers (known third-party violation, ledger.md T8.3).
+TEST_CASE("RtOcp.solve: resizeData after a rolling rotation" *
+          doctest::may_fail()) {
+  const auto params = make_params(kN, 10);
+  auto built = build_models(params);
+  built.models.rolling_buffer = true;
+  const pinocchio::Model& model = *built.state->get_pinocchio();
+  Ocp rolling(std::move(built.models), params);
+  rolling.set_input_transform(0, pinocchio::SE3::Identity());
+  const auto points = make_points(model, kN + 1, Frames::kFixed);
+  const auto n = static_cast<std::size_t>(kN);
+  std::vector<const WeightedTrajectoryPoint*> horizon(n + 1);
+  for (std::size_t i = 0; i <= n; ++i) horizon[i] = &points[i];
+  WarmStart ws{model, kN};
+  REQUIRE(rolling.set_reference_weighted_trajectory(horizon) == Status::kOk);
+  rolling.solve_without_limits(ws.x0, ws.xs, ws.us);  // warm-up
+  for (std::size_t i = 0; i <= n; ++i) horizon[i] = &points[i + 1];
+  REQUIRE(rolling.set_reference_weighted_trajectory(horizon) == Status::kOk);
+  CHECK_RT_SAFE_KNOWN_VIOLATION(rolling.solver()->resizeData());
 }
