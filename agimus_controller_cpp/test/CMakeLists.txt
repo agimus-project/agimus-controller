@@ -47,6 +47,9 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         test_ocp_colmpc
     )
 endif()
+if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
+    list(APPEND AGIMUS_TESTS test_soft_contact)
+endif()
 foreach(test_name ${AGIMUS_TESTS})
     add_executable(${test_name} ${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE agimus_rt_test_support)
@@ -219,3 +222,10 @@ add_test(
         --include ${PROJECT_SOURCE_DIR}/include --tests
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
+
+if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
+    target_link_libraries(
+        test_soft_contact
+        PRIVATE agimus_panda_ocp_fixtures force_feedback_mpc::force_feedback_mpc
+    )
+endif()

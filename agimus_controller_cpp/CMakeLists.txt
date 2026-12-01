@@ -28,6 +28,11 @@ option(
     "The colmpc types of OCP files (doc/ocp_files.md): collision residuals and exp activations."
     ON
 )
+option(
+    AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
+    "The soft-contact types of OCP files (doc/ocp_files.md), from force_feedback_mpc."
+    ON
+)
 
 if(POLICY CMP0167)
     # pinocchio and coal look Boost up through its own CMake config.
@@ -44,6 +49,9 @@ find_package(crocoddyl REQUIRED)
 # Exported by jrl-cmakemodules as crocoddyl-toml::crocoddyl-toml.
 find_package(crocoddyl-toml REQUIRED)
 find_package(mim_solvers REQUIRED)
+if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
+    find_package(force_feedback_mpc REQUIRED)
+endif()
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
     find_package(colmpc REQUIRED)
     # Temporary: remove when colmpc#209 is released. colmpc 0.4.0 does not
@@ -156,6 +164,33 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
     target_compile_definitions(
         agimus_controller_cpp
         PRIVATE AGIMUS_CONTROLLER_WITH_COLMPC
+    )
+endif()
+if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
+    crocoddyl_toml_add_types(
+        agimus_controller_cpp
+        FAMILY dynamics
+        SCHEMAS
+            schemas/toml/dynamics/soft_contact_1d.schema.json
+            schemas/toml/dynamics/soft_contact_3d.schema.json
+    )
+    crocoddyl_toml_add_types(
+        agimus_controller_cpp
+        FAMILY integrator
+        SCHEMAS schemas/toml/integrator/soft_contact_euler.schema.json
+    )
+    target_sources(
+        agimus_controller_cpp
+        PRIVATE src/toml_types/soft_contact.cpp
+    )
+    target_link_libraries(
+        agimus_controller_cpp
+        PRIVATE force_feedback_mpc::force_feedback_mpc
+    )
+    # ocp_definition.cpp calls the generated registration function.
+    target_compile_definitions(
+        agimus_controller_cpp
+        PRIVATE AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
     )
 endif()
 if(AGIMUS_CONTROLLER_RT_CHECKS)

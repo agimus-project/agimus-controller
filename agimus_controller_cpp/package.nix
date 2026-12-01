@@ -10,6 +10,7 @@
   doctest,
   eigen,
   example-robot-data,
+  force-feedback-mpc,
   mim-solvers,
   pinocchio,
   python3,
@@ -43,6 +44,7 @@ stdenv.mkDerivation (finalAttrs: {
     crocoddyl
     crocoddyl-toml
     eigen
+    force-feedback-mpc # find_dependency in the installed config
     mim-solvers
     pinocchio
   ];
