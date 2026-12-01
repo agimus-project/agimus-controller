@@ -56,6 +56,7 @@
                   ps.colmpc
                   ps.crocoddyl
                   ps.example-robot-data
+                  ps.force-feedback-mpc
                   ps.mim-solvers
                   ps.numpy
                   ps.pinocchio

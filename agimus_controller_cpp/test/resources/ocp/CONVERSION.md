@@ -1,6 +1,6 @@
 # YAML to TOML conversion rules for OCP files
 
-Input spec for a future YAML to TOML translator. The four files here were
+Input spec for a future YAML to TOML translator. The six files here were
 converted by hand with these rules:
 
 | TOML file | Source |
@@ -9,6 +9,7 @@ converted by hand with these rules:
 | `panda_pick_and_place.toml` | `agimus_controller_examples/.../panda_pick_and_place/config/ocp_definition_file.yaml` |
 | `collision_avoidance.toml` | demo 08 `ocp_definition_file.yaml` (agimus-demos `main`, `5586a0e`), only as quoted in `ocp_files.md`; the file is not in this repository |
 | `visual_servoing.toml` | none: demo 04's YAML is not in this repository, so it is built from the visual-servoing description in `ocp_files.md` and `ResidualModelVisualServoing` |
+| `force_feedback_3d.toml`, `force_feedback_1d.toml` | `test/golden/ocp_force_feedback_{3d,1d}.yaml`, written for golden set G9 (demo 07's YAML is not in this repository); section 11 |
 
 `PY/ocp/ocp_traj_tracking_collision_avoidance.yaml` (collision cost with
 `ActivationModelQuadExp`, `ResidualDistanceCollision`, constraint) was not
@@ -308,7 +309,7 @@ Decisions:
 
 ## 10. Per-file summary
 
-All files: `format = 1`; each model has `dynamics`, `integrator = euler`,
+All files: `format = 1`; each model has `dynamics`, `integrator = euler` (force_feedback_*: `soft_contact_euler`),
 `actuation = full`; every activation is `weighted_quad` with scalar weights 1.0.
 
 | File | Running (dt from `OcpParams`) | Terminal (dt 0) | `[agimus]` |
@@ -317,6 +318,21 @@ All files: `format = 1`; each model has `dynamics`, `integrator = euler`,
 | `panda_pick_and_place.toml` | `control_reg` (control, `active = true`), `state_reg` | `state_reg` with weight **0.0** | running `update = [control_reg, state_reg]`; terminal `update = [state_reg]` |
 | `collision_avoidance.toml` | `control_reg` (control_grav), `state_reg`, `target_pose_tracking` (frame_translation `panda_hand`), `target_rotation_tracking` (frame_rotation `panda_hand`); constraint `collision` (colmpc_distance_collision2, lower 0.01, upper inf); dynamics `colmpc_free_fwd` | same without `control_reg`; `state_reg` weight 0.0; same constraint; `colmpc_free_fwd` | all four costs in `update` (Static frames are fixed) |
 | `visual_servoing.toml` | `control_reg`, `state_reg`, `visual_servoing` (frame_placement `panda_hand_tcp`) | `state_reg`, `visual_servoing` | `update = [control_reg, state_reg]`, `visual_servoing = [{visual_servoing, universe, object}]` in both nodes |
+| `force_feedback_3d.toml`, `force_feedback_1d.toml` | `control_reg`, `state_reg`; dynamics `soft_contact_3d` / `soft_contact_1d` (z), integrator `soft_contact_euler` (1D: force bounds) | `state_reg`; same dynamics, `soft_contact_euler` without bounds | running `update = [control_reg, state_reg]`; terminal `update = [state_reg]` |
+
+## 11. Soft contact (force feedback)
+
+Python's interpreter is `PY/ocp/ocp_croco_generic_force_feedback.py`, used by
+`OCPCrocoForceFeedbackGeneric`; its classes are found only after
+`add_modules(get_globals())`.
+
+| YAML | TOML | Decision |
+|---|---|---|
+| `class: IAMSoftContactAugmented` | `integrator = {type = "soft_contact_euler"}` | `force_lb`, `force_ub` and `with_cost_residual` keep their names. |
+| `class: DAMSoftContactAugmentedFwdDynamics`, `enabled_directions` all true | `dynamics = {type = "soft_contact_3d", ...}` | `frame_id` becomes `frame`; `Kp`, `Kv` become `kp`, `kv` (3 numbers); `oPc` and `with_gravity_torque_reg` are kept. |
+| same, one enabled direction | `dynamics = {type = "soft_contact_1d", ..., axis = "x"/"y"/"z"}` | `kp`, `kv` are numbers (the YAML has one-element lists). |
+| `ref`, `cost_ref`: `WORLD`, `LOCAL`, `LOCAL_WORLD_ALIGNED` | `ref`, `cost_ref`: `"world"`, `"local"`, `"local_world_aligned"` | Default `LOCAL` in both. |
+| (implicit) `crocoddyl.StateMultibody` and full actuation | `actuation = {type = "full"}` | As section 1. |
 
 ## Open points
 
