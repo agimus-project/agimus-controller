@@ -516,8 +516,13 @@ class WarmStart {
   later the horizon ends `dt` beyond the previous solution, so the terminal
   state must be extrapolated. Python and C++ agree; G3 compares every
   element.
-- `WarmStartShiftPreviousSolutionForceFeedback` (P8) appends `contact_force`
-  restricted to the enabled directions to x0.
+- Force feedback (P8): a second `WarmStartShiftPreviousSolution`
+  constructor takes the `OcpFile`. Its integrator is the file's soft-contact
+  running model without its costs and constraints (no geometry needed), and
+  x0 ends with `RobotState::contact_force`, restricted to the contact's
+  components (three in 3D, the axis in 1D). Python's separate class
+  `WarmStartShiftPreviousSolutionForceFeedback` only differs in these two
+  points.
 
 ## MPC (`mpc.hpp`)
 
@@ -723,14 +728,20 @@ C++:
   dt factor is not 1
   (fixes 1). Equal factors greater than 1 are not enough: node 1 then sits
   at buffer index 2, but the buffer advances by one point per tick.
-- `Ocp` remembers the buffer position of node 0 from the previous tick (the
-  `id` of the point used). It rotates only when the new node 0 is the old
-  node 1. Otherwise (first call, skipped tick, jump) it updates every node,
-  exactly as without the rolling buffer (fixes 2).
+- `Ocp` remembers the `id` of node 1's point at the previous call. It
+  rotates only when the new node 0's point has that id (not negative: ids
+  come from the producer, and a point without one never rotates).
+  Otherwise (first call, skipped tick, jump, failed call) it updates every
+  node, exactly as without the rolling buffer (fixes 2). The running
+  updaters and the debug residual pointers rotate with the nodes; debug
+  references are indexes into node 0's updaters.
 - It rotates with the two-argument `circularAppend(model, data)`, passing
-  node 0's own data, so nothing is created (fixes 3). `RtOcp.set_reference...`
-  covers a rotation followed by a solve, so the `resizeData()` that the
-  solver then runs is proven allocation-free (same sizes), or goes red (R3).
+  node 0's own data, so nothing is created (fixes 3). The rotation is
+  allocation-free (`RtOcp.set_reference_weighted_trajectory: rolling
+  buffer`). But it marks the problem updated, and the solver's
+  `resizeData()` on the next solve allocates even with the same sizes
+  (crocoddyl/mim_solvers, `RtOcp.solve: resizeData after a rolling
+  rotation`, known violation): R3 went red.
 - Benchmark (T10.2): rolling against updating every node, on the same
   problem; keep rolling only if it is measurably faster (R8).
 - Test: over 50 ticks with a skipped tick and a trajectory jump, the

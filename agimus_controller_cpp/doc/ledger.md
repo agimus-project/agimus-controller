@@ -577,4 +577,17 @@ Consequences for the port:
     agimus' first update runs before any calc. C++ takes the bounds from
     the constraints at build. Python fix: agimus-project/agimus-controller#381
     (draft).
-- Next: T8.3 (force-feedback warm start and rolling buffer).
+
+## T8.3 done (stack part 18)
+- Rolling buffer (design.md B7) in `Ocp`, and the force-feedback warm
+  start as a second `WarmStartShiftPreviousSolution` constructor. 238/238
+  in B. Compile RAM: at most 1.69 GB (test_soft_contact.cpp).
+- R3 red: after a rotation, the solver's `resizeData()` allocates (121
+  calls, 5.6 kB for N = 20), in crocoddyl's `SolverAbstract::resizeData`
+  or mim_solvers' DDP one; known third-party violation (`may_fail`). So
+  with the rolling buffer every solve allocates. The T10.2 benchmark should
+  weigh that; options: an upstream fix (resize only on a size change), or
+  dropping rolling.
+- Not done, for T8.4 if G9 needs it: `Mpc::integrate` assumes nx = nq + nv
+  (no contact force in the state).
+- Next: T8.4 (golden set G9).
