@@ -21,7 +21,7 @@ jobs:
         build: ["humble", "jazzy", "kilted", "rolling"]
     steps:
       - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
       - uses: cachix/cachix-action@v17
         with:
           name: gepetto
@@ -38,7 +38,7 @@ jobs:
         os: [ubuntu]
     steps:
       - uses: actions/checkout@v6
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@v32
       - uses: cachix/cachix-action@v17
         with:
           name: gepetto
