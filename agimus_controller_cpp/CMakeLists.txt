@@ -24,6 +24,11 @@ option(
     ${BUILD_TESTING}
 )
 option(
+    AGIMUS_CONTROLLER_RTSAN
+    "Build the tests with clang's RealtimeSanitizer (clang 20 or newer); run only the Rt* tests but RtHarness*. doc/rt_safety.md."
+    OFF
+)
+option(
     AGIMUS_CONTROLLER_WITH_COLMPC
     "The colmpc types of OCP files (doc/ocp_files.md): collision residuals and exp activations."
     ON

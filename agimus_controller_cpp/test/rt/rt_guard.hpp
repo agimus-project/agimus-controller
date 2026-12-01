@@ -18,6 +18,10 @@
 // Never put doctest assertions inside these statements: doctest allocates.
 // AGIMUS_RT_ABORT_ON_ALLOC=1 aborts on the first counted allocation, to get a
 // backtrace under gdb.
+//
+// RTSan build (AGIMUS_RTSAN): CHECK_RT_SAFE runs its statement in a
+// [[clang::nonblocking]] lambda, so RealtimeSanitizer aborts on allocations,
+// locks and blocking system calls; nothing is counted (rtsan_counting.cpp).
 
 #include <doctest/doctest.h>
 
@@ -66,16 +70,23 @@ bool aborts(void (*fn)(void*), void* context);
     count_var = ::agimus_controller::test::current_count();                  \
   }
 
+#ifdef AGIMUS_RTSAN
+#define AGIMUS_RT_NONBLOCKING_(...) \
+  [&]() [[clang::nonblocking]] { __VA_ARGS__; }()
+#else
+#define AGIMUS_RT_NONBLOCKING_(...) __VA_ARGS__
+#endif
+
 #define AGIMUS_RT_COUNT_(count_var, ...) \
   AGIMUS_RT_COUNT_FORBID_(count_var, true, __VA_ARGS__)
 
-#define CHECK_RT_SAFE(...)                                                 \
-  do {                                                                     \
-    AGIMUS_RT_COUNT_(agimus_rt_count_, __VA_ARGS__)                        \
-    CHECK_MESSAGE(agimus_rt_count_.calls == 0u,                            \
-                  "RT violation in `" #__VA_ARGS__ "`: "                   \
-                      << agimus_rt_count_.calls << " allocation call(s), " \
-                      << agimus_rt_count_.bytes << " bytes");              \
+#define CHECK_RT_SAFE(...)                                                  \
+  do {                                                                      \
+    AGIMUS_RT_COUNT_(agimus_rt_count_, AGIMUS_RT_NONBLOCKING_(__VA_ARGS__)) \
+    CHECK_MESSAGE(agimus_rt_count_.calls == 0u,                             \
+                  "RT violation in `" #__VA_ARGS__ "`: "                    \
+                      << agimus_rt_count_.calls << " allocation call(s), "  \
+                      << agimus_rt_count_.bytes << " bytes");               \
   } while (0)
 
 #define CHECK_RT_SAFE_KNOWN_VIOLATION(...)                                    \
