@@ -680,3 +680,10 @@ Consequences for the port:
   force feedback (its warm start runs the soft-contact integrator), against
   a solve of 2–3.7 ms. Every solve uses all 25 QP iterations (`qp_iters`),
   on every OCP: for T10.1.
+
+## T9.4 README (stack part 19)
+- `agimus_controller_cpp/README.md`: API overview (Python map, example),
+  build and CMake options, RT rules (links rt_safety.md), OCP files (B4
+  and B7 notes), behaviour changes B1–B11, benchmark table (T9.3's
+  coverage run). Links the docs under `doc/` rather than repeating them.
+- Next: T9.5, the whole-branch review (scope and level for the user).
