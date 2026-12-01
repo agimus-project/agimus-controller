@@ -687,3 +687,41 @@ Consequences for the port:
   and B7 notes), behaviour changes B1–B11, benchmark table (T9.3's
   coverage run). Links the docs under `doc/` rather than repeating them.
 - Next: T9.5, the whole-branch review (scope and level for the user).
+
+## T9.5 Final review (stack part 19)
+- `code-review` at high effort (user choice) on main...cpp-port/stack/19
+  (agimus_controller_cpp). Nine findings; each is fixed or accepted below.
+- Fixed:
+  1. (important) Rolling buffer with ids that do not identify points (for
+     example every id left at 0): the start-up and the first tick set the
+     same horizon, the second call rotated, and every node then stayed one
+     point off. Rotation now needs strictly increasing ids along the
+     horizon (and a horizon is remembered only then; design.md B7). Test
+     `Ocp: rolling buffer with repeated ids updates every node`: red without
+     the fix (74 checks), green with it.
+  5. `Mpc` constructor: the buffer's horizon indexes must equal those of the
+     OCP's `dt_factor_n_seq` (same node count, other factors was accepted).
+     Test in `Mpc: setup errors`.
+  7. `check_rt_coverage.py`: a tag is covered only by a test named exactly
+     its prefix or the prefix then ':' (`RtFree.apply` was covered by
+     `RtFree.apply_soft_contact`). Still 32/32.
+  8. bench_mpc: force feedback takes x0 from its case and checks its size.
+  9. robot_models.hpp: the documented exceptions now match the code (a
+     URDF pinocchio cannot load, or a missing mesh, is invalid_argument).
+- Accepted:
+  2. (important) `Mpc::integrate` and `WarmStartReference` do not support
+     the force-feedback state [q, v, f] (`kSizeMismatch`); Python's
+     `MPC.integrate` and `WarmStartReference` do not either. Documented in
+     the README; the bench runs force feedback open loop.
+  3. (important) The shift warm start always uses full actuation, as
+     Python's (`ActuationModelFull`); with a floating-base actuation in the
+     OCP file the sizes differ and `Mpc::run` returns `kNoPreviousSolution`
+     on every tick (visible, no wrong result). All our OCP files use full
+     actuation.
+  4. `colmpc_free_fwd` without colmpc dereferences a null state: not
+     reachable, the type is not registered without colmpc, so loading the
+     file fails first.
+  6. `interpolate_weights` counts a frame twice when one input repeats a
+     frame name, and may return `kBufferFull`: malformed input, an error
+     status, no corruption.
+- Not reviewed: the Python package, the golden generator, most test files.
