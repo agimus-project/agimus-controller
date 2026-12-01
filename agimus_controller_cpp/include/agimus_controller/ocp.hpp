@@ -83,7 +83,9 @@ class Ocp {
   /// point of node 0 is the point of node 1 at the previous call (same `id`,
   /// not negative), node 0 is moved to the end with its data and its updater,
   /// and only the new last running node and the terminal node are updated.
-  /// Otherwise (first call, skipped tick, jump, failed call) every node is.
+  /// Ids identify points only if they strictly increase along the horizon,
+  /// so both horizons must. Otherwise (first call, skipped tick, jump,
+  /// repeated or decreasing ids, failed call) every node is updated.
   /// @rt Ocp::set_reference_weighted_trajectory
   Status set_reference_weighted_trajectory(
       const std::vector<const WeightedTrajectoryPoint*>& horizon) noexcept;

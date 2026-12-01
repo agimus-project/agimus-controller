@@ -47,6 +47,12 @@ Mpc::Mpc(std::shared_ptr<Ocp> ocp, std::shared_ptr<WarmStart> warm_start,
         " nodes, the OCP needs n_controls + 1 = " + std::to_string(n + 1) +
         ".");
   }
+  if (buffer_->horizon_indexes() !=
+      compute_horizon_indexes(ocp_->params().dt_factor_n_seq)) {
+    throw std::invalid_argument(
+        "Mpc: the buffer's horizon indexes differ from those of the OCP's "
+        "dt_factor_n_seq.");
+  }
   const OcpParams& params = ocp_->params();
   use_debug_data_ = params.use_debug_data;
   step_ = std::chrono::round<std::chrono::nanoseconds>(

@@ -226,6 +226,7 @@ struct Case {
   GoalReachingMpc m;
   std::function<WeightedTrajectoryPoint(int)> point;
   RobotState state;
+  Eigen::VectorXd x0;           // the golden set's, for the force feedback
   bool force_feedback = false;  // open loop, see the header
 };
 
@@ -253,7 +254,7 @@ Case make_case(const std::string& ocp, const OcpParams& params,
   }
   const char* file = nullptr;
   const RobotModels* robot = &panda();
-  Eigen::VectorXd x0;
+  Eigen::VectorXd& x0 = c.x0;
   if (ocp == "goal_reaching_toml") {
     file = "goal_reaching.toml";
     c.point = bench_point;
@@ -319,7 +320,8 @@ void case_start_up(Case& c) {
     throw std::runtime_error("set_reference_weighted_trajectory");
   }
   const auto n = static_cast<std::size_t>(ocp.n_controls());
-  const Eigen::VectorXd& x0 = g9().soft_contact_3d.x0;
+  const Eigen::VectorXd& x0 = c.x0;
+  if (x0.size() != ocp.nx()) throw std::runtime_error("x0 size");
   ocp.solve_without_limits(
       x0, std::vector<Eigen::VectorXd>(n + 1, x0),
       std::vector<Eigen::VectorXd>(n, Eigen::VectorXd::Zero(ocp.nu())));
