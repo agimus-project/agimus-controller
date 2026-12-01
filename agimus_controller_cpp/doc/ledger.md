@@ -566,7 +566,8 @@ Consequences for the port:
   - A17: Python sets `differential.armature` on soft-contact dynamics but
     never `with_armature`, so force_feedback_mpc ignores the armature (and
     with the contact on, its dynamics ignore the armature anyway). C++
-    mirrors Python, for G9.
+    mirrors Python, for G9. To be ruled in
+    agimus-project/agimus-controller#380.
   - A18: `IAMSoftContactAugmented` resets the constraint bounds to ∓inf;
     Python copies the manager's bounds on every update, but crocoddyl's
     manager only fills them in its calc, so Python's first update (before
