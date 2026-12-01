@@ -59,14 +59,14 @@ either.
 
 ## Build
 
-Plain CMake; dependencies: pinocchio, crocoddyl, mim_solvers, coal,
+CMake with jrl-cmakemodules (v2); dependencies: pinocchio, crocoddyl, mim_solvers, coal,
 crocoddyl-toml, Eigen, and optionally colmpc and force_feedback_mpc (both
 ON by default). Tests need doctest, example-robot-data and toml++.
 
 ```sh
 nix build .#agimus-controller-cpp -L        # build and all tests
 nix build .#agimus-controller-cpp-rtsan -L  # Rt* tests under RealtimeSanitizer
-nix develop .#cpp                           # shell for a CMake build
+nix develop .#agimus-controller-cpp          # shell for a CMake build
 nix develop .#py-dev-agimus-controller      # Python package, Python data
 ```
 
@@ -121,7 +121,7 @@ Each one has a test; details in
 | B4 | `control_grav` `update` sets an attribute crocoddyl never reads | only the weights are updated (same result) |
 | B5 | `MPC.append_trajectory_points` calls a missing method | not ported; `push_back` in a loop |
 | B6 | a YAML key the dataclass rejects (`collision_pair_id`) | geometry names |
-| B7 | rolling buffer: dt moves with the node, rotation assumed, `createData` per tick | checked rotation (by point id), equal steps required, no allocation in the rotation |
+| B7 | rolling buffer: dt moves with the node, rotation assumed, `createData` per tick | checked rotation (by point id; ids must strictly increase along the horizon), equal steps required, no allocation in the rotation |
 | B8 | `use_filter_line_search` cannot be set | a normal field |
 | B9 | the buffer grows without bound | fixed capacity, `Status::kBufferFull` |
 | B10 | zero-weight costs are evaluated | disabled by the updater (same solution) |
