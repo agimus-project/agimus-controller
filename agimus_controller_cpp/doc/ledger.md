@@ -640,3 +640,15 @@ Consequences for the port:
   inactive branches. The test compares `xnext` only on contact-on nodes
   until then. Fix: machines-in-motion/force_feedback_mpc#13 (red without
   the fix, green with it); the user waits for it before asking for a release.
+
+## T9.2 RealtimeSanitizer build (stack part 19)
+- clang 20.1.8 is in our package set, so the optional job is done:
+  `nix build .#agimus-controller-cpp-rtsan`, also a step of `nix.yml`
+  (rt_safety.md). 54/54 `Rt*` tests pass under RTSan.
+- One finding, a false positive, suppressed with its reason:
+  `Mpc::run`'s debug timings call `std::chrono::steady_clock::now()`,
+  that is `clock_gettime(CLOCK_MONOTONIC)`, served from the vDSO without
+  entering the kernel; RTSan reports it as a system call
+  (`RtMpc.run: early returns`). No lock or blocking call elsewhere in the
+  RT paths (references, warm starts, buffer, updaters, integrate).
+- The check is live: that report came from inside a `CHECK_RT_SAFE`.

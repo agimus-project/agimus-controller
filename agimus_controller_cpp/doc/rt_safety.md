@@ -294,12 +294,25 @@ To locate allocations, break on the hook's record lines between
 `start_counting` and `stop_counting` in gdb and classify each by its first
 non-`std` frame (a Python gdb script; about 10 minutes for 100 ticks).
 
-## Optional: RealtimeSanitizer (T9.2)
+## RealtimeSanitizer build (T9.2)
 
-Clang 20 and newer provide `-fsanitize=realtime`. Functions marked
-`[[clang::nonblocking]]` are checked at run time for allocations, locks and
-blocking system calls, including inside libraries. If the container has
-clang 20 or newer, add a separate build of the `Rt*` tests with RTSan. Mark
-the test lambdas, not the library API, so the library keeps building with
-GCC. This catches locks and system calls, which the allocation hook cannot
-see.
+`nix build .#agimus-controller-cpp-rtsan` (also run in CI, `nix.yml`) builds
+the tests with clang 20 and `-fsanitize=realtime`
+(`AGIMUS_CONTROLLER_RTSAN`), and runs only the `Rt*` tests but the
+`RtHarness*` self-tests (they expect allocations). It catches locks and
+blocking system calls, which the allocation hook cannot see, in our code and
+inside the libraries.
+
+- `CHECK_RT_SAFE` runs its statement in a `[[clang::nonblocking]]` lambda
+  (`rt_guard.hpp`); RTSan aborts with a stack trace on the first
+  allocation, lock or blocking call in it. The library itself is not
+  annotated and still builds with GCC.
+- `CHECK_RT_SAFE_KNOWN_VIOLATION` is not wrapped: known third-party
+  violations do not stop the run.
+- Nothing is counted: `rt/rtsan_counting.cpp` replaces the allocation hook,
+  whose `malloc` would clash with RTSan's interceptors.
+- Suppressions, each with its reason: `test/rt/rtsan_suppressions.txt`
+  (`RTSAN_OPTIONS`, set by CMake). `llvm-symbolizer` must be in `PATH`:
+  the entries match function names.
+- OpenMP: clang's `libomp`, which also serves the `GOMP_*` calls of the
+  GCC-built libraries.
