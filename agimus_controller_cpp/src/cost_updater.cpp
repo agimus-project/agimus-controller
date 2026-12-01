@@ -37,8 +37,6 @@ const char* rule_name(UpdateRule rule) {
       return "kVisualServoing";
     case UpdateRule::kCollisionWeight:
       return "kCollisionWeight";
-    case UpdateRule::kSoftContactForce:
-      return "kSoftContactForce";
   }
   return "unknown rule";
 }
@@ -103,8 +101,6 @@ bool residual_matches(UpdateRule rule, crocoddyl::ResidualModelAbstract* r) {
       return dynamic_cast<crocoddyl::ResidualModelFrameVelocity*>(r) != nullptr;
     case UpdateRule::kCollisionWeight:
       return true;  // colmpc's distance residuals; only the weight is written
-    case UpdateRule::kSoftContactForce:
-      return false;
   }
   return false;
 }
@@ -282,8 +278,6 @@ Status apply_one(CostUpdater& u, const WeightedTrajectoryPoint& p,
       u.item->weight = p.w_collision_avoidance;
       set_active(u, true);
       return Status::kOk;
-    case UpdateRule::kSoftContactForce:
-      break;  // Rejected by make_cost_updater.
   }
   return Status::kOk;
 }
@@ -300,9 +294,6 @@ CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
   const std::string name(cost_name);
   const std::string where =
       "make_cost_updater: cost '" + name + "' (" + rule_name(rule) + "): ";
-  if (rule == UpdateRule::kSoftContactForce) {
-    throw std::invalid_argument(where + "not implemented until P8.");
-  }
   const auto it = costs.get_costs().find(name);
   if (it == costs.get_costs().end()) {
     throw std::invalid_argument(where + "no such cost.");
@@ -380,6 +371,9 @@ Status apply(NodeUpdater& node, const WeightedTrajectoryPoint& point,
       return status;
     }
   }
+#ifdef AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
+  if (node.soft_contact) return apply(*node.soft_contact, point);
+#endif
   return Status::kOk;
 }
 
