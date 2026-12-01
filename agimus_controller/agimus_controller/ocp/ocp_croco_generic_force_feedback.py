@@ -159,6 +159,24 @@ class DAMSoftContactAugmentedFwdDynamics(DifferentialActionModel):
             dam.tau_grav_weight = pt.weights.w_robot_effort[0]
 
 
+def _set_constraint_bounds(iam, constraints) -> None:
+    """Put the bounds of the dynamics' constraints in the IAM's bounds.
+
+    IAMSoftContactAugmented resets every bound to -inf/inf and keeps its own
+    copy. The constraint manager's bounds (`differential.g_lb`) are only filled
+    by its calc, so they are taken from the constraints themselves, in the
+    manager's order: the active ones, by name.
+    """
+    if constraints is None or constraints.ng == 0:
+        return
+    items = sorted(constraints.constraints.todict().items())
+    active = [item.constraint for _, item in items if item.active]
+    g_lb, g_ub = iam.g_lb.copy(), iam.g_ub.copy()
+    g_lb[: constraints.ng] = np.concatenate([c.lb for c in active])
+    g_ub[: constraints.ng] = np.concatenate([c.ub for c in active])
+    iam.g_lb, iam.g_ub = g_lb, g_ub
+
+
 @dataclasses.dataclass
 class IAMSoftContactAugmented(IntegratedActionModelAbstract):
     class_: T.ClassVar[str] = "IAMSoftContactAugmented"
@@ -183,15 +201,12 @@ class IAMSoftContactAugmented(IntegratedActionModelAbstract):
     def update(self, data, obj, pt: WeightedTrajectoryPoint):
         self.differential.update(data, obj.differential, pt)
 
-        if len(obj.differential.constraints.constraints) > 0:
-            obj.g_lb = np.concatenate((obj.differential.g_lb, self.force_lb))
-            obj.g_ub = np.concatenate((obj.differential.g_ub, self.force_ub))
-
     def build(self, data: BuildData):
         differential = self.differential.build(data)
         iam = force_feedback_mpc.IAMSoftContactAugmented(
             differential, self.step_time, self.with_cost_residual
         )
+        _set_constraint_bounds(iam, differential.constraints)
         # If no bounds are set, use the default ones
         force_dimension = sum(self.differential.enabled_directions)
         if self.force_ub is None:
