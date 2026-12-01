@@ -1,0 +1,57 @@
+# YAML of the 1D case of ocp_force_feedback.toml (generate.py), equivalent of
+# ../resources/ocp/force_feedback_1d.toml. As the 3D case, but 1D along z with
+# the default frames (LOCAL), no gravity-torque regularisation, and force bounds
+# in the running model.
+running_model:
+  class: IAMSoftContactAugmented
+  force_lb: [-12.5]
+  force_ub: [30.0]
+  differential:
+    class: DAMSoftContactAugmentedFwdDynamics
+    frame_id: panda_hand_tcp
+    Kp: [1000.0]
+    Kv: [50.0]
+    oPc: [0.65, 0.0, 0.38]
+    enabled_directions: [false, false, true]
+    costs:
+    - name: control_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelControl
+    - name: state_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelState
+
+terminal_model:
+  class: IAMSoftContactAugmented
+  differential:
+    class: DAMSoftContactAugmentedFwdDynamics
+    frame_id: panda_hand_tcp
+    Kp: [1000.0]
+    Kv: [50.0]
+    oPc: [0.65, 0.0, 0.38]
+    enabled_directions: [false, false, true]
+    costs:
+    - name: state_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelState
