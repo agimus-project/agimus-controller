@@ -132,6 +132,27 @@ struct VisualServoingData : GoalReachingData {
 /// std::runtime_error on a missing key.
 const VisualServoingData& visual_servoing_data();
 
+// ---- ocp_force_feedback.toml (test/python_data/README.md) -------------------
+
+/// One soft-contact case of ocp_force_feedback.toml: x0 ends with the measured
+/// contact force.
+struct ForceFeedbackCase {
+  Eigen::VectorXd x0, warm_start_x, warm_start_u;
+  /// n_points points, one end effector "panda_hand_tcp" with a force and
+  /// per-point force weights.
+  std::vector<WeightedTrajectoryPoint> reference;
+  PythonSolution solution;
+};
+
+struct ForceFeedbackData {
+  OcpParams params;  // finalized
+  ForceFeedbackCase soft_contact_3d, soft_contact_1d;
+};
+
+/// test/python_data/ocp_force_feedback.toml, loaded once. Throws
+/// std::runtime_error on a missing key.
+const ForceFeedbackData& force_feedback_data();
+
 // ---- Goal-reaching MPC on the panda (panda_ocp.hpp) -------------------------
 
 /// The setup of mpc_goal_reaching.toml: `models` (default
