@@ -553,4 +553,26 @@ Consequences for the port:
   twice and never `Kp` (`src/softcontact/dam-augmented.cpp:62`); the
   `soft_contact_3d` schema fixes `kp` to three items, so agimus is not
   affected. Not reported yet.
-- Next: T8.2 (soft-contact updater, IAM bounds, nx + nc).
+
+## T8.2 done (stack part 18)
+- `SoftContactUpdater` in `NodeUpdater` (design.md), applied after the
+  costs; `build_models_from_toml` sets `force_dim = nc`; the Ocp's state is
+  [q; v; f]. test_soft_contact: OCP file with soft contact builds and
+  solves; RtFree.apply_soft_contact. 234/234 in B. Compile RAM:
+  soft_contact_updater.cpp 1.48 GB, ocp_builders.cpp 1.65 GB.
+- New `Status::kNegativeWeight`: force_feedback_mpc's setters throw on
+  negative weights; `apply` is noexcept, so it checks them first.
+- Findings (Python and force_feedback_mpc), for user ruling:
+  - A17: Python sets `differential.armature` on soft-contact dynamics but
+    never `with_armature`, so force_feedback_mpc ignores the armature (and
+    with the contact on, its dynamics ignore the armature anyway). C++
+    mirrors Python, for G9.
+  - A18: `IAMSoftContactAugmented` resets the constraint bounds to ∓inf;
+    Python copies the manager's bounds on every update, but crocoddyl's
+    manager only fills them in its calc, so Python's first update (before
+    any calc) copies uninitialized memory into the bounds of the first
+    solve. Checked in Python (crocoddyl 3.2.0): a free-fwd model's `g_lb`
+    is uninitialized before its first calc, right after. Not checked: that
+    agimus' first update runs before any calc. C++ takes the bounds from
+    the constraints at build.
+- Next: T8.3 (force-feedback warm start and rolling buffer).

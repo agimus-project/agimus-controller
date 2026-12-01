@@ -320,7 +320,7 @@ activation, resolves frame ids, and stores raw pointers plus a rule.
 enum class UpdateRule {
   kState, kControl, kControlGrav,
   kFramePlacement, kFrameTranslation, kFrameRotation, kFrameVelocity,
-  kVisualServoing, kCollisionWeight, kSoftContactForce
+  kVisualServoing, kCollisionWeight
 };
 struct CostUpdater {
   UpdateRule rule;
@@ -335,7 +335,20 @@ struct CostUpdater {
   std::size_t transform_index;                     // kVisualServoing
   Eigen::VectorXd reference_buffer, weights_buffer;  // sized at setup (crocoddyl takes const VectorXd&)
 };
-struct NodeUpdater { std::vector<CostUpdater> costs; /* + soft contact in P8 */ };
+// Force feedback (P8): the soft contact updates the dynamics, not a cost.
+struct SoftContactUpdater {
+  force_feedback_mpc::softcontact::DAMSoftContactAbstractAugmentedFwdDynamics* dynamics;
+  FrameName frame_name;              // key into ee_inputs
+  std::vector<Eigen::Index> axes;    // {0, 1, 2} in 3D, the axis in 1D
+  Eigen::VectorXd force_buffer, weight_buffer;  // nc
+};
+struct NodeUpdater {
+  std::vector<CostUpdater> costs;
+  std::optional<SoftContactUpdater> soft_contact;  // soft-contact nodes only
+};
+/// @rt Status apply(SoftContactUpdater&, const WeightedTrajectoryPoint&);
+// Called by apply(NodeUpdater&, ...) after the costs. kUnknownFrame,
+// kSizeMismatch, kNegativeWeight (the library would throw).
 /// @rt Status apply(NodeUpdater&, const WeightedTrajectoryPoint&, const InputTransforms&);
 // Setup: finds the cost by name, checks residual and activation against the
 // rule, resolves the frame; throws std::invalid_argument naming the cost.

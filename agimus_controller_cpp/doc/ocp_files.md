@@ -50,7 +50,7 @@ agimus loads OCP files only through `agimus_controller::load_ocp_file(path)`
 | `colmpc_distance_collision2` | residual | `colmpc::ResidualDistanceCollision2(state, nu, pair_id)` | `geometry_1`, `geometry_2` | same |
 | `colmpc_free_fwd` | dynamics | colmpc's free-forward-dynamics DAM | none | same |
 | `soft_contact_1d`, `soft_contact_3d` | dynamics | force_feedback_mpc `DAMSoftContact{1D,3D}AugmentedFwdDynamics` | `frame`, `kp`, `kv` (a number in 1D, three in 3D), `oPc`, `ref` and `cost_ref` (`"local"`), `with_gravity_torque_reg` (false), `axis` (1D: `"x"`, `"y"` or `"z"`). 3D is all three directions: Python's `enabled_directions` only allows one or all three, so it is not a key | `AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK` |
-| `soft_contact_euler` | integrator | `IAMSoftContactAugmented` | `with_cost_residual` (true), `force_lb`, `force_ub` (nc items each, default ∓inf; the box constraint is on only when a bound is finite). Over other dynamics it is a `BuildError` | same |
+| `soft_contact_euler` | integrator | `IAMSoftContactAugmented` | `with_cost_residual` (true), `force_lb`, `force_ub` (nc items each, default ∓inf; the box constraint is on only when a bound is finite). It keeps the bounds of the dynamics' constraints (the library resets them). Over other dynamics it is a `BuildError` | same |
 
 Collision rules (port of `PY/ocp/ocp_croco_generic.py:498-550`):
 
