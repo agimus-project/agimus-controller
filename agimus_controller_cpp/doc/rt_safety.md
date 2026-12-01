@@ -276,6 +276,20 @@ solves; besides the sites above, coal's distance computation and colmpc's
 `ResidualDistanceCollision(2)::calcDiff` temporaries, and a missing `break`
 in colmpc's `ActivationModelExp` (N = 2).
 
+Force-feedback OCP (part 18, G9's 3D OCP): 53,120 calls (6.1 MB) per 5
+solves; besides the sites above, force_feedback_mpc's
+`DAMSoftContact3DAugmentedFwdDynamics::calcDiff`: 64 calls (7.2 kB) per call
+and node, measured on the DAM alone (its `calc` is allocation-free). Chains
+of products of dynamic-size matrices in `src/softcontact/dam3d-augmented.cpp`
+(e.g. `Fx.leftCols(nv) += aba_dtau * lJ.topRows(3).transpose() * ...`) make
+temporaries. Proposed patch: `noalias()` with buffers in the data.
+
+Rolling buffer (T8.3, `RtOcp.solve: resizeData after a rolling rotation`):
+after `circularAppend`, the next solve runs the solver's `resizeData()`,
+which allocates even when no size changes (121 calls, 5.6 kB, N = 20);
+crocoddyl `SolverAbstract::resizeData` or mim_solvers' override, not
+narrowed down. Proposed patch: resize only on a size change.
+
 To locate allocations, break on the hook's record lines between
 `start_counting` and `stop_counting` in gdb and classify each by its first
 non-`std` frame (a Python gdb script; about 10 minutes for 100 ticks).
