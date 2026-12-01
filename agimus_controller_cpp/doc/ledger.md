@@ -591,3 +591,30 @@ Consequences for the port:
 - Not done, for T8.4 if G9 needs it: `Mpc::integrate` assumes nx = nq + nv
   (no contact force in the state).
 - Next: T8.4 (golden set G9).
+
+## T8.4 done (stack part 18)
+- Golden set G9 (`g9_ocp_force_feedback.toml`): Python
+  `OCPCrocoForceFeedbackGeneric` on two OCPs written for it (demo 07's YAML
+  is not in the repository), `test/golden/ocp_force_feedback_{3d,1d}.yaml`
+  and their TOML `test/resources/ocp/force_feedback_{3d,1d}.toml`
+  (CONVERSION.md section 11). 3D: local-world-aligned frames, gravity-torque
+  regularisation; 1D: z axis, force bounds (the lower one binds), contact off for the second half
+  of the points. Both solve in Python (5 and 2 iterations).
+- test_force_feedback_parity: C++ equals Python exactly on both cases (xs,
+  us, K0, kkt: difference 0; iterations and QP iterations equal).
+  `RtOcp.set_reference_weighted_trajectory: force-feedback OCP` (contact
+  switching on and off) is green; `RtOcp.solve: force-feedback OCP` is a
+  known third-party violation: force_feedback_mpc's DAM `calcDiff`
+  allocates 64 times per call and node (rt_safety.md). Regenerating the
+  golden files gives byte-identical G1–G8, G10a/b.
+- `nix develop .#py-judge` now has force_feedback_mpc's Python package
+  (`ps.force-feedback-mpc` in flake.nix).
+- Not done (Python does not either): `Mpc::integrate` with a soft-contact
+  OCP returns `kSizeMismatch` (state [q, v, f]); Python's `MPC.integrate`
+  passes [q, v] to the soft-contact model.
+- Upstream: machines-in-motion/force_feedback_mpc#12 (Kp size check) merged
+  2026-12-01, released in 1.0.2 the same day. gepetto/nix (and so our
+  flake) still packages 1.0.1; agimus is not affected (see T8.1), so no
+  bump is needed.
+- Compile RAM: at most 1.65 GB (mpc_fixtures.cpp,
+  test_force_feedback_parity.cpp).
