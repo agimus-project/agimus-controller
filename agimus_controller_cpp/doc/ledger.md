@@ -638,4 +638,5 @@ Consequences for the port:
   contact (`src/softcontact/dam{3d,1d}-augmented.cpp`, inactive branches).
   New data starts at zero, so G9 is not affected. Fix: zero them in the
   inactive branches. The test compares `xnext` only on contact-on nodes
-  until then. Upstream PR: to be decided by the user.
+  until then. Fix: machines-in-motion/force_feedback_mpc#13 (red without
+  the fix, green with it); the user waits for it before asking for a release.
