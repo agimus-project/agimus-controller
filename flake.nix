@@ -59,12 +59,32 @@
           };
         };
         perSystem =
-          { config, pkgs, ... }:
+          { config, pkgs, self', ... }:
           {
             packages = {
               agimus-controller-doc = pkgs.callPackage ./agimus_controller_doc/default.nix {
                 inherit (pkgs.rosPackages.humble) agimus-controller;
               };
+              # `nix build .#agimus-controller-cpp-rtsan`: the Rt* tests under
+              # clang's RealtimeSanitizer (T9.2, doc/rt_safety.md).
+              agimus-controller-cpp-rtsan =
+                (self'.packages.agimus-controller-cpp.override {
+                  stdenv = pkgs.llvmPackages_20.stdenv;
+                }).overrideAttrs
+                  (old: {
+                    pname = "agimus-controller-cpp-rtsan";
+                    # clang's OpenMP runtime; it also serves the GOMP_* calls of the
+                    # GCC-built libraries.
+                    buildInputs = old.buildInputs ++ [ pkgs.llvmPackages_20.openmp ];
+                    # llvm-symbolizer: readable reports, and the suppressions match names.
+                    nativeCheckInputs = old.nativeCheckInputs ++ [ pkgs.llvmPackages_20.llvm ];
+                    cmakeFlags = old.cmakeFlags ++ [ (lib.cmakeBool "AGIMUS_CONTROLLER_RTSAN" true) ];
+                    checkPhase = ''
+                      runHook preCheck
+                      ctest --output-on-failure -R '^Rt' -E '^RtHarness'
+                      runHook postCheck
+                    '';
+                  });
             };
             checks = {
               # Build packages during nix flake check
