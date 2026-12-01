@@ -226,7 +226,7 @@ if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
     )
     target_sources(
         agimus_controller_cpp
-        PRIVATE src/toml_types/soft_contact.cpp
+        PRIVATE src/soft_contact_updater.cpp src/toml_types/soft_contact.cpp
     )
     target_link_libraries(
         agimus_controller_cpp

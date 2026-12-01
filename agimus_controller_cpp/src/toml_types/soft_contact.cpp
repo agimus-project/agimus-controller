@@ -87,6 +87,26 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> build(
   auto iam = std::make_shared<
       force_feedback_mpc::softcontact::IAMSoftContactAugmented>(
       dam, args.dt, spec.with_cost_residual);
+  // The constructor sets every bound to -inf/inf and the model keeps its own
+  // copy: put back those of the dynamics' constraints, first in g. They come
+  // from the constraints themselves, in the order of crocoddyl's manager
+  // (active ones, by name): the manager's own bounds are only filled by its
+  // calc. Python copies the manager's bounds on every update,
+  // PY/ocp/ocp_croco_generic_force_feedback.py:186-188 (ledger.md, T8.2).
+  if (const auto& constraints = dam->get_constraints()) {
+    Eigen::VectorXd g_lb = iam->get_g_lb();
+    Eigen::VectorXd g_ub = iam->get_g_ub();
+    Eigen::Index row = 0;
+    for (const auto& [name, item] : constraints->get_constraints()) {
+      if (!item->active) continue;
+      const auto ng = static_cast<Eigen::Index>(item->constraint->get_ng());
+      g_lb.segment(row, ng) = item->constraint->get_lb();
+      g_ub.segment(row, ng) = item->constraint->get_ub();
+      row += ng;
+    }
+    iam->set_g_lb(g_lb);
+    iam->set_g_ub(g_ub);
+  }
   // The library does not check the sizes.
   if (spec.force_lb) {
     iam->set_force_lb(

@@ -113,9 +113,10 @@ TEST_CASE("RtFree.to_string: every status has a name") {
   const char* name = nullptr;
   CHECK_RT_SAFE(name = agimus_controller::to_string(Status::kBufferFull));
   CHECK(std::string_view(name) == "buffer full");
-  for (Status s : {Status::kOk, Status::kNotEnoughData, Status::kBufferFull,
-                   Status::kUnknownFrame, Status::kMissingTransform,
-                   Status::kSizeMismatch, Status::kNoPreviousSolution}) {
+  for (Status s :
+       {Status::kOk, Status::kNotEnoughData, Status::kBufferFull,
+        Status::kUnknownFrame, Status::kMissingTransform, Status::kSizeMismatch,
+        Status::kNoPreviousSolution, Status::kNegativeWeight}) {
     CHECK(std::string_view(agimus_controller::to_string(s)) !=
           "unknown status");
   }
