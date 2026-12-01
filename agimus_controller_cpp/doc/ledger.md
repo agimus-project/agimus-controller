@@ -652,3 +652,31 @@ Consequences for the port:
   (`RtMpc.run: early returns`). No lock or blocking call elsewhere in the
   RT paths (references, warm starts, buffer, updaters, integrate).
 - The check is live: that report came from inside a `CHECK_RT_SAFE`.
+
+## T9.3 Benchmark coverage (stack part 19)
+- `bench_mpc --ocp goal_reaching|goal_reaching_toml|collision|
+  visual_servoing|force_feedback` (agimus mode): the OCP files of
+  test/resources/ocp with the reference and initial state of their golden
+  set (G10b, G7, G8, G9's 3D case). force_feedback runs open loop
+  (`Mpc::integrate` does not support the contact force) and starts from x0
+  repeated (`WarmStartReference` only builds [q, v]). The bare-crocoddyl
+  mode stays on the hand-built goal-reaching OCP; for the others, the
+  agimus overhead is the tick minus the solve. Compile RAM: 1.23 GB.
+- Coverage run, not for decisions (laptop i7-11850H, powersave governor,
+  nice 0, load 1.76 at start; Release, GCC 15.3, n_threads 1, 50 warm-up and
+  1000 measured ticks; the bare-crocoddyl row being slower than agimus shows
+  the noise). Times in us:
+
+| OCP | median | p90 | p99 | max | references | warm start | solve | iter | QP iter |
+|---|---|---|---|---|---|---|---|---|---|
+| goal_reaching (hand-built) | 2020.1 | 2491.9 | 3146.7 | 3649.4 | 3.3 | 4.3 | 2006.2 | 2.05 | 25.00 |
+| goal_reaching.toml | 2097.7 | 2880.1 | 5108.0 | 10520.7 | 3.3 | 4.5 | 2083.9 | 2.05 | 25.00 |
+| collision_avoidance.toml | 2117.7 | 2564.3 | 3310.2 | 5437.8 | 4.0 | 4.5 | 2098.1 | 1.00 | 25.07 |
+| visual_servoing.toml | 2587.5 | 3735.4 | 6568.5 | 8838.0 | 3.7 | 4.8 | 2572.1 | 2.37 | 25.00 |
+| force_feedback_3d.toml | 3735.7 | 4905.1 | 9464.4 | 16433.6 | 4.5 | 10.4 | 3718.7 | 2.00 | 25.00 |
+| bare crocoddyl (goal reaching) | 2283.1 | 3344.0 | 4687.4 | 6422.7 | - | 0.3 | 2276.7 | 2.23 | 25.00 |
+
+- Agimus' own work (references + warm start) is 7–9 us per tick, 15 us with
+  force feedback (its warm start runs the soft-contact integrator), against
+  a solve of 2–3.7 ms. Every solve uses all 25 QP iterations (`qp_iters`),
+  on every OCP: for T10.1.
