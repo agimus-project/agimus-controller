@@ -552,7 +552,7 @@ Consequences for the port:
 - force_feedback_mpc bug: the DAM constructor checks the size of `Kv`
   twice and never `Kp` (`src/softcontact/dam-augmented.cpp:62`); the
   `soft_contact_3d` schema fixes `kp` to three items, so agimus is not
-  affected. Not reported yet.
+  affected. Fix: machines-in-motion/force_feedback_mpc#12.
 
 ## T8.2 done (stack part 18)
 - `SoftContactUpdater` in `NodeUpdater` (design.md), applied after the
@@ -575,5 +575,6 @@ Consequences for the port:
     solve. Checked in Python (crocoddyl 3.2.0): a free-fwd model's `g_lb`
     is uninitialized before its first calc, right after. Not checked: that
     agimus' first update runs before any calc. C++ takes the bounds from
-    the constraints at build.
+    the constraints at build. Python fix: agimus-project/agimus-controller#381
+    (draft).
 - Next: T8.3 (force-feedback warm start and rolling buffer).
