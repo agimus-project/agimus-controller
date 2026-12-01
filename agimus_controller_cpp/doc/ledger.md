@@ -725,3 +725,17 @@ Consequences for the port:
      frame name, and may return `kBufferFull`: malformed input, an error
      status, no corruption.
 - Not reviewed: the Python package, the golden generator, most test files.
+
+## P10 preparation (stack part 20)
+- Part 19 pushed, PR #383.
+- User ruling (2026-12-01): pin the versions P10 measures, ahead of
+  gepetto/nix: mim_solvers devel 459b22e (the user's CSQP real-time and
+  symmetric Riccati work) and force_feedback_mpc v1.0.2 (563b179), as flake
+  inputs with flakoboros `overrideAttrs`; the Python packages follow. Back
+  to gepetto/nix once it has them. Golden files regenerated: outputs move by
+  at most 1.6e-9 (a Riccati gain, the symmetric products), no iteration
+  count changes. 244/244.
+- Benchmark session planned with the user (laptop, idle, early morning):
+  `agimus_controller_cpp/benchmark/run_session.sh` (sudo: performance
+  governor, `chrt -f 99`, pinned to CPU 3, perf profiles per OCP for T10.1,
+  rolling against plain for T10.2).
