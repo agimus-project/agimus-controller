@@ -8,12 +8,15 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(ament_cmake REQUIRED)
 find_package(agimus_controller_cpp REQUIRED)
 find_package(agimus_msgs REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 find_package(linear_feedback_controller_msgs REQUIRED)
 find_package(control_toolbox REQUIRED)
 find_package(controller_interface REQUIRED)
 find_package(generate_parameter_library REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
+find_package(realtime_tools REQUIRED)
+find_package(std_msgs REQUIRED)
 
 generate_parameter_library(
     agimus_ros2_control_parameters
@@ -25,6 +28,7 @@ add_library(
     SHARED
     src/agimus_controller.cpp
     src/conversions.cpp
+    src/input_slots.cpp
     src/state_reader.cpp
 )
 target_include_directories(
@@ -36,16 +40,19 @@ target_link_libraries(
     PUBLIC
         agimus_controller_cpp::agimus_controller_cpp
         agimus_ros2_control_parameters
+        ament_index_cpp::ament_index_cpp
         control_toolbox::control_toolbox
         controller_interface::controller_interface
         pluginlib::pluginlib
         rclcpp_lifecycle::rclcpp_lifecycle
+        realtime_tools::realtime_tools
 )
 ament_target_dependencies(
     agimus_ros2_control
     PUBLIC
     agimus_msgs
     linear_feedback_controller_msgs
+    std_msgs
 )
 
 pluginlib_export_plugin_description_file(
@@ -80,6 +87,35 @@ if(BUILD_TESTING)
 
     ament_add_gmock(test_state_reader test/test_state_reader.cpp)
     target_link_libraries(test_state_reader agimus_ros2_control)
+
+    # The allocation check of agimus_controller_cpp's tests.
+    ament_add_gmock(test_input_slots test/test_input_slots.cpp)
+    target_link_libraries(
+        test_input_slots
+        agimus_ros2_control
+        agimus_controller_cpp::rt_check
+    )
+
+    # example-robot-data's config only provides its include directory: the
+    # models are in <prefix>/share/example-robot-data.
+    find_package(example-robot-data REQUIRED)
+    get_filename_component(
+        EXAMPLE_ROBOT_DATA_DIR
+        "${example-robot-data_INCLUDE_DIRS}/../share/example-robot-data"
+        ABSOLUTE
+    )
+    ament_add_gmock(
+        test_agimus_controller
+        test/test_agimus_controller.cpp
+        TIMEOUT 300
+    )
+    target_compile_definitions(
+        test_agimus_controller
+        PRIVATE
+            EXAMPLE_ROBOT_DATA_DIR="${EXAMPLE_ROBOT_DATA_DIR}"
+            TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/resources"
+    )
+    target_link_libraries(test_agimus_controller agimus_ros2_control)
 endif()
 
 ament_package()
