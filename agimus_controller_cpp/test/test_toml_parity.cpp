@@ -318,7 +318,8 @@ TEST_CASE("20 ticks of closed loop on goal_reaching.toml") {
   for (const auto& p : g.reference) REQUIRE(mpc.push_back(p) == Status::kOk);
   RobotState state = g.initial_state;
 
-  const bool startup_solved = start_up(mpc, *warm_start, state);
+  const bool startup_solved =
+      start_up(mpc, *warm_start, state, panda().robot_model());
   const auto& r0 = ocp->results();
   double d_startup = 0.0;
   for (std::size_t i = 0; i < r0.states.size(); ++i) {

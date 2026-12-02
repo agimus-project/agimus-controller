@@ -99,7 +99,9 @@ GoalReachingMpc started_mpc(const OcpParams& params, int n_points,
   for (int k = 0; k < n_points; ++k) {
     REQUIRE(m.mpc->push_back(moving_target_point(k, 10ms)) == Status::kOk);
   }
-  if (started) start_up(*m.mpc, *m.warm_start, panda_state(q_init()));
+  if (started)
+    start_up(*m.mpc, *m.warm_start, panda_state(q_init()),
+             panda().robot_model());
   return m;
 }
 
@@ -244,7 +246,8 @@ TEST_CASE("Mpc: mpc_goal_reaching.toml, 20 ticks of closed loop") {
   RobotState state = g.initial_state;
 
   // Start-up, as the generator (ROS setup_mpc_initial_guess).
-  const bool startup_solved = start_up(*m.mpc, *m.warm_start, state);
+  const bool startup_solved =
+      start_up(*m.mpc, *m.warm_start, state, panda().robot_model());
   const auto& r0 = m.ocp->results();
   const double tol = 1e-6;  // design.md, Python data: solver outputs
   double d_startup = 0.0;
@@ -300,6 +303,13 @@ TEST_CASE("Mpc: mpc_goal_reaching.toml, 20 ticks of closed loop") {
   CHECK(id_mismatch == 0);
 }
 
+TEST_CASE("start_up throws without a horizon") {
+  auto m = started_mpc(make_params(5), 0, 20, false);
+  CHECK_THROWS_AS(start_up(*m.mpc, *m.warm_start, panda_state(q_init()),
+                           panda().robot_model()),
+                  std::runtime_error);
+}
+
 // ---- B2: kNotEnoughData -----------------------------------------------------
 
 TEST_CASE("Mpc.run: B2, kNotEnoughData until the buffer holds the horizon") {
@@ -323,7 +333,7 @@ TEST_CASE("Mpc.run: B2, kNotEnoughData until the buffer holds the horizon") {
     CHECK(m.mpc->run(state, 0ns) == Status::kNotEnoughData);
     CHECK(m.mpc->buffer().size() == 6);
     REQUIRE(m.mpc->push_back(moving_target_point(6, 10ms)) == Status::kOk);
-    start_up(*m.mpc, *m.warm_start, state);
+    start_up(*m.mpc, *m.warm_start, state, panda().robot_model());
     CHECK(m.mpc->run(state, 0ns) == Status::kOk);
     CHECK(m.mpc->buffer().size() == 6);
     CHECK(m.mpc->run(state, 0ns) == Status::kNotEnoughData);
@@ -337,7 +347,7 @@ TEST_CASE("Mpc.run: errors of the references and of the warm start") {
   // The shift warm start has no previous solution before the start-up.
   CHECK(m.mpc->run(state, 0ns) == Status::kNoPreviousSolution);
   CHECK(m.mpc->buffer().size() == 6);
-  start_up(*m.mpc, *m.warm_start, state);
+  start_up(*m.mpc, *m.warm_start, state, panda().robot_model());
   // An unknown frame in the horizon.
   auto bad = moving_target_point(6, 10ms);
   bad.ee_inputs[0].frame_name = agimus_controller::FrameName("no_such_frame");

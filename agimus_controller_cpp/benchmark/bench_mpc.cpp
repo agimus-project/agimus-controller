@@ -316,7 +316,7 @@ Case make_case(const std::string& ocp, const OcpParams& params,
 // so with force feedback the warm start is x0 repeated.
 void case_start_up(Case& c) {
   if (!c.force_feedback) {
-    start_up(*c.m.mpc, *c.m.warm_start, c.state);
+    start_up(*c.m.mpc, *c.m.warm_start, c.state, panda().robot_model());
     return;
   }
   Ocp& ocp = *c.m.ocp;
@@ -393,7 +393,8 @@ std::vector<Tick> run_croco(const OcpParams& params, int n_ticks, int warmup) {
     m.mpc->push_back(points[static_cast<std::size_t>(k)]);
   }
   RobotState state = initial_state();
-  start_up(*m.mpc, *m.warm_start, state);  // the Ocp's initial solve
+  start_up(*m.mpc, *m.warm_start, state,
+           panda().robot_model());  // the Ocp's initial solve
 
   // The bare problem: the OCP's models (their references are the ones the
   // Ocp updates), own datas, own solver of the same settings.

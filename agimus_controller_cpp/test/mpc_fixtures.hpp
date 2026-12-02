@@ -166,14 +166,6 @@ GoalReachingMpc make_goal_reaching_mpc(const OcpParams& params,
 /// time k * dt.
 WeightedTrajectoryPoint moving_target_point(int k, std::chrono::nanoseconds dt);
 
-/// The start-up of the ROS node (setup_mpc_initial_guess) and of generate.py's
-/// write_mpc_goal_reaching: references of the buffer's first horizon,
-/// WarmStartReference from `state`, Ocp::solve_without_limits, then
-/// `warm_start.update_previous_solution`. No clear_past. Returns the
-/// convergence flag. Throws std::runtime_error if the buffer has no horizon or
-/// a step fails.
-bool start_up(Mpc& mpc, WarmStart& warm_start, const RobotState& state);
-
 // ---- Unicycle (test_mpc_unicycle.py) ----------------------------------------
 
 /// OCPUnicycle(horizon, dt): horizon - 1 running crocoddyl
