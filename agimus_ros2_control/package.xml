@@ -12,6 +12,7 @@
 
   <depend>agimus_controller_cpp</depend>
   <depend>agimus_msgs</depend>
+  <depend>control_toolbox</depend>
   <depend>controller_interface</depend>
   <depend>generate_parameter_library</depend>
   <depend>linear_feedback_controller_msgs</depend>

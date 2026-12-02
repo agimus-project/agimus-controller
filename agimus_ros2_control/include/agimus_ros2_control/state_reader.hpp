@@ -1,0 +1,54 @@
+#pragma once
+
+#include <Eigen/Core>
+#include <agimus_controller/trajectory_point.hpp>
+#include <hardware_interface/loaned_state_interface.hpp>
+#include <string>
+#include <vector>
+
+namespace agimus_ros2_control {
+
+/// Reads the robot state from the claimed state interfaces, as LFC does from
+/// its reference interfaces (which its JointStateEstimator fills verbatim from
+/// these state interfaces).
+class StateReader {
+ public:
+  /// Setup.
+  StateReader(std::vector<std::string> joint_names, bool free_flyer,
+              std::string base_state_prefix,
+              double velocity_filter_coefficient);
+
+  /// `<joint>/position`, `/velocity`, `/effort` per joint, then (Jazzy+, free
+  /// flyer) `<base_state_prefix>/base_*`: pose x y z qx qy qz qw, then linear
+  /// and angular velocity (LFC's order).
+  std::vector<std::string> state_interface_names() const;
+
+  /// Setup: maps each name of state_interface_names() to its index in
+  /// `interfaces`, in any order. False if one is missing.
+  bool assign(
+      const std::vector<hardware_interface::LoanedStateInterface>& interfaces);
+
+  /// Fills `state` (q = [base pose, joints], v = [base twist, joints], sized
+  /// by make_robot_state) and `joint_effort` (one per joint). Velocities are
+  /// smoothed with LFC's filter; the previous value is the one in `state.v`.
+  /// `base_references` points to the 13 base values (LFC's order) when the
+  /// base comes from reference interfaces (Humble), nullptr otherwise. False,
+  /// leaving the outputs untouched, if a value is unavailable or a size is
+  /// wrong. Never allocates.
+  /// @rt read_state
+  bool read(
+      const std::vector<hardware_interface::LoanedStateInterface>& interfaces,
+      const double* base_references, agimus_controller::RobotState& state,
+      Eigen::VectorXd& joint_effort) noexcept;
+
+ private:
+  std::vector<std::string> joint_names_;
+  bool free_flyer_;
+  std::string base_state_prefix_;
+  double alpha_;
+  std::vector<std::string> names_;
+  std::vector<std::size_t> index_;  // names_[k] is interfaces[index_[k]]
+  std::vector<double> values_;      // scratch, same size as names_
+};
+
+}  // namespace agimus_ros2_control

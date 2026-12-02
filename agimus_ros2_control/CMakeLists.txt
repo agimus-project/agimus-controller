@@ -9,6 +9,7 @@ find_package(ament_cmake REQUIRED)
 find_package(agimus_controller_cpp REQUIRED)
 find_package(agimus_msgs REQUIRED)
 find_package(linear_feedback_controller_msgs REQUIRED)
+find_package(control_toolbox REQUIRED)
 find_package(controller_interface REQUIRED)
 find_package(generate_parameter_library REQUIRED)
 find_package(pluginlib REQUIRED)
@@ -24,6 +25,7 @@ add_library(
     SHARED
     src/agimus_controller.cpp
     src/conversions.cpp
+    src/state_reader.cpp
 )
 target_include_directories(
     agimus_ros2_control
@@ -34,6 +36,7 @@ target_link_libraries(
     PUBLIC
         agimus_controller_cpp::agimus_controller_cpp
         agimus_ros2_control_parameters
+        control_toolbox::control_toolbox
         controller_interface::controller_interface
         pluginlib::pluginlib
         rclcpp_lifecycle::rclcpp_lifecycle
@@ -74,6 +77,9 @@ if(BUILD_TESTING)
     ament_add_gmock(test_conversions test/test_conversions.cpp)
     target_link_libraries(test_conversions agimus_ros2_control)
     ament_target_dependencies(test_conversions tf2_eigen)
+
+    ament_add_gmock(test_state_reader test/test_state_reader.cpp)
+    target_link_libraries(test_state_reader agimus_ros2_control)
 endif()
 
 ament_package()
