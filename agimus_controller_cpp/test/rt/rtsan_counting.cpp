@@ -3,7 +3,7 @@
 // itself aborts on an allocation, lock or blocking call inside CHECK_RT_SAFE
 // (rt_guard.hpp runs the statement in a [[clang::nonblocking]] lambda).
 
-#include "rt_guard.hpp"
+#include "agimus_controller/testing/rt_check.hpp"
 
 namespace agimus_controller::test {
 
