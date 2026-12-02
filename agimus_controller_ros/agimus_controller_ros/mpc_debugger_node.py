@@ -176,12 +176,17 @@ class MPCDebuggerNode(Node, RobotModelsMixin):
         capsules = []
         for i, go in enumerate(self.robot_models.collision_model.geometryObjects):
             if isinstance(go.geometry, coal.Capsule):
-                frame = self.rmodel.frames[go.parentFrame]
+                frame_id = go.parentFrame
+                frame = self.rmodel.frames[frame_id]
+                # In a reduced model, the frames of locked joints can be their
+                # own parent (e.g. TIAGo wheels): stop there.
                 while (
                     frame.parentFrame > 0
+                    and frame.parentFrame != frame_id
                     and self.rmodel.frames[frame.parentFrame].type != pinocchio.JOINT
                 ):
-                    frame = self.rmodel.frames[frame.parentFrame]
+                    frame_id = frame.parentFrame
+                    frame = self.rmodel.frames[frame_id]
 
                 capsules.extend(
                     _capsule_as_markers(

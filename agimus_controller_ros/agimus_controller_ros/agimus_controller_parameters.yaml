@@ -123,3 +123,35 @@ agimus_controller_params:
     default_value: [""]
     description: List of names of collision geometries which can dynamically change position. Each topic gets it's own topic subscriber.
     read_only: true
+  collision_viser:
+    enabled:
+      type: bool
+      default_value: false
+      description: "Open a Viser window of the OCP collision model and pairs, at the measured state and along the MPC prediction. Debug only: distances are computed in Python in the controller process."
+      read_only: true
+    port:
+      type: int
+      default_value: 8081
+      description: "Port of the collision Viser window."
+      read_only: true
+      validation:
+        bounds<>: [1, 65535]
+    rate:
+      type: double
+      default_value: 10.0
+      description: "Update rate of the measured state in the collision window (Hz)."
+      read_only: true
+      validation:
+        gt<>: 0.0
+    prediction_rate:
+      type: double
+      default_value: 1.0
+      description: "Update rate of the MPC prediction in the collision window (Hz), 0 to disable."
+      read_only: true
+      validation:
+        gt_eq<>: 0.0
+    warning_distance:
+      type: double
+      default_value: 0.02
+      description: "Initial distance (m) under which a pair is shown in orange."
+      read_only: true
