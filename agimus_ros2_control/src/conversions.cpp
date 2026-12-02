@@ -84,30 +84,39 @@ Status mpc_input_to_point(const agimus_msgs::msg::MpcInput& msg,
   return Status::kOk;
 }
 
-void fill_control(const agimus_controller::OcpResults& results,
-                  const agimus_controller::RobotState& x0,
-                  const Eigen::Ref<const Eigen::VectorXd>& joint_effort,
-                  bool free_flyer, bool feedback_gains,
-                  linear_feedback_controller_msgs::msg::Control& msg) noexcept {
+Status fill_control(
+    const agimus_controller::OcpResults& results,
+    const agimus_controller::RobotState& x0,
+    const Eigen::Ref<const Eigen::VectorXd>& joint_effort, bool free_flyer,
+    bool feedback_gains,
+    linear_feedback_controller_msgs::msg::Control& msg) noexcept {
   using RowMajor =
       Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>;
 
   auto& gain = msg.feedback_gain.data;
+  auto& s = msg.initial_state;
+  const Eigen::MatrixXd& K = results.riccati_gains[0];
+  const Eigen::VectorXd& ff = results.feed_forward_terms[0];
+  const auto nj = static_cast<Eigen::Index>(s.joint_state.position.size());
+  const auto& dims = msg.feedback_gain.layout.dim;
+  if (dims.size() != 2 || static_cast<Eigen::Index>(dims[0].size) != K.rows() ||
+      static_cast<Eigen::Index>(dims[1].size) != K.cols() ||
+      static_cast<Eigen::Index>(gain.size()) != K.size() ||
+      static_cast<Eigen::Index>(msg.feedforward.data.size()) != ff.size() ||
+      static_cast<Eigen::Index>(s.joint_state.velocity.size()) != nj ||
+      static_cast<Eigen::Index>(s.joint_state.effort.size()) != nj ||
+      joint_effort.size() != nj || x0.q.size() != nj + (free_flyer ? 7 : 0) ||
+      x0.v.size() != nj + (free_flyer ? 6 : 0)) {
+    return Status::kSizeMismatch;
+  }
+
   if (feedback_gains) {
-    const Eigen::MatrixXd& K = results.riccati_gains[0];
-    assert(static_cast<Eigen::Index>(gain.size()) == K.size());
     Eigen::Map<RowMajor>(gain.data(), K.rows(), K.cols()) = K;
   } else {
     std::fill(gain.begin(), gain.end(), 0.0);
   }
-
-  const Eigen::VectorXd& ff = results.feed_forward_terms[0];
-  assert(static_cast<Eigen::Index>(msg.feedforward.data.size()) == ff.size());
   Eigen::Map<Eigen::VectorXd>(msg.feedforward.data.data(), ff.size()) = ff;
 
-  auto& s = msg.initial_state;
-  const Eigen::Index nj =
-      static_cast<Eigen::Index>(s.joint_state.position.size());
   Eigen::Map<Eigen::VectorXd>(s.joint_state.position.data(), nj) =
       x0.q.tail(nj);
   Eigen::Map<Eigen::VectorXd>(s.joint_state.velocity.data(), nj) =
@@ -128,6 +137,7 @@ void fill_control(const agimus_controller::OcpResults& results,
     s.base_twist.angular.y = x0.v[4];
     s.base_twist.angular.z = x0.v[5];
   }
+  return Status::kOk;
 }
 
 linear_feedback_controller_msgs::msg::Control make_control_message(
