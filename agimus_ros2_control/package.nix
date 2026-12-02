@@ -5,15 +5,19 @@
   agimus-controller-cpp,
   agimus-msgs,
   ament-cmake,
+  ament-index-cpp,
   control-toolbox,
   controller-interface,
   generate-parameter-library,
   linear-feedback-controller-msgs,
   pluginlib,
   rclcpp-lifecycle,
+  realtime-tools,
+  std-msgs,
 
   ament-cmake-gmock,
   controller-manager,
+  example-robot-data,
   tf2-eigen,
   writableTmpDirAsHomeHook,
 }:
@@ -45,12 +49,15 @@ buildRosPackage rec {
   propagatedBuildInputs = [
     agimus-controller-cpp
     agimus-msgs
+    ament-index-cpp
     control-toolbox
     controller-interface
     generate-parameter-library
     linear-feedback-controller-msgs
     pluginlib
     rclcpp-lifecycle
+    realtime-tools
+    std-msgs
   ];
 
   # pluginlib finds the controller through the installed ament index only.
@@ -59,6 +66,7 @@ buildRosPackage rec {
   installCheckInputs = [
     ament-cmake-gmock
     controller-manager
+    example-robot-data
     tf2-eigen
   ];
   nativeInstallCheckInputs = [ writableTmpDirAsHomeHook ];

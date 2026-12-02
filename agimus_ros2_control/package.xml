@@ -12,15 +12,19 @@
 
   <depend>agimus_controller_cpp</depend>
   <depend>agimus_msgs</depend>
+  <depend>ament_index_cpp</depend>
   <depend>control_toolbox</depend>
   <depend>controller_interface</depend>
   <depend>generate_parameter_library</depend>
   <depend>linear_feedback_controller_msgs</depend>
   <depend>pluginlib</depend>
   <depend>rclcpp_lifecycle</depend>
+  <depend>realtime_tools</depend>
+  <depend>std_msgs</depend>
 
   <test_depend>ament_cmake_gmock</test_depend>
   <test_depend>controller_manager</test_depend>
+  <test_depend>example-robot-data</test_depend>
   <test_depend>tf2_eigen</test_depend>
 
   <export>
