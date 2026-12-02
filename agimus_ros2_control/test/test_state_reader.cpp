@@ -87,6 +87,21 @@ TEST(StateReader, FiltersVelocity) {
   EXPECT_DOUBLE_EQ(state.v[0], 2.5);
 }
 
+TEST(StateReader, FilterIgnoresCallerState) {
+  StateReader reader({"j1"}, false, "", 0.5);
+  Bench bench;
+  bench.make(reader.state_interface_names(), false);
+  ASSERT_TRUE(reader.assign(bench.loans));
+  auto state = agimus_controller::make_robot_state(1, 1);
+  Eigen::VectorXd effort = Eigen::VectorXd::Zero(1);
+  bench.values["j1/velocity"] = 2;
+  ASSERT_TRUE(reader.read(bench.loans, nullptr, state, effort));
+  state.v[0] = 100;  // e.g. integrated by the controller
+  bench.values["j1/velocity"] = 4;
+  ASSERT_TRUE(reader.read(bench.loans, nullptr, state, effort));
+  EXPECT_DOUBLE_EQ(state.v[0], 2.5);
+}
+
 TEST(StateReader, FreeFlyerFirst) {
   StateReader reader({"j1"}, true, "base", 1.0);
   Bench bench;

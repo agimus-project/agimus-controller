@@ -30,11 +30,11 @@ class StateReader {
 
   /// Fills `state` (q = [base pose, joints], v = [base twist, joints], sized
   /// by make_robot_state) and `joint_effort` (one per joint). Velocities are
-  /// smoothed with LFC's filter; the previous value is the one in `state.v`.
-  /// `base_references` points to the 13 base values (LFC's order) when the
-  /// base comes from reference interfaces (Humble), nullptr otherwise. False,
-  /// leaving the outputs untouched, if a value is unavailable or a size is
-  /// wrong. Never allocates.
+  /// smoothed with LFC's filter, whose state is kept here (zero before the
+  /// first read), independent of `state`. `base_references` points to the 13
+  /// base values (LFC's order) when the base comes from reference interfaces
+  /// (Humble), nullptr otherwise. False, leaving the outputs untouched, if a
+  /// value is unavailable or a size is wrong. Never allocates.
   /// @rt read_state
   bool read(
       const std::vector<hardware_interface::LoanedStateInterface>& interfaces,
@@ -49,6 +49,7 @@ class StateReader {
   std::vector<std::string> names_;
   std::vector<std::size_t> index_;  // names_[k] is interfaces[index_[k]]
   std::vector<double> values_;      // scratch, same size as names_
+  Eigen::VectorXd velocity_;        // filtered joint velocities
 };
 
 }  // namespace agimus_ros2_control
