@@ -1,0 +1,160 @@
+---
+agimus_ros2_control:
+  ocp:
+    dt:
+      type: double
+      default_value: 0.01
+      description: "Step time of the OCP in seconds"
+    dt_factor_n_seq:
+      factors:
+        type: int_array
+        default_value: [1]
+        description: " Number of steps between two time steps, the factor."
+        validation:
+          not_empty<>: []
+          lower_element_bounds<>: [0]
+      n_steps:
+        type: int_array
+        default_value: [19]
+        description: "Number of time steps, the n."
+        validation:
+          not_empty<>: []
+          lower_element_bounds<>: [0]
+    horizon_size:
+      type: int
+      default_value: 19
+      description: "Number of nodes of the OCP"
+    armature:
+      type: double_array
+      default_value: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+      description: "Armature for each OCP node"
+    max_qp_iter:
+      type: int
+      default_value: 100
+      description: "Maximum number of qp iterations of the solver"
+    max_iter:
+      type: int
+      default_value: 10
+      description: "Maximum number of iterations of the solver"
+    n_threads:
+      type: int
+      default_value: 1
+      description: "Number of threads use by the solver"
+      validation:
+        gt<>: 0 # Strictly greater than 0
+    max_solve_time:
+      type: double
+      default_value: 0.1
+      description: "Max solving time of the solver."
+    termination_tolerance:
+      type: double
+      default_value: 0.001
+      description: "Termination tolerance of the solver."
+    activate_callback:
+      type: bool
+      default_value: False
+      description: "Whether or not we want to use solver callbacks"
+    definition_file:
+      type: string
+      description: "TOML file of the OCP (ocp_files.md); package:// URIs are resolved with ament_index."
+      validation:
+        not_empty<>: []
+  publish_buffer_size:
+    type: bool
+    default_value: False
+    description: "Wether we publish length of trajectory buffer or not"
+  publish_debug_data:
+    type: bool
+    default_value: True
+    description: "Wether we publish debug data or not"
+  constant_delay:
+    type: bool
+    default_value: False
+    description: "When True, the OCP result is always published with a delay of dt but OCP uses a delay compensation. When False, the result is published as soon as possible."
+  trajectory_buffer:
+    type: string
+    default_value: "standard"
+    description: "Trajectory buffer strategy. 'standard': sliding FIFO window (trajectory following). 'constant': always replicate the latest point (reactive teleoperation)."
+    validation:
+      one_of<>: [["standard", "constant"]]
+  robot_attachment_frame:
+    type: string
+    default_value: "robot_attachment_link"
+    description: "frame of robot base link in environment model."
+  free_flyer:
+    type: bool
+    default_value: False
+    description: "Wether we add a free flyer to the robot base"
+  collision_as_capsule:
+    type: bool
+    default_value: True
+    description: "Wether we convert collision objects to capsules"
+  self_collision:
+    type: bool
+    default_value: True
+    description: "Wether we account for self-collision"
+  collision_pairs_names:
+    type: string_array
+    default_value: [""]
+    description: List of names of collision pairs passed to the OCP.
+    read_only: true
+  __map_collision_pairs_names:
+    first:
+      type: string
+      description: Name of the first collision geometry of the collision pair.
+      validation:
+        not_empty<>: []
+    second:
+      type: string
+      description: Name of the second collision geometry of the collision pair.
+      validation:
+        not_empty<>: []
+  moving_geometries_names:
+    type: string_array
+    default_value: [""]
+    description: List of names of collision geometries which can dynamically change position. Each topic gets it's own topic subscriber.
+    read_only: true
+  moving_joint_names:
+    type: string_array
+    description: "Joints moved by the MPC, in the order of LFC's moving_joint_names; the other joints are locked at q0."
+    validation:
+      not_empty<>: []
+  q0:
+    type: double_array
+    default_value: []
+    description: "Full configuration the locked joints are reduced at. Empty: neutral."
+  buffer_capacity:
+    type: int
+    default_value: 1000
+    description: "Fixed capacity of the trajectory buffer, in points."
+    validation:
+      gt<>: 0
+  feedback_gains:
+    type: bool
+    default_value: true
+    description: "Send the Riccati gains to LFC. False: zero gains."
+  joint_velocity_filter_coefficient:
+    type: double
+    default_value: 0.9
+    description: "Coefficient of the exponential filter on the joint velocities, as LFC's parameter (set both alike). 1: no filter."
+    validation:
+      bounds<>: [0.0, 1.0]
+  description_timeout:
+    type: double
+    default_value: 5.0
+    description: "Time in seconds to wait for the SRDF and environment descriptions at configure."
+    validation:
+      gt<>: 0.0
+  base_state_prefix:
+    type: string
+    default_value: ""
+    description: "Free flyer, Jazzy and newer: name of the floating-base estimator whose <prefix>/base_* state interfaces are read."
+  force_torque_sensor:
+    name:
+      type: string
+      default_value: ""
+      description: "Force-torque sensor whose state interfaces give the contact force. Empty: no sensor. Required by a soft-contact OCP."
+    frame:
+      type: string
+      default_value: ""
+      description: "URDF frame the force-torque sensor measures in."
