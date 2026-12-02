@@ -117,4 +117,27 @@ Status Mpc::push_back(const WeightedTrajectoryPoint& point) noexcept {
   return buffer_->push_back(point);
 }
 
+bool start_up(Mpc& mpc, WarmStart& warm_start, const RobotState& state,
+              const pinocchio::Model& model) {
+  if (!mpc.buffer().has_horizon()) {
+    throw std::runtime_error("start_up: the buffer has no horizon.");
+  }
+  const auto& horizon = mpc.buffer().horizon();
+  Ocp& ocp = mpc.ocp();
+  if (ocp.set_reference_weighted_trajectory(horizon) != Status::kOk) {
+    throw std::runtime_error("start_up: set_reference_weighted_trajectory.");
+  }
+  WarmStartReference reference(model);
+  const auto n = static_cast<std::size_t>(ocp.n_controls());
+  Eigen::VectorXd x0 = Eigen::VectorXd::Zero(ocp.nx());
+  std::vector<Eigen::VectorXd> xs(n + 1, x0);
+  std::vector<Eigen::VectorXd> us(n, Eigen::VectorXd::Zero(ocp.nu()));
+  if (reference.generate(state, horizon, x0, xs, us) != Status::kOk) {
+    throw std::runtime_error("start_up: WarmStartReference::generate.");
+  }
+  const bool solved = ocp.solve_without_limits(x0, xs, us);
+  warm_start.update_previous_solution(ocp.results());
+  return solved;
+}
+
 }  // namespace agimus_controller
