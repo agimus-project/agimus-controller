@@ -439,6 +439,11 @@ functions in `CPP/src/toml_types/`, tested with doctest. See
 - **T9.5 (H) Final review.** A whole-branch review with the `code-review`
   skill. Every finding is fixed or recorded in the ledger as accepted.
 
+### P11 ros2_control controller
+
+The package `agimus_ros2_control` ([ros2_control.md](ros2_control.md)):
+its tasks are in [ros2_control_plan.md](ros2_control_plan.md), stack part 21.
+
 ### P10 Optimization
 
 Every task here starts from a profile and ends with before/after benchmark

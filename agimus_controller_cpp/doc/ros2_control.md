@@ -86,6 +86,10 @@ Plugin `agimus_ros2_control/AgimusController`
   (3 components in 3D, 1 in 1D), into `RobotState::contact_force`.
   `constant_delay` is rejected with a soft-contact OCP (`Mpc::integrate`
   does not advance the contact force).
+  Assumption until the user confirms (2026-12-02): the sensor is read with
+  `semantic_components::ForceTorqueSensor(force_torque_sensor.name)`,
+  measured in URDF frame `force_torque_sensor.frame`, and rotated into the
+  contact frame with the reduced model's kinematics.
 - The state processing is copied from LFC
   (`LinearFeedbackControllerRos::read_state_from_references`, loco-3d
   linear-feedback-controller): positions and efforts as read, in
