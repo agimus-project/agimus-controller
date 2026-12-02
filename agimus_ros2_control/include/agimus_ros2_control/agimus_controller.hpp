@@ -82,6 +82,8 @@ class AgimusController : public controller_interface::ControllerInterface {
   /// Hands the transforms and geometry placements received since the last
   /// cycle to the OCP.
   void apply_poses() noexcept;
+  /// mpc_buffer_size (publish_buffer_size).
+  void publish_buffer_size() noexcept;
   /// ocp_solve_time, ocp_x0 and mpc_debug (publish_debug_data).
   void publish_debug() noexcept;
   /// Python buffer_has_enough_data: buffer length * dt >= ratio * total_time.
