@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <linear_feedback_controller_msgs/eigen_conversions.hpp>
 
 #include "agimus_ros2_control/conversions.hpp"
@@ -27,10 +28,12 @@ agimus_msgs::msg::MpcInput make_msg() {
     e.pose.position.x = o + 1;
     e.pose.position.y = o + 2;
     e.pose.position.z = o + 3;
-    e.pose.orientation.x = 0.5;
-    e.pose.orientation.y = 0.5;
-    e.pose.orientation.z = 0.5;
-    e.pose.orientation.w = 0.5;
+    // Normalized (0.1, 0.2, 0.3, 0.9) as x y z w.
+    const double n = std::sqrt(0.95);
+    e.pose.orientation.x = 0.1 / n;
+    e.pose.orientation.y = 0.2 / n;
+    e.pose.orientation.z = 0.3 / n;
+    e.pose.orientation.w = 0.9 / n;
     e.twist.linear.x = o + 4;
     e.twist.linear.y = o + 5;
     e.twist.linear.z = o + 6;
@@ -86,7 +89,8 @@ TEST(MpcInputToPoint, CopiesEveryField) {
     const double o = 100.0 * (i + 1);
     EXPECT_EQ(e.frame_name, i == 0 ? "tool" : "elbow");
     EXPECT_EQ(e.pose.translation(), Eigen::Vector3d(o + 1, o + 2, o + 3));
-    const Eigen::Quaterniond q(0.5, 0.5, 0.5, 0.5);
+    const double n = std::sqrt(0.95);
+    const Eigen::Quaterniond q(0.9 / n, 0.1 / n, 0.2 / n, 0.3 / n);  // w x y z
     EXPECT_TRUE(e.pose.rotation().isApprox(q.toRotationMatrix()));
     EXPECT_EQ(e.twist.linear(), Eigen::Vector3d(o + 4, o + 5, o + 6));
     EXPECT_EQ(e.twist.angular(), Eigen::Vector3d(o + 7, o + 8, o + 9));
@@ -148,6 +152,8 @@ TEST(FillControl, CopiesFirstNode) {
   const auto& s = msg.initial_state;
   EXPECT_EQ(s.base_pose.position.z, 3.0);
   EXPECT_EQ(s.base_pose.orientation.x, 4.0);
+  EXPECT_EQ(s.base_pose.orientation.y, 5.0);
+  EXPECT_EQ(s.base_pose.orientation.z, 6.0);
   EXPECT_EQ(s.base_pose.orientation.w, 7.0);
   EXPECT_EQ(s.base_twist.linear.x, 11.0);
   EXPECT_EQ(s.base_twist.angular.z, 16.0);
@@ -156,13 +162,28 @@ TEST(FillControl, CopiesFirstNode) {
   EXPECT_EQ(s.joint_state.effort, (std::vector<double>{21, 22}));
 }
 
+TEST(FillControl, RejectsSizeMismatch) {
+  const auto r = make_results(2, 4);
+  auto msg = make_control_message(2, 4, {"a", "b"});
+  const auto before = msg;
+  auto x0 = agimus_controller::make_robot_state(2, 2);
+  EXPECT_EQ(fill_control(r, x0, Eigen::Vector3d::Ones(), false, true, msg),
+            Status::kSizeMismatch);
+  EXPECT_EQ(msg, before);
+  // free_flyer expects the base part in x0.
+  EXPECT_EQ(fill_control(r, x0, Eigen::Vector2d::Ones(), true, true, msg),
+            Status::kSizeMismatch);
+  EXPECT_EQ(msg, before);
+}
+
 TEST(FillControl, LfcReadsItBack) {
   const auto r = make_results(2, 4);
   auto msg = make_control_message(2, 4, {"a", "b"});
   auto x0 = agimus_controller::make_robot_state(2, 2);
   x0.q << 0.1, 0.2;
   x0.v << 0.3, 0.4;
-  fill_control(r, x0, Eigen::Vector2d(0.5, 0.6), false, true, msg);
+  ASSERT_EQ(fill_control(r, x0, Eigen::Vector2d(0.5, 0.6), false, true, msg),
+            Status::kOk);
 
   linear_feedback_controller_msgs::Eigen::Control e;
   e.feedback_gain.resize(2, 4);

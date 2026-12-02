@@ -28,12 +28,15 @@ agimus_controller::Status mpc_input_to_point(
 /// measured `joint_effort`. With `free_flyer`, x0.q = [base pose (x y z qx qy
 /// qz qw), joints] and x0.v = [base twist (linear, angular), joints]. Header
 /// stamps are left to the caller. Never allocates.
+/// Returns kSizeMismatch, writing nothing, if the gain, feedforward, x0 or
+/// joint_effort sizes disagree with `msg`; kOk otherwise.
 /// @rt fill_control
-void fill_control(const agimus_controller::OcpResults& results,
-                  const agimus_controller::RobotState& x0,
-                  const Eigen::Ref<const Eigen::VectorXd>& joint_effort,
-                  bool free_flyer, bool feedback_gains,
-                  linear_feedback_controller_msgs::msg::Control& msg) noexcept;
+agimus_controller::Status fill_control(
+    const agimus_controller::OcpResults& results,
+    const agimus_controller::RobotState& x0,
+    const Eigen::Ref<const Eigen::VectorXd>& joint_effort, bool free_flyer,
+    bool feedback_gains,
+    linear_feedback_controller_msgs::msg::Control& msg) noexcept;
 
 /// Setup (allocates): a message with every array sized and the joint names
 /// set; LFC ignores a message without names.
