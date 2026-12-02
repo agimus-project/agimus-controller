@@ -5,6 +5,7 @@
   agimus-controller-cpp,
   agimus-msgs,
   ament-cmake,
+  control-toolbox,
   controller-interface,
   generate-parameter-library,
   linear-feedback-controller-msgs,
@@ -44,6 +45,7 @@ buildRosPackage rec {
   propagatedBuildInputs = [
     agimus-controller-cpp
     agimus-msgs
+    control-toolbox
     controller-interface
     generate-parameter-library
     linear-feedback-controller-msgs
