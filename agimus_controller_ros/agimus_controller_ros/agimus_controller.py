@@ -162,6 +162,7 @@ class RobotModelsMixin:
             return
         if self.q0 is None:
             self.q0 = np.array(joint_states_msg.position)
+            self.q0_names = list(joint_states_msg.name)
             self.destroy_subscription(self.state_subscriber)
             self.destroy_subscription(self.subscriber_robot_description)
             self.destroy_subscription(self.subscriber_robot_srdf_description)
@@ -241,6 +242,7 @@ class AgimusController(Node, RobotModelsMixin):
         )
         self.last_point = None
         self.first_run_done = False
+        self._collision_viser = None
         self.rmodel = None
         self.mpc = None
         self.np_sensor_msg = None
@@ -397,6 +399,7 @@ class AgimusController(Node, RobotModelsMixin):
         else:
             yaml_file = resource_retriever.get_filename(yaml_file, use_protocol=False)
         self.get_logger().info(f"Loading OCP definition file {yaml_file}")
+        self._ocp_definition_file = yaml_file
 
         # Auto-detect force-feedback OCPs (running_model.differential.class ==
         # DAMSoftContactAugmentedFwdDynamics) from the yaml itself, rather than
@@ -438,6 +441,119 @@ class AgimusController(Node, RobotModelsMixin):
 
         self.mpc = MPC()
         self.mpc.setup(ocp=self.ocp, warm_start=self._ws_shift, buffer=self.traj_buffer)
+
+    def setup_collision_viser(self) -> None:
+        """Opens a Viser window of the collision model and pairs of the OCP.
+
+        Shows the collision model used by the OCP (with the pairs it registered
+        from the definition file) at the measured state and along the MPC
+        prediction. Debug only: distances are computed in Python, in a thread
+        of this process.
+        """
+        cfg = self.params.collision_viser
+        try:
+            from agimus_controller.viewer.collision_viser import CollisionViser
+            from agimus_controller.viewer.ocp_collisions import (
+                annotate_collision_pairs,
+                find_collision_residuals,
+            )
+
+            with open(self._ocp_definition_file) as f:
+                residuals = find_collision_residuals(yaml.safe_load(f) or {})
+            param_pairs = {
+                name: pair
+                for name, pair in zip(
+                    [n for n in self.params.collision_pairs_names if n],
+                    self.params.collision_pairs,
+                )
+            }
+            pairs, pair_info, problems = annotate_collision_pairs(
+                self.robot_models.collision_model,
+                param_pairs,
+                residuals,
+                other_pairs_label=(
+                    "all pairs (`self_collision: true`, SRDF filtered)"
+                    if self.params.self_collision
+                    else "collision model pair"
+                ),
+            )
+            problems += self._locked_joint_problems()
+            model = self.robot_models.robot_model
+            description = (
+                f"Collision model of the OCP of `{self.get_name()}`: moving joints "
+                f"{', '.join(f'`{model.names[j]}`' for j in range(1, model.njoints))}, "
+                f"collision_as_capsule: {self.params.collision_as_capsule}, "
+                f"self_collision: {self.params.self_collision}.\n\n"
+                f"OCP definition: `{self._ocp_definition_file}`.\n\n"
+                "*Source*: the measured state, or the MPC prediction (state "
+                "nodes of the last solve)."
+            )
+            self._collision_viser = CollisionViser(
+                title="agimus_controller collision model",
+                model=model,
+                collision_model=self.robot_models.collision_model,
+                pairs=pairs,
+                visual_model=self.robot_models.visual_model,
+                pair_info=pair_info,
+                description=description,
+                warning_distance=cfg.warning_distance,
+                port=cfg.port,
+                rate=cfg.rate,
+                follow_placements=True,
+                logger=self.get_logger(),
+            )
+            self._collision_viser.set_problems(problems)
+        except Exception as e:
+            self.get_logger().error(f"Cannot open the collision Viser window: {e}")
+            self._collision_viser = None
+            return
+        self._last_prediction_time = 0.0
+        self.create_timer(1.0 / cfg.rate, self.collision_viser_callback)
+
+    def _locked_joint_problems(self) -> list[str]:
+        """Joints locked at neutral in the model while measured elsewhere."""
+        names = getattr(self, "q0_names", None)
+        if not names or len(names) != len(self.q0):
+            return []
+        full = self.robot_models.full_robot_model
+        neutral = pin.neutral(full)
+        measured = dict(zip(names, self.q0))
+        problems = []
+        for jid in range(1, full.njoints):
+            name = full.names[jid]
+            joint = full.joints[jid]
+            if name in self.moving_joint_names or name not in measured or joint.nq != 1:
+                continue
+            ref = neutral[joint.idx_q]
+            if abs(measured[name] - ref) > 0.02:
+                problems.append(
+                    f"`{name}` is locked at {ref:.3f} in the model, measured "
+                    f"{measured[name]:.3f} at start up."
+                )
+        return problems
+
+    def collision_viser_callback(self) -> None:
+        """Feeds the collision window with the measured state and prediction."""
+        if self._collision_viser is None or self.sensor_msg is None:
+            return
+        nq = self.robot_models.robot_model.nq
+        q = np.asarray(self.sensor_msg.joint_state.position)
+        if q.shape == (nq,):
+            self._collision_viser.set_configuration(q)
+        rate = self.params.collision_viser.prediction_rate
+        now = time.monotonic()
+        if rate <= 0.0 or now - self._last_prediction_time < 1.0 / rate:
+            return
+        results = getattr(self.ocp, "ocp_results", None) if self.mpc else None
+        states = getattr(results, "states", None)
+        if states is None or len(states) == 0:
+            return
+        self._last_prediction_time = now
+        prediction = np.array([np.asarray(x)[:nq] for x in states])
+        self._collision_viser.set_trajectories(
+            {"MPC prediction": prediction},
+            f"MPC prediction of the last solve, {len(prediction)} nodes.",
+        )
 
     def setup_mpc_initial_guess(self):
         # Use WarmStartReference for initialization
@@ -730,6 +846,8 @@ class AgimusController(Node, RobotModelsMixin):
                 robot_attachment_frame=self.params.robot_attachment_frame,
             )
             self.setup_mpc()
+            if self.params.collision_viser.enabled:
+                self.setup_collision_viser()
             # It is necessary to return, even if the reference buffer has enough data.
             # This gives some time to fill TF buffer.
             return

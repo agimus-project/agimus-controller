@@ -81,6 +81,15 @@ class TrajectoryPoint:
         return True
 
 
+def _array_dicts_equal(a: dict | None, b: dict | None) -> bool:
+    """Equality of two optional dictionaries of numpy arrays."""
+    if a is None or b is None:
+        return a is b
+    if a.keys() != b.keys():
+        return False
+    return all(np.array_equal(a[k], b[k]) for k in a)
+
+
 @dataclass
 class TrajectoryPointWeights:
     """Trajectory point weights aiming at being set in the MPC costs."""
@@ -148,13 +157,19 @@ class TrajectoryPointWeights:
         elif self.w_robot_effort is not None or other.w_robot_effort is not None:
             return False
 
-        if self.w_forces != other.w_forces:
+        # Dictionaries of numpy arrays: `!=` on them compares the arrays
+        # element-wise and raises "truth value of an array is ambiguous".
+        if not _array_dicts_equal(self.w_forces, other.w_forces):
             return False
 
-        if self.w_end_effector_poses != other.w_end_effector_poses:
+        if not _array_dicts_equal(
+            self.w_end_effector_poses, other.w_end_effector_poses
+        ):
             return False
 
-        if self.w_end_effector_velocities != other.w_end_effector_velocities:
+        if not _array_dicts_equal(
+            self.w_end_effector_velocities, other.w_end_effector_velocities
+        ):
             return False
 
         if self.w_collision_avoidance != other.w_collision_avoidance:
