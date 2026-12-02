@@ -115,7 +115,11 @@ if(BUILD_TESTING)
             EXAMPLE_ROBOT_DATA_DIR="${EXAMPLE_ROBOT_DATA_DIR}"
             TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/resources"
     )
-    target_link_libraries(test_agimus_controller agimus_ros2_control)
+    target_link_libraries(
+        test_agimus_controller
+        agimus_ros2_control
+        agimus_controller_cpp::rt_check
+    )
 endif()
 
 ament_package()

@@ -1,26 +1,59 @@
 #include <gmock/gmock.h>
 #include <rcutils/logging.h>
 
+#include <agimus_controller/ocp_builders.hpp>
+#include <agimus_controller/ocp_definition.hpp>
+#include <agimus_controller/testing/rt_check.hpp>
+#include <array>
 #include <chrono>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <iostream>
 #include <memory>
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "agimus_ros2_control/agimus_controller.hpp"
+#include "agimus_ros2_control/conversions.hpp"
 #include "agimus_ros2_control/ros_versions.hpp"
+#include "hardware_interface/loaned_state_interface.hpp"
 #include "lifecycle_msgs/msg/state.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
 
+using agimus_controller::Status;
 using agimus_ros2_control::AgimusController;
 using lifecycle_msgs::msg::State;
+using linear_feedback_controller_msgs::msg::Control;
+using namespace std::chrono_literals;
+
+namespace agimus_ros2_control {
+
+/// The solver callback's parts, run on the test thread while the solver
+/// thread is idle.
+struct AgimusControllerTestAccess {
+  static void wait_idle(AgimusController& c) {
+    c.solver_.wait_for_trigger_cycle_to_finish();
+  }
+  static bool before_solve(AgimusController& c) { return c.before_solve(); }
+  static Status solve(AgimusController& c) {
+    return c.mpc_->run(c.state_, c.state_.time);
+  }
+  static void after_solve(AgimusController& c, Status solved) {
+    c.after_solve(solved);
+  }
+};
+
+}  // namespace agimus_ros2_control
+
+using agimus_ros2_control::AgimusControllerTestAccess;
 
 namespace fs = std::filesystem;
 
@@ -157,6 +190,226 @@ class AgimusControllerTest : public ::testing::Test {
   }
 };
 
+// ---- The real-time loop -----------------------------------------------------
+
+constexpr int kJoints = 7;
+constexpr int kHorizonPoints = 20;      // goal_reaching: 19 steps, 20 nodes
+constexpr double kMaxSolveTime = 10.0;  // never reached: deterministic solves
+const std::array<double, kJoints> kQ = {0.1, -0.7, 0.05, -2.2, 0.02, 1.5, 0.8};
+const std::array<double, kJoints> kV = {0.01,  -0.02, 0.03, 0.0,
+                                        -0.01, 0.02,  0.005};
+const std::array<double, kJoints> kEffort = {1, 2, 3, 4, 5, 6, 7};
+
+std::vector<std::string> panda_joints() {
+  std::vector<std::string> joints;
+  for (int i = 1; i <= kJoints; ++i) {
+    joints.push_back("panda_joint" + std::to_string(i));
+  }
+  return joints;
+}
+
+/// agimus_controller_cpp's moving_target_point (test/mpc_fixtures.cpp) as an
+/// mpc_input message.
+agimus_msgs::msg::MpcInput moving_target_input(int k) {
+  agimus_msgs::msg::MpcInput m;
+  m.id = k;
+  m.q = {0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785};
+  m.w_q.assign(kJoints, 0.01);
+  m.qdot.assign(kJoints, 0.0);
+  m.w_qdot.assign(kJoints, 0.01);
+  m.qddot.assign(kJoints, 0.0);
+  m.w_qddot.assign(kJoints, 0.0);
+  m.robot_effort.assign(kJoints, 0.0);
+  m.w_robot_effort.assign(kJoints, 1e-4);
+  m.ee_inputs.resize(1);
+  auto& ee = m.ee_inputs[0];
+  ee.frame_id = "panda_hand_tcp";
+  ee.pose.position.x = 0.45;
+  ee.pose.position.y = -0.05 + 0.005 * k;
+  ee.pose.position.z = 0.45;
+  ee.pose.orientation.x = 1.0;  // diag(1, -1, -1): pointing down
+  ee.pose.orientation.w = 0.0;
+  ee.w_pose.fill(1e3);
+  return m;
+}
+
+/// The controller configured on the panda and active, its state interfaces
+/// reading kQ, kV and kEffort, its node spun with a test node that publishes
+/// mpc_input and records control.
+class Rig {
+ public:
+  explicit Rig(std::vector<rclcpp::Parameter> extra = {})
+      : descriptions_(true, true),
+        node_(std::make_shared<rclcpp::Node>("test_rig")) {
+    extra.emplace_back("ocp.max_solve_time", kMaxSolveTime);
+    extra.emplace_back("joint_velocity_filter_coefficient", 1.0);  // no filter
+    controller = make_controller(panda_parameters(kGoalReaching, extra));
+    if (!controller ||
+        controller->configure().id() != State::PRIMARY_STATE_INACTIVE) {
+      return;
+    }
+    assign_state_interfaces();
+    if (controller->get_node()->activate().id() !=
+        State::PRIMARY_STATE_ACTIVE) {
+      return;
+    }
+    executor_.add_node(controller->get_node()->get_node_base_interface());
+    executor_.add_node(node_);
+    input_ = node_->create_publisher<agimus_msgs::msg::MpcInput>(
+        "mpc_input", rclcpp::QoS(1000).best_effort());
+    control_ = node_->create_subscription<Control>(
+        "control", rclcpp::QoS(1000).best_effort(),
+        [this](const Control& msg) { controls.push_back(msg); });
+    ready = spin_until(
+        [this] {
+          return input_->get_subscription_count() > 0 &&
+                 control_->get_publisher_count() > 0;
+        },
+        5s);
+  }
+
+  /// Publishes moving_target_input(k) for k in [first, first + count).
+  void feed(int first, int count) {
+    for (int k = first; k < first + count; ++k) {
+      input_->publish(moving_target_input(k));
+      spin_for(2ms);
+    }
+    spin_for(200ms);
+  }
+
+  /// One controller-manager cycle: update, then the nodes' callbacks.
+  controller_interface::return_type update() {
+    const auto ret = controller->update(now_, kPeriod);
+    now_ += kPeriod;
+    return ret;
+  }
+
+  /// Runs cycles until `done` or `timeout`.
+  bool cycle_until(const std::function<bool()>& done,
+                   std::chrono::seconds timeout) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (!done()) {
+      if (std::chrono::steady_clock::now() > deadline) return false;
+      update();
+      spin_for(1ms);
+    }
+    return true;
+  }
+
+  /// The nodes' callbacks only, for `duration`.
+  void spin_for(std::chrono::nanoseconds duration) {
+    const auto end = std::chrono::steady_clock::now() + duration;
+    do {
+      executor_.spin_some();
+      std::this_thread::sleep_for(1ms);
+    } while (std::chrono::steady_clock::now() < end);
+  }
+
+  std::unique_ptr<AgimusController> controller;
+  bool ready = false;
+  std::vector<Control> controls;
+
+ private:
+  bool spin_until(const std::function<bool()>& done,
+                  std::chrono::seconds timeout) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (!done()) {
+      if (std::chrono::steady_clock::now() > deadline) return false;
+      spin_for(10ms);
+    }
+    return true;
+  }
+
+  void assign_state_interfaces() {
+    const auto names = controller->state_interface_configuration().names;
+    values_.assign(names.size(), 0.0);
+    std::vector<hardware_interface::LoanedStateInterface> loans;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+      const auto slash = names[i].rfind('/');
+      const std::string joint = names[i].substr(0, slash);
+      const std::string type = names[i].substr(slash + 1);
+      const auto j = static_cast<std::size_t>(joint.back() - '1');
+      values_[i] = type == "position"   ? kQ[j]
+                   : type == "velocity" ? kV[j]
+                                        : kEffort[j];
+      storage_.push_back(std::make_shared<hardware_interface::StateInterface>(
+          joint, type, &values_[i]));
+#if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 27, 0)
+      loans.emplace_back(storage_.back());
+#else
+      loans.emplace_back(*storage_.back());
+#endif
+    }
+    controller->assign_interfaces({}, std::move(loans));
+  }
+
+  const rclcpp::Duration kPeriod =
+      rclcpp::Duration::from_nanoseconds(10'000'000);
+  rclcpp::Time now_{0, 0};
+  Descriptions descriptions_;
+  std::vector<double> values_;  // behind the state interfaces
+  std::vector<std::shared_ptr<hardware_interface::StateInterface>> storage_;
+  rclcpp::Node::SharedPtr node_;
+  rclcpp::Publisher<agimus_msgs::msg::MpcInput>::SharedPtr input_;
+  rclcpp::Subscription<Control>::SharedPtr control_;
+  // Last: it holds the nodes, released before them.
+  rclcpp::executors::SingleThreadedExecutor executor_;
+};
+
+/// The MPC of on_configure, built here from the same files and parameters.
+struct ReferenceMpc {
+  std::unique_ptr<agimus_controller::RobotModels> models;
+  std::shared_ptr<agimus_controller::WarmStartShiftPreviousSolution> warm_start;
+  std::unique_ptr<agimus_controller::Mpc> mpc;
+};
+
+ReferenceMpc make_reference_mpc() {
+  using namespace agimus_controller;
+  RobotModelParameters robot;
+  robot.robot_urdf = read_file(kPanda / "urdf" / "panda.urdf");
+  robot.srdf = read_file(kPanda / "srdf" / "panda.srdf");
+  robot.moving_joint_names = panda_joints();
+  robot.collision_as_capsule = true;
+  robot.self_collision = false;
+  robot.armature = Eigen::VectorXd::Constant(kJoints, 0.1);
+  robot.robot_attachment_frame = "robot_attachment_link";
+  ReferenceMpc r;
+  r.models = std::make_unique<RobotModels>(std::move(robot));
+
+  // The parameters' defaults, but max_solve_time.
+  OcpParams p;
+  p.dt = 0.01;
+  p.dt_factor_n_seq.factors = {1};
+  p.dt_factor_n_seq.n_steps = {19};
+  p.horizon_size = 19;
+  p.solver_iters = 10;
+  p.callbacks = false;
+  p.qp_iters = 100;
+  p.use_debug_data = true;
+  p.n_threads = 1;
+  p.max_solve_time = kMaxSolveTime;
+  p.termination_tolerance = 1e-3;
+  p.finalize();
+
+  auto ocp = std::make_shared<Ocp>(
+      build_models_from_toml(load_ocp_file(kGoalReaching), *r.models, p), p);
+  r.warm_start = std::make_shared<WarmStartShiftPreviousSolution>(*r.models, p);
+  const pinocchio::Model& model = r.models->robot_model();
+  auto buffer = std::make_shared<TrajectoryBuffer>(
+      p.dt_factor_n_seq, 1000, BufferMode::kSliding,
+      make_trajectory_point(model.nq, model.nv));
+  r.mpc = std::make_unique<Mpc>(ocp, r.warm_start, buffer);
+  return r;
+}
+
+std::vector<double> as_vector(const std::array<double, kJoints>& a) {
+  return {a.begin(), a.end()};
+}
+
+bool log_has(const std::string& text) {
+  return log_text().find(text) != std::string::npos;
+}
+
 TEST_F(AgimusControllerTest, ConfiguresOnPanda) {
   Descriptions descriptions(true, true);
   auto controller = make_controller(panda_parameters(kGoalReaching));
@@ -194,4 +447,135 @@ TEST_F(AgimusControllerTest, ConfigureFailsOnBadOcpFile) {
               ::testing::ContainsRegex("agimus_bad_ocp\\.toml:[0-9]+:[0-9]+:"));
   EXPECT_THAT(log_text(), ::testing::HasSubstr("agimus.foo"));
   fs::remove(bad);
+}
+
+TEST_F(AgimusControllerTest, PublishesSameControlAsMpc) {
+  Rig rig;
+  ASSERT_TRUE(rig.ready) << log_text();
+  rig.feed(0, 3 * kHorizonPoints);
+  ASSERT_TRUE(rig.cycle_until([&] { return !rig.controls.empty(); }, 30s))
+      << log_text();
+  const Control& control = rig.controls.front();
+
+  ReferenceMpc ref = make_reference_mpc();
+  const pinocchio::Model& model = ref.models->robot_model();
+  auto point = agimus_controller::make_trajectory_point(model.nq, model.nv);
+  for (int k = 0; k < 3 * kHorizonPoints; ++k) {
+    ASSERT_EQ(agimus_ros2_control::mpc_input_to_point(moving_target_input(k),
+                                                      0ns, point),
+              Status::kOk);
+    ASSERT_EQ(ref.mpc->push_back(point), Status::kOk);
+  }
+  auto state = agimus_controller::make_robot_state(model.nq, model.nv);
+  state.q = Eigen::Map<const Eigen::VectorXd>(kQ.data(), kJoints);
+  state.v = Eigen::Map<const Eigen::VectorXd>(kV.data(), kJoints);
+  agimus_controller::start_up(*ref.mpc, *ref.warm_start, state, model);
+  ASSERT_EQ(ref.mpc->run(state, 0ns), Status::kOk);
+
+  const auto& results = ref.mpc->ocp().results();
+  const Eigen::MatrixXd& K = results.riccati_gains[0];
+  const Eigen::VectorXd& ff = results.feed_forward_terms[0];
+  std::vector<double> gain(static_cast<std::size_t>(K.size()));
+  Eigen::Map<
+      Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>>(
+      gain.data(), K.rows(), K.cols()) = K;
+  EXPECT_EQ(control.feedback_gain.data, gain);
+  EXPECT_EQ(control.feedforward.data,
+            std::vector<double>(ff.data(), ff.data() + ff.size()));
+  EXPECT_EQ(control.initial_state.joint_state.name, panda_joints());
+  EXPECT_EQ(control.initial_state.joint_state.position, as_vector(kQ));
+  EXPECT_EQ(control.initial_state.joint_state.velocity, as_vector(kV));
+  EXPECT_EQ(control.initial_state.joint_state.effort, as_vector(kEffort));
+}
+
+TEST_F(AgimusControllerTest, SecondActivationFails) {
+  Rig rig;
+  ASSERT_TRUE(rig.ready) << log_text();
+  rig.feed(0, 3 * kHorizonPoints);
+  ASSERT_TRUE(rig.cycle_until([&] { return !rig.controls.empty(); }, 30s))
+      << log_text();
+  auto node = rig.controller->get_node();
+  ASSERT_EQ(node->deactivate().id(), State::PRIMARY_STATE_INACTIVE);
+  rig.spin_for(200ms);  // a control already handed to the publisher
+  const std::size_t published = rig.controls.size();
+
+  EXPECT_EQ(node->activate().id(), State::PRIMARY_STATE_INACTIVE);
+  EXPECT_THAT(log_text(), ::testing::HasSubstr("cleanup and configure"));
+  rig.spin_for(500ms);
+  EXPECT_EQ(rig.controls.size(), published);
+
+  // What the error asks for works.
+  ASSERT_EQ(node->cleanup().id(), State::PRIMARY_STATE_UNCONFIGURED);
+  ASSERT_EQ(rig.controller->configure().id(), State::PRIMARY_STATE_INACTIVE)
+      << log_text();
+  EXPECT_EQ(node->activate().id(), State::PRIMARY_STATE_ACTIVE);
+}
+
+TEST_F(AgimusControllerTest, DrainedBufferRepeatsLastPoint) {
+  Rig rig;
+  ASSERT_TRUE(rig.ready) << log_text();
+  rig.feed(0, 3 * kHorizonPoints);
+  ASSERT_TRUE(rig.cycle_until([&] { return !rig.controls.empty(); }, 30s))
+      << log_text();
+  // No more input: each solve takes a point; the 1 Hz timer logs the levels.
+  ASSERT_TRUE(rig.cycle_until(
+      [&] { return log_has("buffer does not have enough data"); }, 30s))
+      << log_text();
+  EXPECT_TRUE(log_has("buffer size becomes low")) << log_text();
+  const std::size_t published = rig.controls.size();
+  EXPECT_TRUE(rig.cycle_until(
+      [&] { return rig.controls.size() >= published + 3 * kHorizonPoints; },
+      30s))
+      << "published " << rig.controls.size() - published;
+}
+
+TEST_F(AgimusControllerTest, UpdateIsRtSafe) {
+  using agimus_controller::test::ScopedRtGuard;
+  Rig rig;
+  ASSERT_TRUE(rig.ready) << log_text();
+  rig.feed(0, 3 * kHorizonPoints);
+  ASSERT_TRUE(rig.cycle_until([&] { return !rig.controls.empty(); }, 30s))
+      << log_text();
+  AgimusController& c = *rig.controller;
+
+  // update, which triggers the solver thread. Counted on this thread only;
+  // Eigen's malloc check stays allowed, since that flag is global and the
+  // solver thread starts while the guard is alive.
+  for (int i = 0; i < 20; ++i) {
+    AgimusControllerTestAccess::wait_idle(c);
+    std::size_t calls = 0;
+    controller_interface::return_type ret;
+    {
+      ScopedRtGuard guard(/*forbid_eigen_malloc=*/false);
+      ret = rig.update();
+      calls = guard.allocations();
+    }
+    EXPECT_EQ(calls, 0u) << "update, cycle " << i;
+    EXPECT_EQ(ret, controller_interface::return_type::OK);
+  }
+
+  // The solver callback on this thread, solver thread idle, until the buffer
+  // is below one horizon: every branch but start-up. The solve is the known
+  // third-party violation (agimus_controller_cpp doc/rt_safety.md): counted,
+  // reported, not checked.
+  AgimusControllerTestAccess::wait_idle(c);
+  std::size_t solve_calls = 0;
+  for (int i = 0; i < 3 * kHorizonPoints; ++i) {
+    bool solve = false;
+    CHECK_RT_SAFE(solve = AgimusControllerTestAccess::before_solve(c));
+    ASSERT_TRUE(solve);
+    Status solved = Status::kOk;
+    {
+      ScopedRtGuard guard(/*forbid_eigen_malloc=*/false);
+      solved = AgimusControllerTestAccess::solve(c);
+      solve_calls += guard.allocations();
+    }
+    ASSERT_EQ(solved, Status::kOk);
+    CHECK_RT_SAFE(AgimusControllerTestAccess::after_solve(c, solved));
+  }
+  std::cout << "Known violation, the solve: " << solve_calls
+            << " allocation calls in " << 3 * kHorizonPoints << " cycles\n";
+  // The hook counts in this executable. Red once the solve is fixed upstream:
+  // then make it a CHECK_RT_SAFE.
+  EXPECT_GT(solve_calls, 0u);
 }
