@@ -746,3 +746,28 @@ Consequences for the port:
   `resizeData()` after a rotation 121 (unchanged). The crocoddyl part
   (`ResidualModelState::calcCostDiff`, single-thread OpenMP regions) is
   loco-3d/crocoddyl#1553, opened without a local build (user request).
+
+## T5.4 crocoddyl-toml downstream types, and the package's finish (CT/ PR #2)
+- PR #1 merged (2026-12-02) and v0.0.1 tagged on main (a97b7bd), but that
+  tag fails its own version test (expects 0.0.0) and has no builders:
+  nothing packages it.
+- The rebase of `topic/builders` onto main dropped parts of the merge
+  1da902e (the FAMILY guard, the v2 test macros, the source list);
+  restored in 9a7346d (user's commit).
+- T5.4 (ce2b541): `tests/downstream/` adds the residual `com_position`
+  through `crocoddyl_toml_add_types`; the test loads and builds a file
+  using it, registering it twice throws, and the generated editor schema
+  knows the new and the built-in types (taplo checks the file).
+  `CROCODDYL_TOML_SCHEMA_DIR` moved above the tests for that.
+- A runnable example (`examples/goal_reaching.{toml,cpp}`, panda reaching
+  a point with FDDP, also a test) and a quickstart README (nix and ROS 2,
+  file format, every built-in type, editor schema, adding a type).
+  14/14 in `nix build`.
+- Maintainers (user, 2026-12-02): package.xml Guilhem Saurel and Maximilien
+  Naveau; package.nix nim65s only (e3677ea, 94b2264).
+- gepetto/nix: branch `topic/mnaveau/add-crocoddyl-toml` (a7fb10c, local
+  clone `upstream_patches/gepetto-nix/repo`), recipe as force-feedback-mpc,
+  14/14 against PR #2's head. User ruling: wait for PR #2's merge and a
+  v0.0.2 tag, then set the hash and open the PR.
+- CI on PR #2 did not run for ce2b541 and 94b2264: GitHub Actions outage
+  (2026-12-02); 9a7346d passed both workflows.
