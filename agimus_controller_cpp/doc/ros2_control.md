@@ -26,9 +26,6 @@ controller.
 
 ## Non-goals
 
-- Changing LFC. Chaining the MPC into LFC through reference interfaces
-  (approach B below) is a later optimisation, if the topic hop shows up in
-  measurements.
 - A direct mode where the MPC writes the actuator commands itself (user,
   2026-12-01): LFC stays in the loop. With `feedback_gains: false` the
   controller sends zero gains, and LFC then applies the MPC's feedforward
@@ -86,7 +83,7 @@ Plugin `agimus_ros2_control/AgimusController`
   (3 components in 3D, 1 in 1D), into `RobotState::contact_force`.
   `constant_delay` is rejected with a soft-contact OCP (`Mpc::integrate`
   does not advance the contact force).
-  Assumption until the user confirms (2026-12-02): the sensor is read with
+  The sensor is read from its state interfaces (user, 2026-12-02) with
   `semantic_components::ForceTorqueSensor(force_torque_sensor.name)`,
   measured in URDF frame `force_torque_sensor.frame`, and rotated into the
   contact frame with the reduced model's kinematics.
@@ -190,6 +187,24 @@ and a non-real-time timer on the controller's node logs them (throttled).
   hands each to `update` through a `realtime_tools::RealtimeBuffer`.
 - Moving geometries: one `geometry_msgs/Pose` subscription per entry of
   `moving_geometries_names`, each handed over through a `RealtimeBuffer`.
+
+### Chained mode (user, 2026-12-02)
+
+Approach B as an option, one boolean on each side, both default false (the
+topics, unchanged behaviour):
+
+- LFC, `chained_control`: LFC exports its control as reference interfaces
+  (after its state references), `<lfc>/control/...`: the feedforward (nu),
+  the feedback gain (nu x ndx, row-major), the initial state (LFC's state
+  layout) and `control/stamp` (seconds; NaN until the first control, which
+  replaces the "joint names not empty" test of the topic). It then neither
+  subscribes to `control` nor publishes `sensor`. A pull request to
+  loco-3d/linear-feedback-controller.
+- This controller, `lfc_chained`: it claims those interfaces as command
+  interfaces and, in `update`, writes the latest complete solver result
+  (handed over from the solver thread without a lock) instead of
+  publishing `control`. The controller manager orders the chain, so LFC
+  reads them in the same cycle.
 
 ### Outputs
 

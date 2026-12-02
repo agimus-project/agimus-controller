@@ -165,13 +165,42 @@
 - Test: `agimus_ros2_control/test/test_agimus_controller.cpp`
 
 **Interfaces:**
-- Assumption (to confirm with the user; ros2_control.md asks which sensor): the contact force comes from a force-torque sensor read with `semantic_components::ForceTorqueSensor(force_torque_sensor.name)`, measured in URDF frame `force_torque_sensor.frame`. Parameters `force_torque_sensor.name` (string, empty: no sensor) and `force_torque_sensor.frame`. Required when the OCP has `force_dim > 0`, rejected at configure otherwise.
+- The contact force comes from a force-torque sensor's state interfaces (user, 2026-12-02), read with `semantic_components::ForceTorqueSensor(force_torque_sensor.name)`, measured in URDF frame `force_torque_sensor.frame`. Parameters `force_torque_sensor.name` (string, empty: no sensor) and `force_torque_sensor.frame`. Required when the OCP has `force_dim > 0`, rejected at configure otherwise.
 - Each tick: the force is rotated from the sensor frame into the OCP contact frame and axes (pinocchio forward kinematics on the reduced model at the measured `q`, data preallocated at configure), then `RobotState::contact_force` gets 3 components (3D) or the axis component (1D).
 
 - [ ] **Step 1:** Tests: `AgimusController.SoftContactNeedsSensor` (force_feedback_3d.toml without `force_torque_sensor.name`: configure ERROR), `AgimusController.ContactForceInContactFrame` (sensor frame = contact frame rotated 90° about z: the state's force is rotated accordingly; 1D keeps the axis component).
 - [ ] **Step 2:** Implement. **Step 3:** nix build both, pass. **Step 4:** Commit `ros2_control: force feedback from a force-torque sensor`.
 
-### Task 10: Example configuration, README, docs
+### Task 10: LFC chained control (loco-3d/linear-feedback-controller)
+
+**Files** (LFC clone `workspace_cadmium/src/linear-feedback-controller`, branch `topic/chained-control` from `main` 235c551):
+- Modify: `src/linear_feedback_controller.yaml` (`chained_control`: bool, default false)
+- Modify: `src/linear_feedback_controller_ros.cpp`, `include/linear_feedback_controller/linear_feedback_controller_ros.hpp`
+- Test: LFC's existing gtest setup (`tests/`)
+- Modify (agimus): `flake.nix`, LFC from that branch as a flake input with `rosOverrideAttrs` (as crocoddyl-toml), until LFC releases it
+
+**Interfaces:**
+- With `chained_control`, `setup_reference_interface` appends, after the state references: `control/feedforward/<joint>` (joint_nv), `control/feedback_gain/<row>/<col>` (joint_nv x the state tangent size LFC's `compute_control` uses, row-major), `control/initial_state/<name>` for each state reference name LFC already has (same order), and `control/stamp`. Read only the fields `compute_control` uses (read it first).
+- `update_and_write_commands`: with `chained_control`, fill `input_control_` from those references (preallocated, no allocation) when `control/stamp` is not NaN, instead of the mutex-copied message; no sensor publisher and no control subscription are created.
+- Without `chained_control`: byte-for-byte today's behaviour.
+
+- [ ] **Step 1:** Tests: `ChainedControlExportsControlReferences` (names and count for a 2-joint robot, with and without free flyer), `ChainedControlMatchesTopicControl` (the same control written to the references and sent as a message give the same effort output), `ChainedControlWaitsForStamp` (NaN stamp: LFC keeps its PD start-up).
+- [ ] **Step 2:** Implement. **Step 3:** LFC's nix build (its flake) for jazzy and humble. **Step 4:** Commit `Add chained_control: the control from reference interfaces`. No push or PR without the user.
+
+### Task 11: This controller's chained mode
+
+**Files:**
+- Modify: `agimus_ros2_control/src/agimus_controller.cpp`, header, parameters yaml (`lfc_chained`: bool, default false; `lfc_name`: string, default `linear_feedback_controller`)
+- Test: `agimus_ros2_control/test/test_chained_lfc.cpp`
+
+**Interfaces:**
+- `command_interface_configuration()`: with `lfc_chained`, the names of Task 10 prefixed by `<lfc_name>/`; otherwise none.
+- The solver thread writes each result into one of three preallocated `ControlSlot`s (gain, feedforward, initial state) and publishes its index through a `std::atomic<int>` (triple buffer, no lock); `update` copies the latest slot into the command interfaces and sets `control/stamp` last. The `control` publisher is not created in this mode.
+
+- [ ] **Step 1:** Test `ChainedLfcGetsSameControl`: a controller manager with LFC (`chained_control: true`) and this controller (`lfc_chained: true`) on the panda test URDF with a fake hardware; after start-up, LFC's control references equal what the topic mode would publish (Task 6's comparison). Plus `UpdateIsRtSafe` in this mode.
+- [ ] **Step 2:** Implement. **Step 3:** nix build both distributions. **Step 4:** Commit `ros2_control: chained mode into LFC`.
+
+### Task 12: Example configuration, README, docs
 
 **Files:**
 - Create: `agimus_ros2_control/config/agimus_controller.yaml` (panda, goal reaching, LFC's coefficient), `agimus_ros2_control/README.md` (what it is, the controller-manager YAML, parameters that changed from the Python node, how to run with LFC)
