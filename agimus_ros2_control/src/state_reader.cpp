@@ -49,6 +49,7 @@ StateReader::StateReader(std::vector<std::string> joint_names, bool free_flyer,
   }
 #endif
   values_.assign(names_.size(), 0.0);
+  velocity_ = Eigen::VectorXd::Zero(joint_names_.size());
 }
 
 std::vector<std::string> StateReader::state_interface_names() const {
@@ -99,14 +100,15 @@ bool StateReader::read(
 
   // Processing of LFC read_state_from_references() (linear-feedback-controller
   // src/linear_feedback_controller_ros.cpp, 235c551): positions and efforts
-  // copied, joint velocities smoothed against the previous ones (zero before
-  // the first read, as LFC's setZero), base twist copied unfiltered.
+  // copied, joint velocities smoothed against velocity_ (zero before the
+  // first read, as LFC's setZero), base twist copied unfiltered.
   const Eigen::Index q0 = free_flyer_ ? kBasePose : 0;
   const Eigen::Index v0 = free_flyer_ ? kBaseTwist : 0;
   for (Eigen::Index j = 0; j < nj; ++j) {
     state.q[q0 + j] = values_[3 * j];
-    state.v[v0 + j] = filters::exponentialSmoothing(values_[3 * j + 1],
-                                                    state.v[v0 + j], alpha_);
+    velocity_[j] =
+        filters::exponentialSmoothing(values_[3 * j + 1], velocity_[j], alpha_);
+    state.v[v0 + j] = velocity_[j];
     joint_effort[j] = values_[3 * j + 2];
   }
   if (free_flyer_) {
