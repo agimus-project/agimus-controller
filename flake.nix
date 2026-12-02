@@ -29,6 +29,7 @@
           };
           rosPackages = {
             agimus-controller-doc = ./agimus_controller_doc/default.nix;
+            agimus-ros2-control = ./agimus_ros2_control/package.nix;
           };
           # The Python packages derive from these, so they follow.
           overrideAttrs = {

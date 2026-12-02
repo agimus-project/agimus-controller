@@ -1,0 +1,59 @@
+cmake_minimum_required(VERSION 3.22)
+project(agimus_ros2_control LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(ament_cmake REQUIRED)
+find_package(controller_interface REQUIRED)
+find_package(generate_parameter_library REQUIRED)
+find_package(pluginlib REQUIRED)
+find_package(rclcpp_lifecycle REQUIRED)
+
+generate_parameter_library(
+    agimus_ros2_control_parameters
+    src/agimus_controller_parameters.yaml
+)
+
+add_library(agimus_ros2_control SHARED src/agimus_controller.cpp)
+target_include_directories(
+    agimus_ros2_control
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+target_link_libraries(
+    agimus_ros2_control
+    PUBLIC
+        agimus_ros2_control_parameters
+        controller_interface::controller_interface
+        pluginlib::pluginlib
+        rclcpp_lifecycle::rclcpp_lifecycle
+)
+
+pluginlib_export_plugin_description_file(
+    controller_interface
+    agimus_ros2_control.xml
+)
+install(TARGETS agimus_ros2_control LIBRARY DESTINATION lib)
+
+if(BUILD_TESTING)
+    find_package(ament_cmake_gmock REQUIRED)
+    find_package(controller_manager REQUIRED)
+
+    # pluginlib finds the controller in the install prefix: run after install.
+    ament_add_gmock(
+        test_load_agimus_controller
+        test/test_load_agimus_controller.cpp
+    )
+    target_compile_definitions(
+        test_load_agimus_controller
+        PRIVATE
+            PARAMS_FILE="${CMAKE_CURRENT_SOURCE_DIR}/test/agimus_controller_params.yaml"
+    )
+    target_link_libraries(
+        test_load_agimus_controller
+        controller_manager::controller_manager
+    )
+endif()
+
+ament_package()
