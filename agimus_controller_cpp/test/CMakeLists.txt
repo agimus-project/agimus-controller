@@ -1,21 +1,11 @@
 # The test dependencies are found in the top-level CMakeLists.txt.
 include(${doctest_DIR}/doctest.cmake) # doctest_discover_tests
 
-# Allocation hook, RT guard and the single doctest main. An OBJECT library, so
-# that the replaced malloc/new are always linked into every test executable.
-add_library(agimus_rt_test_support OBJECT rt/doctest_main.cpp rt/rt_guard.cpp)
+# The single doctest main, over the allocation check (agimus_controller_cpp::
+# rt_check, top-level CMakeLists.txt). An OBJECT library.
+add_library(agimus_rt_test_support OBJECT rt/doctest_main.cpp)
 target_include_directories(agimus_rt_test_support PUBLIC rt)
-if(NOT AGIMUS_CONTROLLER_RTSAN)
-    # Its malloc would clash with RTSan's interceptors (rt_guard.cpp).
-    target_sources(agimus_rt_test_support PRIVATE rt/allocation_hook.cpp)
-else()
-    # PUBLIC: every test executable gets the runtime and the macro.
-    target_compile_definitions(agimus_rt_test_support PUBLIC AGIMUS_RTSAN)
-    target_compile_options(
-        agimus_rt_test_support
-        PUBLIC -fsanitize=realtime -Wno-function-effects
-    )
-    target_link_options(agimus_rt_test_support PUBLIC -fsanitize=realtime)
+if(AGIMUS_CONTROLLER_RTSAN)
     set(AGIMUS_TEST_PROPERTIES
         PROPERTIES
         ENVIRONMENT
@@ -24,7 +14,7 @@ else()
 endif()
 target_link_libraries(
     agimus_rt_test_support
-    PUBLIC agimus_controller_cpp doctest::doctest
+    PUBLIC agimus_rt_check doctest::doctest
 )
 
 set(AGIMUS_TESTS

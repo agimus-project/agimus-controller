@@ -1,11 +1,11 @@
-#include "rt_guard.hpp"
-
 #include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <Eigen/Core>
 #include <csignal>
+
+#include "agimus_controller/testing/rt_check.hpp"
 
 namespace agimus_controller::test {
 
