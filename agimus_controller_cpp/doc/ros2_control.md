@@ -29,9 +29,6 @@ controller.
 - Changing LFC. Chaining the MPC into LFC through reference interfaces
   (approach B below) is a later optimisation, if the topic hop shows up in
   measurements.
-- ROS 2 Humble (no async controllers in its ros2_control).
-- Force feedback: no contact-force input yet, so a soft-contact OCP is
-  rejected at configuration.
 - A direct mode where the MPC writes the actuator commands itself (user,
   2026-12-01): LFC stays in the loop. With `feedback_gains: false` the
   controller sends zero gains, and LFC then applies the MPC's feedforward
@@ -55,7 +52,9 @@ controller.
 | B | Chained to LFC: the MPC exports its feedforward and gain as reference interfaces. | No topic hop, but LFC must change (it reads `Control` from a topic only) and the two controllers are coupled. Kept as a later optimisation. |
 | C | A standalone real-time C++ node, outside ros2_control. | Simpler to deploy, but outside the robot's real-time process, against the intent. Dropped. |
 
-The user picked A (2026-12-01), on Jazzy or newer.
+The user picked A (2026-12-01). The solver thread is the controller's own
+`realtime_tools::AsyncFunctionHandler` (what Jazzy's `is_async` is built on;
+also in Humble's realtime_tools), so the same code runs on Humble and Jazzy+.
 
 ## Design
 
@@ -76,6 +75,17 @@ Plugin `agimus_ros2_control/AgimusController`
   `<joint>/effort` of each joint of `moving_joint_names`, read-only and
   shared, read in `update` (user, 2026-12-01: the MPC reads ros2_control's
   state as LFC does, not LFC's `sensor` topic).
+- Free flyer (user, 2026-12-02: as LFC): the base pose (7) and twist (6) of
+  a floating-base estimator. Jazzy and newer: the estimator's exported state
+  interfaces, read like the joints. Humble: the controller is chainable and
+  exports reference interfaces that the estimator fills, as LFC's. The
+  interface names are parameters.
+- Soft contact (user, 2026-12-02: force feedback through the same TOML
+  file): the measured contact force from force-torque sensor state
+  interfaces, expressed in the contact frame and axes of the OCP file
+  (3 components in 3D, 1 in 1D), into `RobotState::contact_force`.
+  `constant_delay` is rejected with a soft-contact OCP (`Mpc::integrate`
+  does not advance the contact force).
 - The state processing is copied from LFC
   (`LinearFeedbackControllerRos::read_state_from_references`, loco-3d
   linear-feedback-controller): positions and efforts as read, in
@@ -106,8 +116,9 @@ these changes:
   - `feedback_gains` (default true): false sends zero Riccati gains to LFC.
   - `joint_velocity_filter_coefficient`: as LFC's parameter (set both alike).
 - `rolling_buffer` comes from the OCP file (`[agimus]`), not a parameter.
-- `free_flyer: true` is rejected for now: the state is joints only, as in the
-  Python node.
+- The OCP comes from the TOML file only (user, 2026-12-02): goal reaching,
+  collisions, visual servoing and force feedback are all OCP files
+  (`build_models_from_toml`); the controller has no other way to build one.
 - The MPC rate is `update_rate`. To run as fast as possible, set it above
   what the solve allows: the async controller then runs back to back,
   skipping the cycles it overran.
@@ -134,7 +145,12 @@ these changes:
   ruling), and a stale rolling-buffer id must not survive a restart.
 - `on_deactivate`: stop publishing.
 
-### Real-time path (`update`, async thread at `update_rate`)
+### Real-time path
+
+`update` runs every controller-manager cycle and only reads the state and,
+at the MPC rate, hands it to the solver thread
+(`AsyncFunctionHandler::trigger_async_callback`, skipped while a solve is
+running). The solver thread does the steps below.
 
 1. Read the state interfaces into a `RobotState` and the `initial_state` of
    the `Control` message (both allocated at configure), with LFC's velocity
