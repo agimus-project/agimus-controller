@@ -70,12 +70,14 @@ parsers disagree with each other, and Python's standard library reads TOML
   (shorthand `CT/`), next to crocoddyl. It was created empty on 2026-11-25,
   with no license yet. **License: BSD-3-Clause** (user ruling,
   2026-11-28), as crocoddyl. The local clone lives in
-  `workspace_cadmium/crocoddyl-toml`, outside the colcon `src/`.
+  `workspace_cadmium/src/crocoddyl-toml` (moved into the colcon `src/` on
+  2026-12-02, when the user's team took the repository over).
 - **Packaging follows the Gepetto/loco-3d packages, not R6.** R6's plain
   CMake applies to `CPP/` only. The template is
   [gepetto/example-adder](https://github.com/gepetto/example-adder):
   - `CMakeLists.txt` with jrl-cmakemodules found as an installed package
-    (`find_package(jrl-cmakemodules REQUIRED CONFIG)`, then `base.cmake`),
+    (`find_package(jrl-cmakemodules REQUIRED CONFIG)`), on its v2 API since
+    nim65s' review of loco-3d/crocoddyl-toml#1 (2026-12-02),
     not a git submodule. It uses `PROJECT_NAME crocoddyl-toml`,
     `PROJECT_URL https://github.com/loco-3d/crocoddyl-toml`,
     `PROJECT_USE_CMAKE_EXPORT TRUE`,
