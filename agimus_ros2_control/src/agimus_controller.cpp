@@ -6,7 +6,9 @@
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <chrono>
 #include <crocoddyl/core/optctrl/shooting.hpp>
+#include <cstdint>
 #include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -16,6 +18,7 @@
 #include "pluginlib/class_list_macros.hpp"
 #include "rclcpp/executors/single_threaded_executor.hpp"
 #include "std_msgs/msg/string.hpp"
+#include "tf2/exceptions.h"
 
 namespace agimus_ros2_control {
 
@@ -77,6 +80,47 @@ std::vector<std::string> non_empty(const std::vector<std::string>& names) {
   std::copy_if(names.begin(), names.end(), std::back_inserter(out),
                [](const std::string& n) { return !n.empty(); });
   return out;
+}
+
+/// Python ros_pose_to_se3 and transform_msg_to_se3: the quaternion is
+/// normalized.
+pinocchio::SE3 to_se3(double x, double y, double z, double qx, double qy,
+                      double qz, double qw) {
+  Eigen::Quaterniond q(qw, qx, qy, qz);
+  q.normalize();
+  return {q.toRotationMatrix(), Eigen::Vector3d(x, y, z)};
+}
+
+/// Python update_transforms for one pair: the latest transform, none if it
+/// is older than 0.5 s (stamp 0: a static transform, never old) or missing.
+/// Not real time: allocates and logs.
+std::optional<pinocchio::SE3> look_up_transform(const tf2_ros::Buffer& buffer,
+                                                const std::string& parent,
+                                                const std::string& child,
+                                                const rclcpp::Logger& logger,
+                                                rclcpp::Clock& clock) {
+  const rclcpp::Time now = clock.now();
+  try {
+    // The latest time, not now: now would interpolate into the future.
+    const auto t = buffer.lookupTransform(parent, child, tf2::TimePointZero);
+    const rclcpp::Time stamp(t.header.stamp, now.get_clock_type());
+    if (stamp.nanoseconds() != 0 && (now - stamp).nanoseconds() > 500000000) {
+      RCLCPP_INFO_THROTTLE(
+          logger, clock, 1000,
+          "Transform %s to %s is too old. Latest time is %d.%09u",
+          parent.c_str(), child.c_str(), t.header.stamp.sec,
+          t.header.stamp.nanosec);
+      return std::nullopt;
+    }
+    const auto& tr = t.transform.translation;
+    const auto& r = t.transform.rotation;
+    return to_se3(tr.x, tr.y, tr.z, r.x, r.y, r.z, r.w);
+  } catch (const tf2::TransformException& e) {
+    RCLCPP_INFO_THROTTLE(logger, clock, 1000,
+                         "Could not transform %s to %s: %s", parent.c_str(),
+                         child.c_str(), e.what());
+    return std::nullopt;
+  }
 }
 
 CallbackReturn AgimusController::on_init() {
@@ -265,6 +309,89 @@ CallbackReturn AgimusController::on_configure(
           log_diagnostics(*input_slots, *dropped);
         });
 
+    step = "transforms and geometries";
+    // The callbacks own the slots: one still running after a cleanup writes
+    // into slots no one reads any more.
+    std::vector<pinocchio::GeomIndex> geometry_indexes;
+    const std::vector<std::string> moving =
+        non_empty(params.moving_geometries_names);
+    for (const auto& name : moving) {
+      geometry_indexes.push_back(
+          ocp->geometry_index(name, pinocchio::COLLISION));
+    }
+    const auto& input_transforms = ocp->input_transforms();
+    auto pose_slots = std::make_shared<PoseSlots>(input_transforms.size(),
+                                                  std::move(geometry_indexes));
+    std::vector<rclcpp::Subscription<geometry_msgs::msg::Pose>::SharedPtr>
+        geometry_subscriptions;
+    for (std::size_t i = 0; i < moving.size(); ++i) {
+      geometry_subscriptions.push_back(
+          get_node()->create_subscription<geometry_msgs::msg::Pose>(
+              moving[i], rclcpp::QoS(10),
+              [pose_slots, i](const geometry_msgs::msg::Pose& msg) {
+                const auto& p = msg.position;
+                const auto& q = msg.orientation;
+                pose_slots->geometries[i].writeFromNonRT(
+                    to_se3(p.x, p.y, p.z, q.x, q.y, q.z, q.w));
+              }));
+    }
+    std::shared_ptr<tf2_ros::Buffer> tf_buffer;
+    std::unique_ptr<tf2_ros::TransformListener> tf_listener;
+    rclcpp::TimerBase::SharedPtr tf_timer;
+    if (!input_transforms.empty()) {
+      tf_buffer = std::make_shared<tf2_ros::Buffer>(get_node()->get_clock());
+      tf_listener = std::make_unique<tf2_ros::TransformListener>(
+          *tf_buffer, get_node(), false);
+      std::vector<std::pair<std::string, std::string>> pairs;
+      for (const auto& t : input_transforms) {
+        pairs.emplace_back(std::string(t.parent.view()),
+                           std::string(t.child.view()));
+      }
+      // At the MPC rate, as Python's per-cycle lookup.
+      tf_timer = get_node()->create_wall_timer(
+          std::chrono::duration_cast<std::chrono::nanoseconds>(
+              std::chrono::duration<double>(params.ocp.dt)),
+          [pose_slots, tf_buffer, pairs = std::move(pairs), logger,
+           clock = get_node()->get_clock()] {
+            for (std::size_t i = 0; i < pairs.size(); ++i) {
+              pose_slots->transforms[i].writeFromNonRT(look_up_transform(
+                  *tf_buffer, pairs[i].first, pairs[i].second, logger, *clock));
+            }
+          });
+    }
+
+    step = "debug outputs";
+    // As the Python node: best effort, depth 10.
+    const auto qos = rclcpp::QoS(10).best_effort();
+    const auto make_publisher = [&](auto type, const char* topic,
+                                    const auto& message) {
+      using Msg = decltype(type);
+      auto p = std::make_unique<realtime_tools::RealtimePublisher<Msg>>(
+          get_node()->create_publisher<Msg>(topic, qos));
+      p->lock();
+      p->msg_ = message;  // sized: copies never allocate
+      p->unlock();
+      return p;
+    };
+    decltype(buffer_size_publisher_) buffer_size_publisher;
+    if (params.publish_buffer_size) {
+      buffer_size_publisher = make_publisher(
+          std_msgs::msg::Int32(), "mpc_buffer_size", std_msgs::msg::Int32());
+    }
+    decltype(solve_time_publisher_) solve_time_publisher;
+    decltype(x0_publisher_) x0_publisher;
+    decltype(debug_publisher_) debug_publisher;
+    if (params.publish_debug_data) {
+      solve_time_publisher =
+          make_publisher(builtin_interfaces::msg::Duration(), "ocp_solve_time",
+                         builtin_interfaces::msg::Duration());
+      x0_publisher = make_publisher(control_msg.initial_state, "ocp_x0",
+                                    control_msg.initial_state);
+      debug_publisher =
+          make_publisher(agimus_msgs::msg::MpcDebug(), "mpc_debug",
+                         make_mpc_debug_message(mpc->debug_data()));
+    }
+
     // Commit: nothing above changed a member.
     params_ = params;
     robot_models_ = std::move(robot_models);
@@ -275,6 +402,15 @@ CallbackReturn AgimusController::on_configure(
     mpc_input_subscription_ = std::move(subscription);
     control_publisher_ = std::move(publisher);
     diagnostics_timer_ = std::move(timer);
+    pose_slots_ = std::move(pose_slots);
+    geometry_subscriptions_ = std::move(geometry_subscriptions);
+    tf_buffer_ = std::move(tf_buffer);
+    tf_listener_ = std::move(tf_listener);
+    tf_timer_ = std::move(tf_timer);
+    buffer_size_publisher_ = std::move(buffer_size_publisher);
+    solve_time_publisher_ = std::move(solve_time_publisher);
+    x0_publisher_ = std::move(x0_publisher);
+    debug_publisher_ = std::move(debug_publisher);
     state_ = make_robot_state(model.nq, model.nv);
     joint_effort_ = Eigen::VectorXd::Zero(
         static_cast<Eigen::Index>(params_.moving_joint_names.size()));
@@ -290,6 +426,7 @@ CallbackReturn AgimusController::on_configure(
     publish_skipped_ = 0;
     state_unread_ = 0;
     solve_failed_ = 0;
+    debug_failed_ = 0;
     RCLCPP_INFO(logger, "Configured. Horizon total time is %f s.",
                 ocp->params().total_time);
   } catch (const std::exception& e) {
@@ -304,7 +441,14 @@ CallbackReturn AgimusController::on_cleanup(
   // A running mpc_input callback keeps its own slots alive.
   mpc_input_subscription_.reset();
   diagnostics_timer_.reset();
+  tf_timer_.reset();
+  tf_listener_.reset();
+  geometry_subscriptions_.clear();
   control_publisher_.reset();
+  buffer_size_publisher_.reset();
+  solve_time_publisher_.reset();
+  x0_publisher_.reset();
+  debug_publisher_.reset();
   return CallbackReturn::SUCCESS;
 }
 
@@ -358,7 +502,15 @@ void AgimusController::solver_cycle() {
   if (!before_solve()) return;
   // The solve: its allocations are the known third-party ones
   // (agimus_controller_cpp doc/rt_safety.md).
-  after_solve(mpc_->run(state_, state_.time));
+  const auto start = std::chrono::steady_clock::now();
+  const agimus_controller::Status solved = mpc_->run(state_, state_.time);
+  solve_duration_ = std::chrono::steady_clock::now() - start;
+  if (buffer_size_publisher_ && buffer_size_publisher_->trylock()) {
+    buffer_size_publisher_->msg_.data =
+        static_cast<std::int32_t>(mpc_->buffer().size());
+    buffer_size_publisher_->unlockAndPublish();
+  }
+  after_solve(solved);
 }
 
 bool AgimusController::before_solve() {
@@ -369,7 +521,7 @@ bool AgimusController::before_solve() {
           buffer_full_.fetch_add(1, std::memory_order_relaxed);
         }
       });
-  // Task 7: apply the pending transforms and geometry placements here.
+  apply_poses();
 
   agimus_controller::TrajectoryBuffer& buffer = mpc_->buffer();
   buffer_size_.store(buffer.size(), std::memory_order_relaxed);
@@ -432,6 +584,57 @@ void AgimusController::after_solve(agimus_controller::Status solved) noexcept {
   } else {
     publish_control();
   }
+  if (debug_publisher_) publish_debug();
+}
+
+void AgimusController::apply_poses() noexcept {
+  agimus_controller::Ocp& ocp = mpc_->ocp();
+  for (std::size_t i = 0; i < pose_slots_->transforms.size(); ++i) {
+    const auto* transform = pose_slots_->transforms[i].readFromRT();
+    if (transform->has_value()) {
+      ocp.set_input_transform(i, **transform);
+    } else {
+      ocp.clear_input_transform(i);
+    }
+  }
+  for (std::size_t i = 0; i < pose_slots_->geometries.size(); ++i) {
+    const auto* placement = pose_slots_->geometries[i].readFromRT();
+    if (placement->has_value()) {
+      ocp.set_geometry_placement(pose_slots_->geometry_indexes[i], **placement,
+                                 pinocchio::COLLISION);
+    }
+  }
+}
+
+void AgimusController::publish_debug() noexcept {
+  // Python: after the control; ocp_x0 is the state the solver got, which with
+  // constant_delay is not the measured one.
+  if (solve_time_publisher_->trylock()) {
+    auto& d = solve_time_publisher_->msg_;
+    d.sec = static_cast<std::int32_t>(solve_duration_.count() / 1000000000);
+    d.nanosec =
+        static_cast<std::uint32_t>(solve_duration_.count() % 1000000000);
+    solve_time_publisher_->unlockAndPublish();
+  } else {
+    publish_skipped_.fetch_add(1, std::memory_order_relaxed);
+  }
+  if (x0_publisher_->trylock()) {
+    x0_publisher_->msg_ = control_msg_.initial_state;
+    x0_publisher_->unlockAndPublish();
+  } else {
+    publish_skipped_.fetch_add(1, std::memory_order_relaxed);
+  }
+  if (debug_publisher_->trylock()) {
+    if (fill_mpc_debug(mpc_->debug_data(), debug_publisher_->msg_) ==
+        agimus_controller::Status::kOk) {
+      debug_publisher_->unlockAndPublish();
+    } else {
+      debug_publisher_->unlock();
+      debug_failed_.fetch_add(1, std::memory_order_relaxed);
+    }
+  } else {
+    publish_skipped_.fetch_add(1, std::memory_order_relaxed);
+  }
 }
 
 void AgimusController::publish_control() noexcept {
@@ -490,8 +693,12 @@ void AgimusController::log_diagnostics(const InputSlots& slots,
   if (const std::size_t n = load(solve_failed_)) {
     RCLCPP_ERROR(logger, "%zu MPC cycles without a control", n);
   }
+  if (const std::size_t n = load(debug_failed_)) {
+    RCLCPP_ERROR(logger, "%zu mpc_debug messages not published: wrong sizes",
+                 n);
+  }
   if (const std::size_t n = load(publish_skipped_)) {
-    RCLCPP_WARN(logger, "%zu controls not published: publisher busy", n);
+    RCLCPP_WARN(logger, "%zu messages not published: publisher busy", n);
   }
 }
 

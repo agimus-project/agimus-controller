@@ -1,16 +1,30 @@
 #pragma once
 
+#include <tf2_ros/buffer.h>
+#include <tf2_ros/transform_listener.h>
+
 #include <Eigen/Core>
 #include <agimus_controller/mpc.hpp>
 #include <agimus_controller/robot_models.hpp>
 #include <agimus_controller/warm_start.hpp>
+#include <agimus_msgs/msg/mpc_debug.hpp>
 #include <agimus_msgs/msg/mpc_input.hpp>
 #include <atomic>
+#include <builtin_interfaces/msg/duration.hpp>
+#include <chrono>
 #include <cstddef>
+#include <geometry_msgs/msg/pose.hpp>
 #include <linear_feedback_controller_msgs/msg/control.hpp>
+#include <linear_feedback_controller_msgs/msg/sensor.hpp>
 #include <memory>
+#include <optional>
+#include <pinocchio/multibody/fwd.hpp>
+#include <pinocchio/spatial/se3.hpp>
 #include <realtime_tools/async_function_handler.hpp>
+#include <realtime_tools/realtime_buffer.hpp>
 #include <realtime_tools/realtime_publisher.hpp>
+#include <std_msgs/msg/int32.hpp>
+#include <vector>
 
 #include "agimus_ros2_control/agimus_ros2_control_parameters.hpp"
 #include "agimus_ros2_control/input_slots.hpp"
@@ -18,6 +32,20 @@
 #include "controller_interface/controller_interface.hpp"
 
 namespace agimus_ros2_control {
+
+/// Poses from non-real-time callbacks to the solver thread: one slot per
+/// Ocp::input_transforms() entry (empty: none) and one per moving geometry
+/// (empty: nothing received yet).
+struct PoseSlots {
+  using Slot = realtime_tools::RealtimeBuffer<std::optional<pinocchio::SE3>>;
+  PoseSlots(std::size_t n_transforms, std::vector<pinocchio::GeomIndex> indexes)
+      : transforms(n_transforms),
+        geometries(indexes.size()),
+        geometry_indexes(std::move(indexes)) {}
+  std::vector<Slot> transforms;
+  std::vector<Slot> geometries;
+  std::vector<pinocchio::GeomIndex> geometry_indexes;  // of geometries
+};
 
 class AgimusController : public controller_interface::ControllerInterface {
  public:
@@ -51,6 +79,11 @@ class AgimusController : public controller_interface::ControllerInterface {
   /// keeps it for the next cycle).
   void after_solve(agimus_controller::Status solved) noexcept;
   void publish_control() noexcept;
+  /// Hands the transforms and geometry placements received since the last
+  /// cycle to the OCP.
+  void apply_poses() noexcept;
+  /// ocp_solve_time, ocp_x0 and mpc_debug (publish_debug_data).
+  void publish_debug() noexcept;
   /// Python buffer_has_enough_data: buffer length * dt >= ratio * total_time.
   bool has_horizons(double ratio) const noexcept;
   /// The 1 Hz timer: logs what the real-time path counted.
@@ -73,6 +106,25 @@ class AgimusController : public controller_interface::ControllerInterface {
       linear_feedback_controller_msgs::msg::Control>>
       control_publisher_;
   rclcpp::TimerBase::SharedPtr diagnostics_timer_;
+  // Shared with the callbacks that write into it, as input_slots_.
+  std::shared_ptr<PoseSlots> pose_slots_;
+  std::vector<rclcpp::Subscription<geometry_msgs::msg::Pose>::SharedPtr>
+      geometry_subscriptions_;
+  std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
+  std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
+  rclcpp::TimerBase::SharedPtr tf_timer_;
+  // Debug topics, null when not published.
+  std::unique_ptr<
+      realtime_tools::RealtimePublisher<builtin_interfaces::msg::Duration>>
+      solve_time_publisher_;
+  std::unique_ptr<realtime_tools::RealtimePublisher<
+      linear_feedback_controller_msgs::msg::Sensor>>
+      x0_publisher_;
+  std::unique_ptr<realtime_tools::RealtimePublisher<agimus_msgs::msg::MpcDebug>>
+      debug_publisher_;
+  std::unique_ptr<realtime_tools::RealtimePublisher<std_msgs::msg::Int32>>
+      buffer_size_publisher_;
+  std::chrono::nanoseconds solve_duration_{0};
 
   // Real-time data, sized by on_configure. The state is written by update
   // while the solver thread is idle, then read by the solver thread.
@@ -94,6 +146,7 @@ class AgimusController : public controller_interface::ControllerInterface {
   std::atomic<std::size_t> publish_skipped_{0};
   std::atomic<std::size_t> state_unread_{0};
   std::atomic<std::size_t> solve_failed_{0};
+  std::atomic<std::size_t> debug_failed_{0};
 
   // Last: destroyed first, so that its thread stops before what it uses.
   realtime_tools::AsyncFunctionHandler<controller_interface::return_type>

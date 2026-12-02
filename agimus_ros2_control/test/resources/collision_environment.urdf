@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<!-- Test environment of the collision OCPs (P6): one obstacle, a vertical
+     capsule in front of the panda, written as a cylinder and its two end
+     spheres so that RobotModels' collision_as_capsule names it
+     "obstacle1_capsule_0" (demo 08's obstacle, CONVERSION.md). -->
+<robot name="collision_environment">
+  <link name="obstacle1">
+    <collision>
+      <origin xyz="0.6 0 0.3" rpy="0 0 0"/>
+      <geometry><cylinder length="0.2" radius="0.05"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.6 0 0.4" rpy="0 0 0"/>
+      <geometry><sphere radius="0.05"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="0.6 0 0.2" rpy="0 0 0"/>
+      <geometry><sphere radius="0.05"/></geometry>
+    </collision>
+  </link>
+</robot>

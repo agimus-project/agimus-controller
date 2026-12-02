@@ -200,3 +200,63 @@ TEST(FillControl, LfcReadsItBack) {
   EXPECT_EQ(e.initial_state.joint_state.velocity, x0.v);
   EXPECT_EQ(e.initial_state.joint_state.effort, Eigen::Vector2d(0.5, 0.6));
 }
+
+// Python mpc_debug_data_to_msg on the same data: every matrix goes through
+// matrix_numpy_to_msg, i.e. labels "rows" and "cols", rows x cols, strides
+// (size, cols), row-major data.
+TEST(Conversions, MpcDebugMatchesPython) {
+  agimus_controller::MpcDebugData d;
+  d.ocp.result.states = {Eigen::Vector2d(1, 2), Eigen::Vector2d(3, 4),
+                         Eigen::Vector2d(5, 6)};
+  d.ocp.result.feed_forward_terms = {Eigen::VectorXd::Constant(1, 7.0),
+                                     Eigen::VectorXd::Constant(1, 8.0)};
+  Eigen::MatrixXd residual(2, 3);
+  residual << 1, 2, 3, 4, 5, 6;
+  d.ocp.residuals = {{"collision", residual}};
+  d.ocp.references = {{"pose", Eigen::Matrix<double, 7, 1>::LinSpaced(7, 1, 7)},
+                      {"rotation", Eigen::Matrix3d::Identity()}};
+  d.reference_id = 42;
+  d.ocp.kkt_norm = 0.25;
+  d.ocp.nb_iter = 3;
+  d.ocp.nb_qp_iter = 17;
+
+  // Sized from other values: only the shapes matter.
+  auto shape = d;
+  shape.ocp.result.states.assign(3, Eigen::Vector2d::Zero());
+  auto msg = make_mpc_debug_message(shape);
+  ASSERT_EQ(fill_mpc_debug(d, msg), Status::kOk);
+
+  const auto expect_matrix = [](const std_msgs::msg::Float64MultiArray& m,
+                                std::size_t rows, std::size_t cols,
+                                const std::vector<double>& data) {
+    ASSERT_EQ(m.layout.dim.size(), 2u);
+    EXPECT_EQ(m.layout.data_offset, 0u);
+    EXPECT_EQ(m.layout.dim[0].label, "rows");
+    EXPECT_EQ(m.layout.dim[0].size, rows);
+    EXPECT_EQ(m.layout.dim[0].stride, rows * cols);
+    EXPECT_EQ(m.layout.dim[1].label, "cols");
+    EXPECT_EQ(m.layout.dim[1].size, cols);
+    EXPECT_EQ(m.layout.dim[1].stride, cols);
+    EXPECT_EQ(m.data, data);
+  };
+  expect_matrix(msg.states_predictions, 3, 2, {1, 2, 3, 4, 5, 6});
+  expect_matrix(msg.control_predictions, 2, 1, {7, 8});
+  ASSERT_EQ(msg.residuals.size(), 1u);
+  EXPECT_EQ(msg.residuals[0].name, "collision");
+  expect_matrix(msg.residuals[0].data, 2, 3, {1, 2, 3, 4, 5, 6});
+  ASSERT_EQ(msg.references.size(), 2u);
+  EXPECT_EQ(msg.references[0].name, "pose");
+  expect_matrix(msg.references[0].data, 7, 1, {1, 2, 3, 4, 5, 6, 7});
+  EXPECT_EQ(msg.references[1].name, "rotation");
+  expect_matrix(msg.references[1].data, 3, 3, {1, 0, 0, 0, 1, 0, 0, 0, 1});
+  EXPECT_EQ(msg.trajectory_point_id, 42);
+  EXPECT_EQ(msg.kkt_norm, 0.25);
+  EXPECT_EQ(msg.nb_iter, 3);
+  EXPECT_EQ(msg.nb_qp_iter, 17);
+
+  // A message of another size is refused and left as it was.
+  d.ocp.result.states.pop_back();
+  const auto before = msg;
+  EXPECT_EQ(fill_mpc_debug(d, msg), Status::kSizeMismatch);
+  EXPECT_EQ(msg, before);
+}

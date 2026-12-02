@@ -4,6 +4,7 @@
 #include <agimus_controller/mpc_data.hpp>
 #include <agimus_controller/status.hpp>
 #include <agimus_controller/trajectory_point.hpp>
+#include <agimus_msgs/msg/mpc_debug.hpp>
 #include <agimus_msgs/msg/mpc_input.hpp>
 #include <chrono>
 #include <cstddef>
@@ -43,5 +44,22 @@ agimus_controller::Status fill_control(
 linear_feedback_controller_msgs::msg::Control make_control_message(
     std::size_t nu, std::size_t ndx,
     const std::vector<std::string>& joint_names);
+
+/// Python mpc_debug_data_to_msg. Writes `data` into `msg` (made by
+/// make_mpc_debug_message from data of the same sizes): states and controls
+/// predictions, residuals and references (each a rows x cols matrix, row-major,
+/// as Python's matrix_numpy_to_msg), trajectory_point_id, kkt_norm, nb_iter and
+/// nb_qp_iter. Never allocates.
+/// Returns kSizeMismatch, writing nothing, if a matrix or a list of `msg`
+/// differs in size from `data`'s; kOk otherwise.
+/// @rt fill_mpc_debug
+agimus_controller::Status fill_mpc_debug(
+    const agimus_controller::MpcDebugData& data,
+    agimus_msgs::msg::MpcDebug& msg) noexcept;
+
+/// Setup (allocates): a message sized for `data`, with the residual and
+/// reference names set.
+agimus_msgs::msg::MpcDebug make_mpc_debug_message(
+    const agimus_controller::MpcDebugData& data);
 
 }  // namespace agimus_ros2_control
