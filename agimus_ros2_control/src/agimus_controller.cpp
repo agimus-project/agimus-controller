@@ -499,18 +499,27 @@ controller_interface::return_type AgimusController::update(
 }
 
 void AgimusController::solver_cycle() {
-  if (!before_solve()) return;
+  // As the Python node, mpc_buffer_size is published every cycle, before the
+  // start-up too.
+  if (!before_solve()) {
+    publish_buffer_size();
+    return;
+  }
   // The solve: its allocations are the known third-party ones
   // (agimus_controller_cpp doc/rt_safety.md).
   const auto start = std::chrono::steady_clock::now();
   const agimus_controller::Status solved = mpc_->run(state_, state_.time);
   solve_duration_ = std::chrono::steady_clock::now() - start;
+  publish_buffer_size();
+  after_solve(solved);
+}
+
+void AgimusController::publish_buffer_size() noexcept {
   if (buffer_size_publisher_ && buffer_size_publisher_->trylock()) {
     buffer_size_publisher_->msg_.data =
         static_cast<std::int32_t>(mpc_->buffer().size());
     buffer_size_publisher_->unlockAndPublish();
   }
-  after_solve(solved);
 }
 
 bool AgimusController::before_solve() {
