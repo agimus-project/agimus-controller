@@ -6,6 +6,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(ament_cmake REQUIRED)
+find_package(agimus_controller_cpp REQUIRED)
+find_package(agimus_msgs REQUIRED)
+find_package(linear_feedback_controller_msgs REQUIRED)
 find_package(controller_interface REQUIRED)
 find_package(generate_parameter_library REQUIRED)
 find_package(pluginlib REQUIRED)
@@ -16,7 +19,12 @@ generate_parameter_library(
     src/agimus_controller_parameters.yaml
 )
 
-add_library(agimus_ros2_control SHARED src/agimus_controller.cpp)
+add_library(
+    agimus_ros2_control
+    SHARED
+    src/agimus_controller.cpp
+    src/conversions.cpp
+)
 target_include_directories(
     agimus_ros2_control
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -24,10 +32,17 @@ target_include_directories(
 target_link_libraries(
     agimus_ros2_control
     PUBLIC
+        agimus_controller_cpp::agimus_controller_cpp
         agimus_ros2_control_parameters
         controller_interface::controller_interface
         pluginlib::pluginlib
         rclcpp_lifecycle::rclcpp_lifecycle
+)
+ament_target_dependencies(
+    agimus_ros2_control
+    PUBLIC
+    agimus_msgs
+    linear_feedback_controller_msgs
 )
 
 pluginlib_export_plugin_description_file(
@@ -39,6 +54,7 @@ install(TARGETS agimus_ros2_control LIBRARY DESTINATION lib)
 if(BUILD_TESTING)
     find_package(ament_cmake_gmock REQUIRED)
     find_package(controller_manager REQUIRED)
+    find_package(tf2_eigen REQUIRED)
 
     # pluginlib finds the controller in the install prefix: run after install.
     ament_add_gmock(
@@ -54,6 +70,10 @@ if(BUILD_TESTING)
         test_load_agimus_controller
         controller_manager::controller_manager
     )
+
+    ament_add_gmock(test_conversions test/test_conversions.cpp)
+    target_link_libraries(test_conversions agimus_ros2_control)
+    ament_target_dependencies(test_conversions tf2_eigen)
 endif()
 
 ament_package()

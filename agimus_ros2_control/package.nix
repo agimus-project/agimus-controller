@@ -2,14 +2,18 @@
   lib,
   buildRosPackage,
 
+  agimus-controller-cpp,
+  agimus-msgs,
   ament-cmake,
   controller-interface,
   generate-parameter-library,
+  linear-feedback-controller-msgs,
   pluginlib,
   rclcpp-lifecycle,
 
   ament-cmake-gmock,
   controller-manager,
+  tf2-eigen,
   writableTmpDirAsHomeHook,
 }:
 buildRosPackage rec {
@@ -38,8 +42,11 @@ buildRosPackage rec {
     generate-parameter-library
   ];
   propagatedBuildInputs = [
+    agimus-controller-cpp
+    agimus-msgs
     controller-interface
     generate-parameter-library
+    linear-feedback-controller-msgs
     pluginlib
     rclcpp-lifecycle
   ];
@@ -50,6 +57,7 @@ buildRosPackage rec {
   installCheckInputs = [
     ament-cmake-gmock
     controller-manager
+    tf2-eigen
   ];
   nativeInstallCheckInputs = [ writableTmpDirAsHomeHook ];
   installCheckPhase = ''
