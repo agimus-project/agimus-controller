@@ -1,17 +1,23 @@
 #include <gmock/gmock.h>
 #include <rcutils/logging.h>
+#include <tf2_ros/static_transform_broadcaster.h>
+#include <tf2_ros/transform_broadcaster.h>
 
 #include <agimus_controller/ocp_builders.hpp>
 #include <agimus_controller/ocp_definition.hpp>
 #include <agimus_controller/testing/rt_check.hpp>
 #include <array>
 #include <chrono>
+#include <crocoddyl/core/integrator/euler.hpp>
+#include <crocoddyl/core/optctrl/shooting.hpp>
+#include <crocoddyl/multibody/actions/free-fwddyn.hpp>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <geometry_msgs/msg/pose.hpp>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -48,6 +54,36 @@ struct AgimusControllerTestAccess {
   }
   static void after_solve(AgimusController& c, Status solved) {
     c.after_solve(solved);
+  }
+  /// Sets the OCP's reference to `horizon` (n_controls + 1 points).
+  static Status set_reference(
+      AgimusController& c,
+      const std::vector<agimus_controller::WeightedTrajectoryPoint>& horizon) {
+    std::vector<const agimus_controller::WeightedTrajectoryPoint*> pointers;
+    for (const auto& p : horizon) pointers.push_back(&p);
+    return c.mpc_->ocp().set_reference_weighted_trajectory(pointers);
+  }
+  /// The placement of a collision geometry as configured (not as moved).
+  static pinocchio::SE3 configured_placement(AgimusController& c,
+                                             const std::string& name) {
+    const auto& model = c.robot_models_->collision_model();
+    return model.geometryObjects[model.getGeometryId(name)].placement;
+  }
+  /// The first collision constraint's residual at node 0, for the state `x`
+  /// held at every node: it follows the geometry's placement.
+  static double collision_value(AgimusController& c, const Eigen::VectorXd& x) {
+    const auto& problem = c.mpc_->ocp().problem();
+    const std::size_t n = problem->get_runningModels().size();
+    problem->calc(std::vector<Eigen::VectorXd>(n + 1, x),
+                  std::vector<Eigen::VectorXd>(
+                      n, Eigen::VectorXd::Zero(c.mpc_->ocp().nu())));
+    const auto& euler =
+        dynamic_cast<const crocoddyl::IntegratedActionDataEuler&>(
+            *problem->get_runningDatas()[0]);
+    const auto& dam =
+        dynamic_cast<const crocoddyl::DifferentialActionDataFreeFwdDynamics&>(
+            *euler.differential);
+    return dam.constraints->constraints.at("collision")->residual->r[0];
   }
 };
 
@@ -102,9 +138,18 @@ const fs::path kPanda =
 /// alive, as robot_state_publisher does.
 class Descriptions {
  public:
-  Descriptions(bool urdf, bool srdf)
+  Descriptions(bool urdf, bool srdf, bool environment = false)
       : node_(std::make_shared<rclcpp::Node>("test_descriptions")) {
-    if (urdf) publish("/robot_description", kPanda / "urdf" / "panda.urdf");
+    if (environment) {
+      publish("/environment_description",
+              fs::path(TEST_RESOURCES_DIR) / "collision_environment.urdf");
+    }
+    // The collision panda (capsules) goes with an environment.
+    if (urdf) {
+      publish("/robot_description",
+              kPanda / "urdf" /
+                  (environment ? "panda_collision.urdf" : "panda.urdf"));
+    }
     if (srdf) {
       publish("/robot_srdf_description", kPanda / "srdf" / "panda.srdf");
     }
@@ -168,6 +213,10 @@ std::unique_ptr<AgimusController> make_controller(
 
 const std::string kGoalReaching =
     (fs::path(TEST_RESOURCES_DIR) / "goal_reaching.toml").string();
+const std::string kVisualServoing =
+    (fs::path(TEST_RESOURCES_DIR) / "visual_servoing.toml").string();
+const std::string kCollisionAvoidance =
+    (fs::path(TEST_RESOURCES_DIR) / "collision_avoidance.toml").string();
 
 class AgimusControllerTest : public ::testing::Test {
  protected:
@@ -238,12 +287,14 @@ agimus_msgs::msg::MpcInput moving_target_input(int k) {
 /// mpc_input and records control.
 class Rig {
  public:
-  explicit Rig(std::vector<rclcpp::Parameter> extra = {})
-      : descriptions_(true, true),
+  explicit Rig(std::vector<rclcpp::Parameter> extra = {},
+               const std::string& ocp_file = kGoalReaching,
+               bool environment = false)
+      : descriptions_(true, true, environment),
         node_(std::make_shared<rclcpp::Node>("test_rig")) {
     extra.emplace_back("ocp.max_solve_time", kMaxSolveTime);
     extra.emplace_back("joint_velocity_filter_coefficient", 1.0);  // no filter
-    controller = make_controller(panda_parameters(kGoalReaching, extra));
+    controller = make_controller(panda_parameters(ocp_file, extra));
     if (!controller ||
         controller->configure().id() != State::PRIMARY_STATE_INACTIVE) {
       return;
@@ -304,6 +355,8 @@ class Rig {
       std::this_thread::sleep_for(1ms);
     } while (std::chrono::steady_clock::now() < end);
   }
+
+  const rclcpp::Node::SharedPtr& node() const { return node_; }
 
   std::unique_ptr<AgimusController> controller;
   bool ready = false;
@@ -578,4 +631,126 @@ TEST_F(AgimusControllerTest, UpdateIsRtSafe) {
   // The hook counts in this executable. Red once the solve is fixed upstream:
   // then make it a CHECK_RT_SAFE.
   EXPECT_GT(solve_calls, 0u);
+}
+
+// ---- Transforms and moving geometries ---------------------------------------
+
+/// n_controls + 1 mpc_input points whose end effector is the visual-servoing
+/// frame (panda_hand_tcp_vs), weights non-zero.
+std::vector<agimus_controller::WeightedTrajectoryPoint> visual_servoing_horizon(
+    int n) {
+  std::vector<agimus_controller::WeightedTrajectoryPoint> horizon;
+  for (int k = 0; k < n; ++k) {
+    auto input = moving_target_input(k);
+    input.ee_inputs[0].frame_id += "_vs";
+    auto point = agimus_controller::make_trajectory_point(kJoints, kJoints);
+    EXPECT_EQ(agimus_ros2_control::mpc_input_to_point(input, 0ns, point),
+              Status::kOk);
+    horizon.push_back(point);
+  }
+  return horizon;
+}
+
+/// The solver callback's first part with the solver thread idle, then the
+/// reference of the horizon: kMissingTransform while the OCP's transform is
+/// cleared (non-zero weights), kOk once it is set.
+Status reference_status(AgimusController& c) {
+  AgimusControllerTestAccess::wait_idle(c);
+  AgimusControllerTestAccess::before_solve(c);
+  return AgimusControllerTestAccess::set_reference(
+      c, visual_servoing_horizon(kHorizonPoints));
+}
+
+geometry_msgs::msg::TransformStamped universe_to_object(
+    const rclcpp::Time& stamp) {
+  geometry_msgs::msg::TransformStamped t;
+  t.header.stamp = stamp;
+  t.header.frame_id = "universe";
+  t.child_frame_id = "object";
+  t.transform.translation.x = 0.1;
+  t.transform.rotation.w = 1.0;
+  return t;
+}
+
+TEST_F(AgimusControllerTest, VisualServoingUsesTf) {
+  Rig rig({}, kVisualServoing);
+  ASSERT_TRUE(rig.ready) << log_text();
+  AgimusController& c = *rig.controller;
+
+  rig.spin_for(300ms);  // the timer runs: no transform
+  EXPECT_EQ(reference_status(c), Status::kMissingTransform);
+
+  // A static transform has stamp 0: never stale.
+  tf2_ros::StaticTransformBroadcaster broadcaster(rig.node());
+  broadcaster.sendTransform(universe_to_object(rclcpp::Time(0, 0)));
+  rig.spin_for(500ms);
+  EXPECT_EQ(reference_status(c), Status::kOk) << log_text();
+}
+
+TEST_F(AgimusControllerTest, VisualServoingIgnoresStaleTf) {
+  Rig rig({}, kVisualServoing);
+  ASSERT_TRUE(rig.ready) << log_text();
+  AgimusController& c = *rig.controller;
+  tf2_ros::TransformBroadcaster broadcaster(rig.node());
+
+  // Python: older than 0.5 s means none.
+  broadcaster.sendTransform(
+      universe_to_object(rig.node()->now() - rclcpp::Duration(2s)));
+  rig.spin_for(500ms);
+  EXPECT_EQ(reference_status(c), Status::kMissingTransform);
+
+  broadcaster.sendTransform(universe_to_object(rig.node()->now()));
+  rig.spin_for(100ms);
+  EXPECT_EQ(reference_status(c), Status::kOk) << log_text();
+
+  // The fresh one gets old: cleared again.
+  rig.spin_for(1s);
+  EXPECT_EQ(reference_status(c), Status::kMissingTransform);
+}
+
+TEST_F(AgimusControllerTest, MovingGeometryUpdatesPlacement) {
+  const std::string geometry = "obstacle1_capsule_0";
+  // The robot is attached to the environment's root (empty frame).
+  Rig rig({rclcpp::Parameter("robot_attachment_frame", ""),
+           rclcpp::Parameter("collision_pairs_names",
+                             std::vector<std::string>{"hand_obstacle"}),
+           rclcpp::Parameter("hand_obstacle.first", "panda_hand_capsule_0"),
+           rclcpp::Parameter("hand_obstacle.second", geometry),
+           rclcpp::Parameter("moving_geometries_names",
+                             std::vector<std::string>{geometry, ""})},
+          kCollisionAvoidance, true);
+  ASSERT_TRUE(rig.ready) << log_text();
+  AgimusController& c = *rig.controller;
+  const auto publisher =
+      rig.node()->create_publisher<geometry_msgs::msg::Pose>(geometry, 10);
+  ASSERT_TRUE(rig.cycle_until(
+      [&] { return publisher->get_subscription_count() > 0; }, 5s));
+
+  Eigen::VectorXd x = Eigen::VectorXd::Zero(2 * kJoints);
+  x.head(kJoints) = Eigen::Map<const Eigen::VectorXd>(kQ.data(), kJoints);
+  const auto value_after = [&](const pinocchio::SE3& placement) {
+    geometry_msgs::msg::Pose pose;
+    pose.position.x = placement.translation().x();
+    pose.position.y = placement.translation().y();
+    pose.position.z = placement.translation().z();
+    const Eigen::Quaterniond q(placement.rotation());
+    pose.orientation.x = q.x();
+    pose.orientation.y = q.y();
+    pose.orientation.z = q.z();
+    pose.orientation.w = q.w();
+    publisher->publish(pose);
+    rig.spin_for(300ms);
+    AgimusControllerTestAccess::wait_idle(c);
+    AgimusControllerTestAccess::before_solve(c);
+    return AgimusControllerTestAccess::collision_value(c, x);
+  };
+
+  const pinocchio::SE3 configured =
+      AgimusControllerTestAccess::configured_placement(c, geometry);
+  const double at_configured = value_after(configured);
+  pinocchio::SE3 moved = configured;
+  moved.translation().x() += 0.1;
+  const double at_moved = value_after(moved);
+  EXPECT_NE(at_moved, at_configured);
+  EXPECT_NEAR(value_after(configured), at_configured, 1e-12);
 }

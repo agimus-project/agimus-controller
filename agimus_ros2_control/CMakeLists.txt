@@ -9,14 +9,18 @@ find_package(ament_cmake REQUIRED)
 find_package(agimus_controller_cpp REQUIRED)
 find_package(agimus_msgs REQUIRED)
 find_package(ament_index_cpp REQUIRED)
+find_package(builtin_interfaces REQUIRED)
 find_package(linear_feedback_controller_msgs REQUIRED)
 find_package(control_toolbox REQUIRED)
 find_package(controller_interface REQUIRED)
 find_package(generate_parameter_library REQUIRED)
+find_package(geometry_msgs REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(realtime_tools REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(tf2 REQUIRED)
+find_package(tf2_ros REQUIRED)
 
 generate_parameter_library(
     agimus_ros2_control_parameters
@@ -51,8 +55,12 @@ ament_target_dependencies(
     agimus_ros2_control
     PUBLIC
     agimus_msgs
+    builtin_interfaces
+    geometry_msgs
     linear_feedback_controller_msgs
     std_msgs
+    tf2
+    tf2_ros
 )
 
 pluginlib_export_plugin_description_file(

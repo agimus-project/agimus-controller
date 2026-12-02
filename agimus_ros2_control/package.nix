@@ -6,14 +6,18 @@
   agimus-msgs,
   ament-cmake,
   ament-index-cpp,
+  builtin-interfaces,
   control-toolbox,
   controller-interface,
   generate-parameter-library,
+  geometry-msgs,
   linear-feedback-controller-msgs,
   pluginlib,
   rclcpp-lifecycle,
   realtime-tools,
   std-msgs,
+  tf2,
+  tf2-ros,
 
   ament-cmake-gmock,
   controller-manager,
@@ -50,14 +54,18 @@ buildRosPackage rec {
     agimus-controller-cpp
     agimus-msgs
     ament-index-cpp
+    builtin-interfaces
     control-toolbox
     controller-interface
     generate-parameter-library
+    geometry-msgs
     linear-feedback-controller-msgs
     pluginlib
     rclcpp-lifecycle
     realtime-tools
     std-msgs
+    tf2
+    tf2-ros
   ];
 
   # pluginlib finds the controller through the installed ament index only.
