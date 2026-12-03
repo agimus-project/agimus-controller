@@ -642,6 +642,29 @@ TEST_F(AgimusControllerTest, ConfigureFailsOnBadOcpFile) {
   fs::remove(bad);
 }
 
+// goal_reaching: dt 0.01, 19 steps; two horizons = 38 points.
+constexpr int kTwoHorizonPoints = 38;
+
+TEST_F(AgimusControllerTest, BufferCapacityBelowTwoHorizonsFails) {
+  Descriptions descriptions(true, true);
+  auto controller = make_controller(panda_parameters(
+      kGoalReaching,
+      {rclcpp::Parameter("buffer_capacity", kTwoHorizonPoints - 1)}));
+  ASSERT_NE(controller, nullptr);
+  EXPECT_NE(controller->configure().id(), State::PRIMARY_STATE_INACTIVE);
+  EXPECT_THAT(log_text(), ::testing::HasSubstr("buffer_capacity"));
+}
+
+TEST_F(AgimusControllerTest, BufferCapacityOfTwoHorizonsConfigures) {
+  Descriptions descriptions(true, true);
+  auto controller = make_controller(panda_parameters(
+      kGoalReaching,
+      {rclcpp::Parameter("buffer_capacity", kTwoHorizonPoints)}));
+  ASSERT_NE(controller, nullptr);
+  EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_INACTIVE)
+      << log_text();
+}
+
 TEST_F(AgimusControllerTest, PublishesSameControlAsMpc) {
   Rig rig;
   ASSERT_TRUE(rig.ready) << log_text();
