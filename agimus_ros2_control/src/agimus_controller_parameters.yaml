@@ -160,4 +160,4 @@ agimus_ros2_control:
     frame:
       type: string
       default_value: ""
-      description: "URDF frame the force-torque sensor measures in."
+      description: "URDF frame the force-torque sensor measures in. The sensor must report the force the environment applies on the robot, in this frame (force_feedback_mpc's soft-contact convention)."

@@ -4,7 +4,6 @@
 #include <agimus_controller/ocp_definition.hpp>
 #include <algorithm>
 #include <ament_index_cpp/get_package_share_directory.hpp>
-#include <array>
 #include <chrono>
 #include <crocoddyl/core/optctrl/shooting.hpp>
 #include <cstdint>
@@ -611,11 +610,7 @@ controller_interface::return_type AgimusController::update_and_write_commands(
 
 bool AgimusController::read_force() noexcept {
   if (!force_feedback_) return true;
-  const std::array<double, 3> f = force_feedback_->sensor.get_forces();
-  const Eigen::Map<const Eigen::Vector3d> force(f.data());
-  if (!force.allFinite()) return false;
-  force_feedback_->measured = force;
-  return true;
+  return force_feedback_->sensor.read_force(force_feedback_->measured);
 }
 
 void AgimusController::set_contact_force() noexcept {

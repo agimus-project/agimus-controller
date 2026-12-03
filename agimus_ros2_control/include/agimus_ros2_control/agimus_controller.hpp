@@ -33,7 +33,6 @@
 #include "agimus_ros2_control/state_reader.hpp"
 #include "controller_interface/chainable_controller_interface.hpp"
 #include "controller_interface/controller_interface.hpp"
-#include "semantic_components/force_torque_sensor.hpp"
 
 namespace agimus_ros2_control {
 
@@ -56,7 +55,7 @@ struct PoseSlots {
 struct ForceFeedback {
   ForceFeedback(const std::string& sensor_name, const pinocchio::Model& model)
       : sensor(sensor_name), data(model) {}
-  semantic_components::ForceTorqueSensor sensor;
+  ForceSensor sensor;
   pinocchio::FrameIndex sensor_frame = 0;   // force_torque_sensor.frame
   pinocchio::FrameIndex contact_frame = 0;  // the soft contact's frame
   /// The OCP's force is in the contact frame's axes (ref = local), else in
@@ -123,7 +122,7 @@ class AgimusController : public AgimusControllerBase {
   void after_solve(agimus_controller::Status solved) noexcept;
   void publish_control() noexcept;
   /// Stages the sensor's force; true without force feedback. False if a
-  /// component is NaN.
+  /// component is unavailable or NaN.
   bool read_force() noexcept;
   /// The staged force into state_.contact_force, in the OCP's frame and
   /// axes (forward kinematics at state_.q).
