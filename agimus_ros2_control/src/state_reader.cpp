@@ -10,14 +10,8 @@ namespace agimus_ros2_control {
 
 constexpr Eigen::Index kBasePose = 7;
 constexpr Eigen::Index kBaseTwist = 6;
-constexpr const char* kBaseNames[kBasePose + kBaseTwist] = {
-    "base_translation_x",      "base_translation_y",
-    "base_translation_z",      "base_orientation_qx",
-    "base_orientation_qy",     "base_orientation_qz",
-    "base_orientation_qw",     "base_linear_velocity_x",
-    "base_linear_velocity_y",  "base_linear_velocity_z",
-    "base_angular_velocity_x", "base_angular_velocity_y",
-    "base_angular_velocity_z"};
+static_assert(static_cast<Eigen::Index>(kBaseInterfaceNames.size()) ==
+              kBasePose + kBaseTwist);
 
 std::optional<double> value_of(
     const hardware_interface::LoanedStateInterface& interface) {
@@ -43,7 +37,7 @@ StateReader::StateReader(std::vector<std::string> joint_names, bool free_flyer,
 #if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
   // Jazzy+: the base comes from state interfaces; Humble: from references.
   if (free_flyer_) {
-    for (const char* name : kBaseNames) {
+    for (const char* name : kBaseInterfaceNames) {
       names_.push_back(base_state_prefix_ + "/" + name);
     }
   }
