@@ -4,6 +4,7 @@
 #include <agimus_controller/trajectory_point.hpp>
 #include <array>
 #include <hardware_interface/loaned_state_interface.hpp>
+#include <semantic_components/force_torque_sensor.hpp>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,18 @@ inline constexpr std::array<const char*, 13> kBaseInterfaceNames = {
     "base_linear_velocity_y",  "base_linear_velocity_z",
     "base_angular_velocity_x", "base_angular_velocity_y",
     "base_angular_velocity_z"};
+
+/// semantic_components::ForceTorqueSensor's interface names and assignment,
+/// its force read as StateReader reads the joints: a missing value is no
+/// value (Jazzy's get_forces would return the previous one).
+class ForceSensor : public semantic_components::ForceTorqueSensor {
+ public:
+  using semantic_components::ForceTorqueSensor::ForceTorqueSensor;
+  /// The force (force.x, .y, .z), once assigned. False, leaving `force`
+  /// untouched, if a value is unavailable or NaN. Never allocates.
+  /// @rt read_force
+  bool read_force(Eigen::Vector3d& force) const noexcept;
+};
 
 /// Reads the robot state from the claimed state interfaces, as LFC does from
 /// its reference interfaces (which its JointStateEstimator fills verbatim from

@@ -1,5 +1,6 @@
 #include "agimus_ros2_control/state_reader.hpp"
 
+#include <cmath>
 #include <control_toolbox/filters.hpp>
 #include <optional>
 #include <utility>
@@ -44,6 +45,19 @@ StateReader::StateReader(std::vector<std::string> joint_names, bool free_flyer,
 #endif
   values_.assign(names_.size(), 0.0);
   velocity_ = Eigen::VectorXd::Zero(joint_names_.size());
+}
+
+bool ForceSensor::read_force(Eigen::Vector3d& force) const noexcept {
+  // The name constructor orders force.x, .y, .z first.
+  if (state_interfaces_.size() < 3) return false;
+  Eigen::Vector3d f;
+  for (Eigen::Index i = 0; i < 3; ++i) {
+    const auto value = value_of(state_interfaces_[static_cast<std::size_t>(i)]);
+    if (!value || std::isnan(*value)) return false;
+    f[i] = *value;
+  }
+  force = f;
+  return true;
 }
 
 std::vector<std::string> StateReader::state_interface_names() const {

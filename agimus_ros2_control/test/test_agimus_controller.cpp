@@ -21,6 +21,7 @@
 #include <functional>
 #include <geometry_msgs/msg/pose.hpp>
 #include <iostream>
+#include <limits>
 #include <linear_feedback_controller_msgs/msg/sensor.hpp>
 #include <memory>
 #include <mutex>
@@ -68,6 +69,9 @@ struct AgimusControllerTestAccess {
   }
   static std::size_t debug_failed(const AgimusController& c) {
     return c.debug_failed_.load();
+  }
+  static std::size_t state_unread(const AgimusController& c) {
+    return c.state_unread_.load();
   }
   static void set_contact_force(AgimusController& c) { c.set_contact_force(); }
   static Eigen::Vector3d contact_force(const AgimusController& c) {
@@ -483,6 +487,13 @@ class Rig {
 
   const rclcpp::Node::SharedPtr& node() const { return node_; }
 
+  /// Sets the value behind state interface `name`.
+  void set_value(const std::string& name, double value) {
+    const auto it = std::find(names_.begin(), names_.end(), name);
+    ASSERT_NE(it, names_.end()) << name;
+    values_[static_cast<std::size_t>(it - names_.begin())] = value;
+  }
+
   std::unique_ptr<AgimusController> controller;
   bool ready = false;
   std::vector<Control> controls;
@@ -499,7 +510,8 @@ class Rig {
   }
 
   void assign_state_interfaces() {
-    const auto names = controller->state_interface_configuration().names;
+    names_ = controller->state_interface_configuration().names;
+    const auto& names = names_;
     values_.assign(names.size(), 0.0);
     std::vector<hardware_interface::LoanedStateInterface> loans;
     for (std::size_t i = 0; i < names.size(); ++i) {
@@ -527,7 +539,8 @@ class Rig {
       rclcpp::Duration::from_nanoseconds(10'000'000);
   rclcpp::Time now_{0, 0};
   Descriptions descriptions_;
-  std::vector<double> values_;  // behind the state interfaces
+  std::vector<std::string> names_;  // of the state interfaces
+  std::vector<double> values_;      // behind them
   std::vector<std::shared_ptr<hardware_interface::StateInterface>> storage_;
   rclcpp::Node::SharedPtr node_;
   rclcpp::Publisher<agimus_msgs::msg::MpcInput>::SharedPtr input_;
@@ -1025,9 +1038,11 @@ TEST_F(AgimusControllerTest, ContactForceInContactFrame) {
     }
     EXPECT_EQ(calls, 0u);
     AgimusControllerTestAccess::wait_idle(c);  // its solver cycle
+    const Eigen::Vector3d force = AgimusControllerTestAccess::contact_force(c);
     // Again, on this thread: the solver thread's part never allocates.
     CHECK_RT_SAFE(AgimusControllerTestAccess::set_contact_force(c));
-    return AgimusControllerTestAccess::contact_force(c);
+    EXPECT_EQ(AgimusControllerTestAccess::contact_force(c), force);
+    return force;
   };
 
   {
@@ -1046,6 +1061,24 @@ TEST_F(AgimusControllerTest, ContactForceInContactFrame) {
         << force.transpose() << " != " << expected.transpose();
   }
   {
+    // 3D, ref = local: the contact frame's axes.
+    std::string text = read_file(kForceFeedback3d);
+    const std::string lwa = "\"local_world_aligned\"";
+    for (auto at = text.find(lwa); at != std::string::npos;
+         at = text.find(lwa)) {
+      text.replace(at, lwa.size(), "\"local\"");
+    }
+    const fs::path local =
+        fs::temp_directory_path() / "agimus_force_feedback_3d_local.toml";
+    std::ofstream(local) << text;
+    Rig rig(sensor, local.string());
+    ASSERT_TRUE(rig.ready) << log_text();
+    const Eigen::Vector3d force = contact_force_after_update(rig);
+    EXPECT_TRUE(force.isApprox(in_contact, 1e-12))
+        << force.transpose() << " != " << in_contact.transpose();
+    fs::remove(local);
+  }
+  {
     // 1D along z, ref = local: the contact frame's z only.
     Rig rig(sensor, kForceFeedback1d);
     ASSERT_TRUE(rig.ready) << log_text();
@@ -1054,4 +1087,21 @@ TEST_F(AgimusControllerTest, ContactForceInContactFrame) {
         force.isApprox(Eigen::Vector3d(0.0, 0.0, in_contact.z()), 1e-12))
         << force.transpose();
   }
+}
+
+TEST_F(AgimusControllerTest, NanSensorValueIsUnread) {
+  Rig rig({rclcpp::Parameter("force_torque_sensor.name", kSensor),
+           rclcpp::Parameter("force_torque_sensor.frame", kSensorFrame)},
+          kForceFeedback3d);
+  ASSERT_TRUE(rig.ready) << log_text();
+  AgimusController& c = *rig.controller;
+  // As a joint value: the state is not handed to the solver.
+  rig.set_value(kSensor + "/force.y", std::numeric_limits<double>::quiet_NaN());
+  AgimusControllerTestAccess::wait_idle(c);
+  const std::size_t unread = AgimusControllerTestAccess::state_unread(c);
+  EXPECT_EQ(rig.update(), controller_interface::return_type::OK);
+  EXPECT_EQ(AgimusControllerTestAccess::state_unread(c), unread + 1);
+  AgimusControllerTestAccess::wait_idle(c);
+  EXPECT_EQ(AgimusControllerTestAccess::contact_force(c),
+            Eigen::Vector3d::Zero());
 }
