@@ -6,6 +6,7 @@
 #include <agimus_controller/ocp_builders.hpp>
 #include <agimus_controller/ocp_definition.hpp>
 #include <agimus_controller/testing/rt_check.hpp>
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <crocoddyl/core/integrator/euler.hpp>
@@ -260,6 +261,40 @@ const std::array<double, kJoints> kV = {0.01,  -0.02, 0.03, 0.0,
                                         -0.01, 0.02,  0.005};
 const std::array<double, kJoints> kEffort = {1, 2, 3, 4, 5, 6, 7};
 
+// The floating base: pose (x y z qx qy qz qw, 45 degrees about z) then twist
+// (linear, angular), under LFC's interface names.
+const std::array<double, 13> kBase = {0.1,
+                                      -0.2,
+                                      0.9,
+                                      0.0,
+                                      0.0,
+                                      0.3826834323650898,
+                                      0.9238795325112867,
+                                      0.05,
+                                      -0.02,
+                                      0.01,
+                                      0.003,
+                                      -0.004,
+                                      0.02};
+const std::array<const char*, 13> kBaseNames = {
+    "base_translation_x",      "base_translation_y",
+    "base_translation_z",      "base_orientation_qx",
+    "base_orientation_qy",     "base_orientation_qz",
+    "base_orientation_qw",     "base_linear_velocity_x",
+    "base_linear_velocity_y",  "base_linear_velocity_z",
+    "base_angular_velocity_x", "base_angular_velocity_y",
+    "base_angular_velocity_z"};
+const std::string kBasePrefix = "base";  // base_state_prefix (Jazzy+)
+
+/// kBase's value for `name`, one of kBaseNames.
+double base_value(const std::string& name) {
+  const auto it = std::find(kBaseNames.begin(), kBaseNames.end(), name);
+  EXPECT_NE(it, kBaseNames.end()) << name;
+  return it == kBaseNames.end()
+             ? 0.0
+             : kBase[static_cast<std::size_t>(it - kBaseNames.begin())];
+}
+
 std::vector<std::string> panda_joints() {
   std::vector<std::string> joints;
   for (int i = 1; i <= kJoints; ++i) {
@@ -293,9 +328,23 @@ agimus_msgs::msg::MpcInput moving_target_input(int k) {
   return m;
 }
 
+/// moving_target_input(k) for the panda on a free flyer: the base first, at
+/// kBase's pose.
+agimus_msgs::msg::MpcInput free_flyer_input(int k) {
+  auto m = moving_target_input(k);
+  m.q.insert(m.q.begin(), kBase.begin(), kBase.begin() + 7);
+  for (auto* v : {&m.qdot, &m.qddot, &m.w_qddot, &m.robot_effort}) {
+    v->insert(v->begin(), 6, 0.0);
+  }
+  m.w_q.insert(m.w_q.begin(), 6, 0.01);
+  m.w_qdot.insert(m.w_qdot.begin(), 6, 0.01);
+  m.w_robot_effort.insert(m.w_robot_effort.begin(), 6, 1e-4);
+  return m;
+}
+
 /// The controller configured on the panda and active, its state interfaces
-/// reading kQ, kV and kEffort, its node spun with a test node that publishes
-/// mpc_input and records control.
+/// reading kQ, kV and kEffort (and kBase, with a free flyer), its node spun
+/// with a test node that publishes mpc_input and records control.
 class Rig {
  public:
   explicit Rig(std::vector<rclcpp::Parameter> extra = {},
@@ -311,6 +360,14 @@ class Rig {
       return;
     }
     assign_state_interfaces();
+#if !CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
+    // Humble: the estimator fills the exported base references, chained.
+    auto references = controller->export_reference_interfaces();
+    for (auto& reference : references) {
+      reference.set_value(base_value(reference.get_interface_name()));
+    }
+    if (!references.empty()) controller->set_chained_mode(true);
+#endif
     if (controller->get_node()->activate().id() !=
         State::PRIMARY_STATE_ACTIVE) {
       return;
@@ -330,10 +387,12 @@ class Rig {
         5s);
   }
 
-  /// Publishes moving_target_input(k) for k in [first, first + count).
-  void feed(int first, int count) {
+  /// Publishes input(k) for k in [first, first + count).
+  void feed(int first, int count,
+            const std::function<agimus_msgs::msg::MpcInput(int)>& input =
+                moving_target_input) {
     for (int k = first; k < first + count; ++k) {
-      input_->publish(moving_target_input(k));
+      input_->publish(input(k));
       spin_for(2ms);
     }
     spin_for(200ms);
@@ -393,7 +452,8 @@ class Rig {
       const std::string joint = names[i].substr(0, slash);
       const std::string type = names[i].substr(slash + 1);
       const auto j = static_cast<std::size_t>(joint.back() - '1');
-      values_[i] = type == "position"   ? kQ[j]
+      values_[i] = joint == kBasePrefix ? base_value(type)
+                   : type == "position" ? kQ[j]
                    : type == "velocity" ? kV[j]
                                         : kEffort[j];
       storage_.push_back(std::make_shared<hardware_interface::StateInterface>(
@@ -642,6 +702,40 @@ TEST_F(AgimusControllerTest, UpdateIsRtSafe) {
   // The hook counts in this executable. Red once the solve is fixed upstream:
   // then make it a CHECK_RT_SAFE.
   EXPECT_GT(solve_calls, 0u);
+}
+
+TEST_F(AgimusControllerTest, FreeFlyerStateFromBase) {
+  // Reversed: the state keeps the reduced model's joint order, as LFC.
+  std::vector<std::string> joints = panda_joints();
+  std::reverse(joints.begin(), joints.end());
+  Rig rig({rclcpp::Parameter("free_flyer", true),
+           rclcpp::Parameter("base_state_prefix", kBasePrefix),
+           rclcpp::Parameter("moving_joint_names", joints)});
+  ASSERT_TRUE(rig.ready) << log_text();
+  ASSERT_EQ(rig.controller->get_node()
+                ->get_parameter("moving_joint_names")
+                .as_string_array(),
+            joints);
+  rig.feed(0, 3 * kHorizonPoints, free_flyer_input);
+  ASSERT_TRUE(rig.cycle_until([&] { return !rig.controls.empty(); }, 30s))
+      << log_text();
+
+  // As LFC's sensor: base pose and twist verbatim (LFC's convention, the
+  // free flyer's velocity), joints in the model's order.
+  const auto& s = rig.controls.front().initial_state;
+  const auto& p = s.base_pose;
+  EXPECT_EQ((std::vector<double>{p.position.x, p.position.y, p.position.z,
+                                 p.orientation.x, p.orientation.y,
+                                 p.orientation.z, p.orientation.w}),
+            std::vector<double>(kBase.begin(), kBase.begin() + 7));
+  const auto& t = s.base_twist;
+  EXPECT_EQ((std::vector<double>{t.linear.x, t.linear.y, t.linear.z,
+                                 t.angular.x, t.angular.y, t.angular.z}),
+            std::vector<double>(kBase.begin() + 7, kBase.end()));
+  EXPECT_EQ(s.joint_state.name, panda_joints());
+  EXPECT_EQ(s.joint_state.position, as_vector(kQ));
+  EXPECT_EQ(s.joint_state.velocity, as_vector(kV));
+  EXPECT_EQ(s.joint_state.effort, as_vector(kEffort));
 }
 
 // ---- Transforms and moving geometries ---------------------------------------

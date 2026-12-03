@@ -63,10 +63,18 @@ ament_target_dependencies(
     tf2_ros
 )
 
-pluginlib_export_plugin_description_file(
-    controller_interface
-    agimus_ros2_control.xml
-)
+# Humble: the controller is chainable (agimus_controller.hpp).
+if(controller_interface_VERSION VERSION_LESS 4)
+    pluginlib_export_plugin_description_file(
+        controller_interface
+        agimus_ros2_control_humble.xml
+    )
+else()
+    pluginlib_export_plugin_description_file(
+        controller_interface
+        agimus_ros2_control.xml
+    )
+endif()
 install(TARGETS agimus_ros2_control LIBRARY DESTINATION lib)
 
 if(BUILD_TESTING)

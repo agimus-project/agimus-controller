@@ -28,7 +28,9 @@
 
 #include "agimus_ros2_control/agimus_ros2_control_parameters.hpp"
 #include "agimus_ros2_control/input_slots.hpp"
+#include "agimus_ros2_control/ros_versions.hpp"
 #include "agimus_ros2_control/state_reader.hpp"
+#include "controller_interface/chainable_controller_interface.hpp"
 #include "controller_interface/controller_interface.hpp"
 
 namespace agimus_ros2_control {
@@ -47,7 +49,16 @@ struct PoseSlots {
   std::vector<pinocchio::GeomIndex> geometry_indexes;  // of geometries
 };
 
-class AgimusController : public controller_interface::ControllerInterface {
+/// Jazzy+: a plain controller, which reads the free flyer from state
+/// interfaces. Humble: chainable, for the floating-base estimator to fill its
+/// base reference interfaces, as LFC's.
+#if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
+using AgimusControllerBase = controller_interface::ControllerInterface;
+#else
+using AgimusControllerBase = controller_interface::ChainableControllerInterface;
+#endif
+
+class AgimusController : public AgimusControllerBase {
  public:
   controller_interface::CallbackReturn on_init() override;
   controller_interface::InterfaceConfiguration command_interface_configuration()
@@ -62,9 +73,22 @@ class AgimusController : public controller_interface::ControllerInterface {
       const rclcpp_lifecycle::State& previous_state) override;
   controller_interface::CallbackReturn on_deactivate(
       const rclcpp_lifecycle::State& previous_state) override;
+#if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
   /// Reads the state and wakes the solver thread, when it is idle.
   controller_interface::return_type update(
       const rclcpp::Time& time, const rclcpp::Duration& period) override;
+#else
+  /// With a free flyer, the base: `<controller>/<kBaseInterfaceNames>`.
+  std::vector<hardware_interface::CommandInterface>
+  on_export_reference_interfaces() override;
+  controller_interface::return_type update_reference_from_subscribers()
+      override {
+    return controller_interface::return_type::OK;
+  }
+  /// update on Jazzy+.
+  controller_interface::return_type update_and_write_commands(
+      const rclcpp::Time& time, const rclcpp::Duration& period) override;
+#endif
 
  private:
   friend struct AgimusControllerTestAccess;  // test_agimus_controller.cpp
@@ -132,6 +156,8 @@ class AgimusController : public controller_interface::ControllerInterface {
   // while the solver thread is idle, then read by the solver thread.
   agimus_controller::RobotState state_;
   rclcpp::Time state_stamp_;
+  // Humble with a free flyer: reference_interfaces_, set by on_activate.
+  const double* base_references_ = nullptr;
   Eigen::VectorXd joint_effort_;
   linear_feedback_controller_msgs::msg::Control control_msg_;
   Eigen::VectorXd previous_feedforward_;  // constant_delay

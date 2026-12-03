@@ -8,6 +8,7 @@
 #include <crocoddyl/core/optctrl/shooting.hpp>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -194,6 +195,12 @@ CallbackReturn AgimusController::on_configure(
 
     step = "robot models";
     robot.moving_joint_names = params.moving_joint_names;
+    // As LFC: the free flyer moves, listed or not.
+    if (params.free_flyer &&
+        std::count(robot.moving_joint_names.begin(),
+                   robot.moving_joint_names.end(), "root_joint") == 0) {
+      robot.moving_joint_names.push_back("root_joint");
+    }
     robot.q0 = Eigen::Map<const Eigen::VectorXd>(
         params.q0.data(), static_cast<Eigen::Index>(params.q0.size()));
     robot.free_flyer = params.free_flyer;
@@ -202,6 +209,14 @@ CallbackReturn AgimusController::on_configure(
     robot.armature = Eigen::Map<const Eigen::VectorXd>(
         params.ocp.armature.data(),
         static_cast<Eigen::Index>(params.ocp.armature.size()));
+    if (robot.moving_joint_names.size() ==
+            params.moving_joint_names.size() + 1 &&
+        robot.armature.size() > 0) {
+      // The free flyer appended above: one armature value per moving
+      // joint, 0 for it (the user lists the armature of their joints).
+      robot.armature.conservativeResize(robot.armature.size() + 1);
+      robot.armature.tail<1>().setZero();
+    }
     for (const auto& name : pair_names) {
       const auto& pair = params.collision_pairs_names_map.at(name);
       robot.collision_pairs.emplace_back(pair.first, pair.second);
@@ -256,6 +271,12 @@ CallbackReturn AgimusController::on_configure(
 
     step = "trajectory buffer";
     const pinocchio::Model& model = robot_models->robot_model();
+    // The joints in the reduced model's order (RobotState's), without the
+    // free flyer: LFC's order.
+    std::vector<std::string> joint_names;
+    std::copy_if(model.names.begin() + 1, model.names.end(),
+                 std::back_inserter(joint_names),
+                 [](const std::string& n) { return n != "root_joint"; });
     const auto capacity = static_cast<std::size_t>(params.buffer_capacity);
     const WeightedTrajectoryPoint prototype =
         make_trajectory_point(model.nq, model.nv);
@@ -271,11 +292,11 @@ CallbackReturn AgimusController::on_configure(
     step = "inputs";
     auto input_slots = std::make_shared<InputSlots>(capacity, prototype);
     auto state_reader = std::make_unique<StateReader>(
-        params.moving_joint_names, params.free_flyer, params.base_state_prefix,
+        joint_names, params.free_flyer, params.base_state_prefix,
         params.joint_velocity_filter_coefficient);
-    Control control_msg = make_control_message(
-        static_cast<std::size_t>(ocp->nu()), ocp->problem()->get_ndx(),
-        params.moving_joint_names);
+    Control control_msg =
+        make_control_message(static_cast<std::size_t>(ocp->nu()),
+                             ocp->problem()->get_ndx(), joint_names);
     // As the Python node: best effort, depth 1000. The callback owns its
     // slots: one still running after a cleanup writes into slots no one
     // reads any more.
@@ -412,8 +433,8 @@ CallbackReturn AgimusController::on_configure(
     x0_publisher_ = std::move(x0_publisher);
     debug_publisher_ = std::move(debug_publisher);
     state_ = make_robot_state(model.nq, model.nv);
-    joint_effort_ = Eigen::VectorXd::Zero(
-        static_cast<Eigen::Index>(params_.moving_joint_names.size()));
+    joint_effort_ =
+        Eigen::VectorXd::Zero(static_cast<Eigen::Index>(joint_names.size()));
     control_msg_ = std::move(control_msg);
     previous_feedforward_ = Eigen::VectorXd::Zero(ocp->nu());
     pending_control_ = false;
@@ -464,10 +485,25 @@ CallbackReturn AgimusController::on_activate(
                  "the controller before activating it again.");
     return CallbackReturn::FAILURE;
   }
+  // FAILURE, not ERROR, as above.
   if (!state_reader_->assign(state_interfaces_)) {
     RCLCPP_ERROR(logger, "on_activate: a state interface is missing.");
-    return CallbackReturn::ERROR;
+    return CallbackReturn::FAILURE;
   }
+  base_references_ = nullptr;
+#if !CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
+  if (params_.free_flyer) {
+    if (reference_interfaces_.size() != kBaseInterfaceNames.size() ||
+        !is_in_chained_mode()) {
+      RCLCPP_ERROR(logger,
+                   "on_activate: free flyer: activate the controller together "
+                   "with the floating-base estimator that fills its base "
+                   "reference interfaces.");
+      return CallbackReturn::FAILURE;
+    }
+    base_references_ = reference_interfaces_.data();
+  }
+#endif
   activated_ = true;
   solver_.start_thread();
   active_ = true;
@@ -482,13 +518,34 @@ CallbackReturn AgimusController::on_deactivate(
   return CallbackReturn::SUCCESS;
 }
 
+#if !CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
+std::vector<hardware_interface::CommandInterface>
+AgimusController::on_export_reference_interfaces() {
+  // Called by the controller manager after on_configure; NaN until filled.
+  reference_interfaces_.assign(
+      params_.free_flyer ? kBaseInterfaceNames.size() : 0,
+      std::numeric_limits<double>::quiet_NaN());
+  std::vector<hardware_interface::CommandInterface> interfaces;
+  for (std::size_t i = 0; i < reference_interfaces_.size(); ++i) {
+    interfaces.emplace_back(get_node()->get_name(), kBaseInterfaceNames[i],
+                            &reference_interfaces_[i]);
+  }
+  return interfaces;
+}
+#endif
+
+#if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
 controller_interface::return_type AgimusController::update(
+#else
+controller_interface::return_type AgimusController::update_and_write_commands(
+#endif
     const rclcpp::Time& time, const rclcpp::Duration& period) {
   // The staging state belongs to the solver thread while a cycle runs.
   if (solver_.is_trigger_cycle_in_progress()) {
     return controller_interface::return_type::OK;
   }
-  if (!state_reader_->read(state_interfaces_, nullptr, state_, joint_effort_)) {
+  if (!state_reader_->read(state_interfaces_, base_references_, state_,
+                           joint_effort_)) {
     state_unread_.fetch_add(1, std::memory_order_relaxed);
     return controller_interface::return_type::OK;
   }
@@ -713,5 +770,6 @@ void AgimusController::log_diagnostics(const InputSlots& slots,
 
 }  // namespace agimus_ros2_control
 
+// Humble: agimus_ros2_control_humble.xml.
 PLUGINLIB_EXPORT_CLASS(agimus_ros2_control::AgimusController,
-                       controller_interface::ControllerInterface)
+                       agimus_ros2_control::AgimusControllerBase)

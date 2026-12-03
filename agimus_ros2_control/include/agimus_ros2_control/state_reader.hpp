@@ -2,11 +2,24 @@
 
 #include <Eigen/Core>
 #include <agimus_controller/trajectory_point.hpp>
+#include <array>
 #include <hardware_interface/loaned_state_interface.hpp>
 #include <string>
 #include <vector>
 
 namespace agimus_ros2_control {
+
+/// LFC's names of the floating base's pose (x y z qx qy qz qw) then twist
+/// (linear, angular): state interfaces `<base_state_prefix>/<name>` on Jazzy+,
+/// the controller's reference interfaces on Humble.
+inline constexpr std::array<const char*, 13> kBaseInterfaceNames = {
+    "base_translation_x",      "base_translation_y",
+    "base_translation_z",      "base_orientation_qx",
+    "base_orientation_qy",     "base_orientation_qz",
+    "base_orientation_qw",     "base_linear_velocity_x",
+    "base_linear_velocity_y",  "base_linear_velocity_z",
+    "base_angular_velocity_x", "base_angular_velocity_y",
+    "base_angular_velocity_z"};
 
 /// Reads the robot state from the claimed state interfaces, as LFC does from
 /// its reference interfaces (which its JointStateEstimator fills verbatim from

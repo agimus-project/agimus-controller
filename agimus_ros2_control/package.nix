@@ -34,6 +34,7 @@ buildRosPackage rec {
     fileset = lib.fileset.unions [
       ./CMakeLists.txt
       ./agimus_ros2_control.xml
+      ./agimus_ros2_control_humble.xml
       ./include
       ./package.xml
       ./src
