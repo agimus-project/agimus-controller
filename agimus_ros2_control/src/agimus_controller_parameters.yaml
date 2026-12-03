@@ -129,7 +129,7 @@ agimus_ros2_control:
   buffer_capacity:
     type: int
     default_value: 1000
-    description: "Fixed capacity of the trajectory buffer, in points."
+    description: "Fixed capacity of the trajectory buffer, in points: at least two horizons (2 * total_time / dt points); configure fails below."
     validation:
       gt<>: 0
   feedback_gains:

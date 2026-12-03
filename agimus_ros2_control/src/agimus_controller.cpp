@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <ament_index_cpp/get_package_share_directory.hpp>
 #include <chrono>
+#include <cmath>
 #include <crocoddyl/core/optctrl/shooting.hpp>
 #include <cstdint>
 #include <force_feedback_mpc/softcontact/dam-augmented.hpp>
@@ -324,6 +325,27 @@ CallbackReturn AgimusController::on_configure(
                  std::back_inserter(joint_names),
                  [](const std::string& n) { return n != "root_joint"; });
     const auto capacity = static_cast<std::size_t>(params.buffer_capacity);
+    if (params.trajectory_buffer == "standard") {
+      // The smallest n with n * dt >= 2 * total_time: has_horizons(2.0) must
+      // hold once the buffer is full.
+      auto min_capacity = static_cast<std::size_t>(
+          std::ceil(2.0 * ocp_params.total_time / ocp_params.dt));
+      while (static_cast<double>(min_capacity) * ocp_params.dt <
+             2.0 * ocp_params.total_time) {
+        ++min_capacity;
+      }
+      while (min_capacity > 1 &&
+             static_cast<double>(min_capacity - 1) * ocp_params.dt >=
+                 2.0 * ocp_params.total_time) {
+        --min_capacity;
+      }
+      if (capacity < min_capacity) {
+        throw std::invalid_argument(
+            "buffer_capacity " + std::to_string(capacity) +
+            " is below two horizons: at least " + std::to_string(min_capacity) +
+            " points needed");
+      }
+    }
     const WeightedTrajectoryPoint prototype =
         make_trajectory_point(model.nq, model.nv);
     auto buffer = std::make_shared<TrajectoryBuffer>(
