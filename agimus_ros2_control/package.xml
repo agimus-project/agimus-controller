@@ -16,6 +16,7 @@
   <depend>builtin_interfaces</depend>
   <depend>control_toolbox</depend>
   <depend>controller_interface</depend>
+  <depend>force_feedback_mpc</depend>
   <depend>generate_parameter_library</depend>
   <depend>geometry_msgs</depend>
   <depend>linear_feedback_controller_msgs</depend>

@@ -13,6 +13,7 @@ find_package(builtin_interfaces REQUIRED)
 find_package(linear_feedback_controller_msgs REQUIRED)
 find_package(control_toolbox REQUIRED)
 find_package(controller_interface REQUIRED)
+find_package(force_feedback_mpc REQUIRED)
 find_package(generate_parameter_library REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(pluginlib REQUIRED)
@@ -47,6 +48,7 @@ target_link_libraries(
         ament_index_cpp::ament_index_cpp
         control_toolbox::control_toolbox
         controller_interface::controller_interface
+        force_feedback_mpc::force_feedback_mpc
         pluginlib::pluginlib
         rclcpp_lifecycle::rclcpp_lifecycle
         realtime_tools::realtime_tools

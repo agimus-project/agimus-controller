@@ -24,6 +24,8 @@
 #include <linear_feedback_controller_msgs/msg/sensor.hpp>
 #include <memory>
 #include <mutex>
+#include <pinocchio/algorithm/frames.hpp>
+#include <pinocchio/algorithm/kinematics.hpp>
 #include <sstream>
 #include <std_msgs/msg/int32.hpp>
 #include <string>
@@ -66,6 +68,13 @@ struct AgimusControllerTestAccess {
   }
   static std::size_t debug_failed(const AgimusController& c) {
     return c.debug_failed_.load();
+  }
+  static void set_contact_force(AgimusController& c) { c.set_contact_force(); }
+  static Eigen::Vector3d contact_force(const AgimusController& c) {
+    return c.state_.contact_force;
+  }
+  static const pinocchio::Model& model(const AgimusController& c) {
+    return c.robot_models_->robot_model();
   }
   /// Sets the OCP's reference to `horizon` (n_controls + 1 points).
   static Status set_reference(
@@ -146,6 +155,24 @@ std::string read_file(const fs::path& path) {
 const fs::path kPanda =
     fs::path(EXAMPLE_ROBOT_DATA_DIR) / "robots" / "panda_description";
 
+// The force-torque sensor's frame: the soft contact's frame (panda_hand_tcp)
+// turned 90 degrees about z.
+const std::string kSensorFrame = "ft_sensor_frame";
+
+/// `urdf` with kSensorFrame added.
+std::string with_sensor_frame(std::string urdf) {
+  const std::string link =
+      "<link name=\"" + kSensorFrame +
+      "\"/>\n"
+      "<joint name=\"ft_sensor_joint\" type=\"fixed\">\n"
+      "  <origin rpy=\"0 0 1.5707963267948966\" xyz=\"0 0 0\"/>\n"
+      "  <parent link=\"panda_hand_tcp\"/>\n"
+      "  <child link=\"" +
+      kSensorFrame + "\"/>\n</joint>\n";
+  urdf.insert(urdf.rfind("</robot>"), link);
+  return urdf;
+}
+
 /// Publishes the given descriptions on their transient-local topics while
 /// alive, as robot_state_publisher does.
 class Descriptions {
@@ -154,25 +181,28 @@ class Descriptions {
       : node_(std::make_shared<rclcpp::Node>("test_descriptions")) {
     if (environment) {
       publish("/environment_description",
-              fs::path(TEST_RESOURCES_DIR) / "collision_environment.urdf");
+              read_file(fs::path(TEST_RESOURCES_DIR) /
+                        "collision_environment.urdf"));
     }
     // The collision panda (capsules) goes with an environment.
     if (urdf) {
       publish("/robot_description",
-              kPanda / "urdf" /
-                  (environment ? "panda_collision.urdf" : "panda.urdf"));
+              with_sensor_frame(read_file(
+                  kPanda / "urdf" /
+                  (environment ? "panda_collision.urdf" : "panda.urdf"))));
     }
     if (srdf) {
-      publish("/robot_srdf_description", kPanda / "srdf" / "panda.srdf");
+      publish("/robot_srdf_description",
+              read_file(kPanda / "srdf" / "panda.srdf"));
     }
   }
 
  private:
-  void publish(const std::string& topic, const fs::path& file) {
+  void publish(const std::string& topic, const std::string& text) {
     auto pub = node_->create_publisher<std_msgs::msg::String>(
         topic, rclcpp::QoS(1).transient_local().reliable());
     std_msgs::msg::String msg;
-    msg.data = read_file(file);
+    msg.data = text;
     pub->publish(msg);
     publishers_.push_back(pub);
   }
@@ -229,6 +259,10 @@ const std::string kVisualServoing =
     (fs::path(TEST_RESOURCES_DIR) / "visual_servoing.toml").string();
 const std::string kCollisionAvoidance =
     (fs::path(TEST_RESOURCES_DIR) / "collision_avoidance.toml").string();
+const std::string kForceFeedback1d =
+    (fs::path(TEST_RESOURCES_DIR) / "force_feedback_1d.toml").string();
+const std::string kForceFeedback3d =
+    (fs::path(TEST_RESOURCES_DIR) / "force_feedback_3d.toml").string();
 
 class AgimusControllerTest : public ::testing::Test {
  protected:
@@ -285,6 +319,20 @@ const std::array<const char*, 13> kBaseNames = {
     "base_angular_velocity_x", "base_angular_velocity_y",
     "base_angular_velocity_z"};
 const std::string kBasePrefix = "base";  // base_state_prefix (Jazzy+)
+// The force-torque sensor: force then torque, distinct non-zero components.
+const std::string kSensor = "ft_sensor";
+const std::array<const char*, 6> kWrenchNames = {
+    "force.x", "force.y", "force.z", "torque.x", "torque.y", "torque.z"};
+const std::array<double, 6> kWrench = {3.0, -5.0, 11.0, 0.7, -0.2, 0.4};
+
+/// kWrench's value for `name`, one of kWrenchNames.
+double wrench_value(const std::string& name) {
+  const auto it = std::find(kWrenchNames.begin(), kWrenchNames.end(), name);
+  EXPECT_NE(it, kWrenchNames.end()) << name;
+  return it == kWrenchNames.end()
+             ? 0.0
+             : kWrench[static_cast<std::size_t>(it - kWrenchNames.begin())];
+}
 
 /// kBase's value for `name`, one of kBaseNames.
 double base_value(const std::string& name) {
@@ -343,7 +391,8 @@ agimus_msgs::msg::MpcInput free_flyer_input(int k) {
 }
 
 /// The controller configured on the panda and active, its state interfaces
-/// reading kQ, kV and kEffort (and kBase, with a free flyer), its node spun
+/// reading kQ, kV and kEffort (and kBase, with a free flyer; kWrench for the
+/// force-torque sensor), its node spun
 /// with a test node that publishes mpc_input and records control.
 class Rig {
  public:
@@ -458,10 +507,11 @@ class Rig {
       const std::string joint = names[i].substr(0, slash);
       const std::string type = names[i].substr(slash + 1);
       const auto j = static_cast<std::size_t>(joint.back() - '1');
-      values_[i] = joint == kBasePrefix ? base_value(type)
-                   : type == "position" ? kQ[j]
-                   : type == "velocity" ? kV[j]
-                                        : kEffort[j];
+      values_[i] = joint == kSensor       ? wrench_value(type)
+                   : joint == kBasePrefix ? base_value(type)
+                   : type == "position"   ? kQ[j]
+                   : type == "velocity"   ? kV[j]
+                                          : kEffort[j];
       storage_.push_back(std::make_shared<hardware_interface::StateInterface>(
           joint, type, &values_[i]));
 #if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 27, 0)
@@ -936,4 +986,72 @@ TEST_F(AgimusControllerTest, PublishesDebugTopics) {
   CHECK_RT_SAFE(AgimusControllerTestAccess::publish_debug(c));
   CHECK_RT_SAFE(AgimusControllerTestAccess::publish_buffer_size(c));
   CHECK_RT_SAFE(AgimusControllerTestAccess::apply_poses(c));
+}
+
+// ---- Force feedback ---------------------------------------------------------
+
+TEST_F(AgimusControllerTest, SoftContactNeedsSensor) {
+  Descriptions descriptions(true, true);
+  {
+    auto controller = make_controller(panda_parameters(kForceFeedback3d));
+    ASSERT_NE(controller, nullptr);
+    EXPECT_NE(controller->configure().id(), State::PRIMARY_STATE_INACTIVE);
+    EXPECT_THAT(log_text(), ::testing::HasSubstr("force_torque_sensor.name"));
+  }
+  auto controller = make_controller(panda_parameters(
+      kForceFeedback3d,
+      {rclcpp::Parameter("force_torque_sensor.name", kSensor),
+       rclcpp::Parameter("force_torque_sensor.frame", "no_such_frame")}));
+  ASSERT_NE(controller, nullptr);
+  EXPECT_NE(controller->configure().id(), State::PRIMARY_STATE_INACTIVE);
+  EXPECT_THAT(log_text(), ::testing::HasSubstr("no_such_frame"));
+}
+
+TEST_F(AgimusControllerTest, ContactForceInContactFrame) {
+  using agimus_controller::test::ScopedRtGuard;
+  const std::vector<rclcpp::Parameter> sensor = {
+      rclcpp::Parameter("force_torque_sensor.name", kSensor),
+      rclcpp::Parameter("force_torque_sensor.frame", kSensorFrame)};
+  // The sensor frame is the contact frame turned 90 degrees about z.
+  const Eigen::Vector3d in_contact(-kWrench[1], kWrench[0], kWrench[2]);
+  const auto contact_force_after_update = [](Rig& rig) {
+    AgimusController& c = *rig.controller;
+    AgimusControllerTestAccess::wait_idle(c);
+    std::size_t calls = 0;
+    {
+      ScopedRtGuard guard(/*forbid_eigen_malloc=*/false);
+      EXPECT_EQ(rig.update(), controller_interface::return_type::OK);
+      calls = guard.allocations();
+    }
+    EXPECT_EQ(calls, 0u);
+    AgimusControllerTestAccess::wait_idle(c);  // its solver cycle
+    // Again, on this thread: the solver thread's part never allocates.
+    CHECK_RT_SAFE(AgimusControllerTestAccess::set_contact_force(c));
+    return AgimusControllerTestAccess::contact_force(c);
+  };
+
+  {
+    // 3D, ref = local_world_aligned: the world's axes.
+    Rig rig(sensor, kForceFeedback3d);
+    ASSERT_TRUE(rig.ready) << log_text();
+    const pinocchio::Model& model =
+        AgimusControllerTestAccess::model(*rig.controller);
+    pinocchio::Data data(model);
+    pinocchio::framesForwardKinematics(
+        model, data, Eigen::Map<const Eigen::VectorXd>(kQ.data(), kJoints));
+    const Eigen::Vector3d expected =
+        data.oMf[model.getFrameId("panda_hand_tcp")].rotation() * in_contact;
+    const Eigen::Vector3d force = contact_force_after_update(rig);
+    EXPECT_TRUE(force.isApprox(expected, 1e-12))
+        << force.transpose() << " != " << expected.transpose();
+  }
+  {
+    // 1D along z, ref = local: the contact frame's z only.
+    Rig rig(sensor, kForceFeedback1d);
+    ASSERT_TRUE(rig.ready) << log_text();
+    const Eigen::Vector3d force = contact_force_after_update(rig);
+    EXPECT_TRUE(
+        force.isApprox(Eigen::Vector3d(0.0, 0.0, in_contact.z()), 1e-12))
+        << force.transpose();
+  }
 }

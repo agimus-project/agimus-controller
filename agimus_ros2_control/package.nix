@@ -9,6 +9,7 @@
   builtin-interfaces,
   control-toolbox,
   controller-interface,
+  force-feedback-mpc,
   generate-parameter-library,
   geometry-msgs,
   linear-feedback-controller-msgs,
@@ -58,6 +59,7 @@ buildRosPackage rec {
     builtin-interfaces
     control-toolbox
     controller-interface
+    force-feedback-mpc
     generate-parameter-library
     geometry-msgs
     linear-feedback-controller-msgs
