@@ -78,7 +78,7 @@ class AgimusController : public AgimusControllerBase {
   controller_interface::return_type update(
       const rclcpp::Time& time, const rclcpp::Duration& period) override;
 #else
-  /// With a free flyer, the base: `<controller>/<kBaseInterfaceNames>`.
+  /// The base, `<controller>/<kBaseInterfaceNames>`; read with a free flyer.
   std::vector<hardware_interface::CommandInterface>
   on_export_reference_interfaces() override;
   controller_interface::return_type update_reference_from_subscribers()

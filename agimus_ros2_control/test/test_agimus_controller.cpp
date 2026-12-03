@@ -361,12 +361,18 @@ class Rig {
     }
     assign_state_interfaces();
 #if !CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
-    // Humble: the estimator fills the exported base references, chained.
+    // Humble: the base references are exported, free flyer or not (the
+    // controller manager refuses a chainable controller that exports none);
+    // with a free flyer, the estimator fills them, chained.
     auto references = controller->export_reference_interfaces();
+    EXPECT_EQ(references.size(), kBaseNames.size());
+    if (references.size() != kBaseNames.size()) return;
     for (auto& reference : references) {
       reference.set_value(base_value(reference.get_interface_name()));
     }
-    if (!references.empty()) controller->set_chained_mode(true);
+    if (controller->get_node()->get_parameter("free_flyer").as_bool()) {
+      controller->set_chained_mode(true);
+    }
 #endif
     if (controller->get_node()->activate().id() !=
         State::PRIMARY_STATE_ACTIVE) {
