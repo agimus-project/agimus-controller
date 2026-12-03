@@ -18,6 +18,7 @@
 #include <linear_feedback_controller_msgs/msg/sensor.hpp>
 #include <memory>
 #include <optional>
+#include <pinocchio/multibody/data.hpp>
 #include <pinocchio/multibody/fwd.hpp>
 #include <pinocchio/spatial/se3.hpp>
 #include <realtime_tools/async_function_handler.hpp>
@@ -32,6 +33,7 @@
 #include "agimus_ros2_control/state_reader.hpp"
 #include "controller_interface/chainable_controller_interface.hpp"
 #include "controller_interface/controller_interface.hpp"
+#include "semantic_components/force_torque_sensor.hpp"
 
 namespace agimus_ros2_control {
 
@@ -47,6 +49,23 @@ struct PoseSlots {
   std::vector<Slot> transforms;
   std::vector<Slot> geometries;
   std::vector<pinocchio::GeomIndex> geometry_indexes;  // of geometries
+};
+
+/// A soft-contact OCP's force feedback: the force-torque sensor, and how its
+/// force becomes RobotState::contact_force.
+struct ForceFeedback {
+  ForceFeedback(const std::string& sensor_name, const pinocchio::Model& model)
+      : sensor(sensor_name), data(model) {}
+  semantic_components::ForceTorqueSensor sensor;
+  pinocchio::FrameIndex sensor_frame = 0;   // force_torque_sensor.frame
+  pinocchio::FrameIndex contact_frame = 0;  // the soft contact's frame
+  /// The OCP's force is in the contact frame's axes (ref = local), else in
+  /// the world's (local_world_aligned, world).
+  bool local = true;
+  Eigen::Index axis = -1;  // 1D: the contact's axis; 3D: -1
+  pinocchio::Data data;    // the reduced model's, for the solver thread
+  /// The force in the sensor frame: staging, as the state.
+  Eigen::Vector3d measured = Eigen::Vector3d::Zero();
 };
 
 /// Jazzy+: a plain controller, which reads the free flyer from state
@@ -103,6 +122,12 @@ class AgimusController : public AgimusControllerBase {
   /// keeps it for the next cycle).
   void after_solve(agimus_controller::Status solved) noexcept;
   void publish_control() noexcept;
+  /// Stages the sensor's force; true without force feedback. False if a
+  /// component is NaN.
+  bool read_force() noexcept;
+  /// The staged force into state_.contact_force, in the OCP's frame and
+  /// axes (forward kinematics at state_.q).
+  void set_contact_force() noexcept;
   /// Hands the transforms and geometry placements received since the last
   /// cycle to the OCP.
   void apply_poses() noexcept;
@@ -126,6 +151,7 @@ class AgimusController : public AgimusControllerBase {
   // Shared with the mpc_input callback, which may outlive a cleanup.
   std::shared_ptr<InputSlots> input_slots_;
   std::unique_ptr<StateReader> state_reader_;
+  std::unique_ptr<ForceFeedback> force_feedback_;  // null: no soft contact
   rclcpp::Subscription<agimus_msgs::msg::MpcInput>::SharedPtr
       mpc_input_subscription_;
   std::unique_ptr<realtime_tools::RealtimePublisher<

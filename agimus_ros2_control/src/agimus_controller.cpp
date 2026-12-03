@@ -4,12 +4,16 @@
 #include <agimus_controller/ocp_definition.hpp>
 #include <algorithm>
 #include <ament_index_cpp/get_package_share_directory.hpp>
+#include <array>
 #include <chrono>
 #include <crocoddyl/core/optctrl/shooting.hpp>
 #include <cstdint>
+#include <force_feedback_mpc/softcontact/dam-augmented.hpp>
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <pinocchio/algorithm/frames.hpp>
+#include <pinocchio/algorithm/kinematics.hpp>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -148,8 +152,14 @@ AgimusController::state_interface_configuration() const {
   if (!state_reader_) {
     return {controller_interface::interface_configuration_type::NONE, {}};
   }
+  std::vector<std::string> names = state_reader_->state_interface_names();
+  if (force_feedback_) {
+    for (auto& n : force_feedback_->sensor.get_state_interface_names()) {
+      names.push_back(std::move(n));
+    }
+  }
   return {controller_interface::interface_configuration_type::INDIVIDUAL,
-          state_reader_->state_interface_names()};
+          names};
 }
 
 CallbackReturn AgimusController::on_configure(
@@ -257,6 +267,43 @@ CallbackReturn AgimusController::on_configure(
                    "soft-contact OCP (%s)",
                    params.ocp.definition_file.c_str());
       return CallbackReturn::ERROR;
+    }
+
+    step = "force-torque sensor";
+    std::unique_ptr<ForceFeedback> force_feedback;
+    const auto& sensor = params.force_torque_sensor;
+    if (soft_contact) {
+      const pinocchio::Model& model = robot_models->robot_model();
+      if (sensor.name.empty()) {
+        RCLCPP_ERROR(logger,
+                     "on_configure: the soft-contact OCP %s needs "
+                     "force_torque_sensor.name",
+                     params.ocp.definition_file.c_str());
+        return CallbackReturn::ERROR;
+      }
+      if (!model.existFrame(sensor.frame)) {
+        RCLCPP_ERROR(logger,
+                     "on_configure: force_torque_sensor.frame '%s' is not a "
+                     "frame of the reduced model",
+                     sensor.frame.c_str());
+        return CallbackReturn::ERROR;
+      }
+      // Running node 0 gives x0, whose force the warm start takes from the
+      // state.
+      const auto& contact = models.running_updaters.at(0).soft_contact;
+      if (!contact) {
+        throw std::invalid_argument("the running model has no soft contact");
+      }
+      force_feedback = std::make_unique<ForceFeedback>(sensor.name, model);
+      force_feedback->sensor_frame = model.getFrameId(sensor.frame);
+      force_feedback->contact_frame = contact->dynamics->get_id();
+      force_feedback->local = contact->dynamics->get_ref() == pinocchio::LOCAL;
+      if (contact->axes.size() == 1) force_feedback->axis = contact->axes[0];
+    } else if (!sensor.name.empty()) {
+      RCLCPP_WARN(logger,
+                  "on_configure: force_torque_sensor.name '%s' ignored: the "
+                  "OCP has no soft contact",
+                  sensor.name.c_str());
     }
 
     step = "OCP";
@@ -420,6 +467,7 @@ CallbackReturn AgimusController::on_configure(
     mpc_ = std::move(mpc);
     input_slots_ = std::move(input_slots);
     state_reader_ = std::move(state_reader);
+    force_feedback_ = std::move(force_feedback);
     mpc_input_subscription_ = std::move(subscription);
     control_publisher_ = std::move(publisher);
     diagnostics_timer_ = std::move(timer);
@@ -486,7 +534,10 @@ CallbackReturn AgimusController::on_activate(
     return CallbackReturn::FAILURE;
   }
   // FAILURE, not ERROR, as above.
-  if (!state_reader_->assign(state_interfaces_)) {
+  if (!state_reader_->assign(state_interfaces_) ||
+      (force_feedback_ &&
+       !force_feedback_->sensor.assign_loaned_state_interfaces(
+           state_interfaces_))) {
     RCLCPP_ERROR(logger, "on_activate: a state interface is missing.");
     return CallbackReturn::FAILURE;
   }
@@ -514,6 +565,7 @@ CallbackReturn AgimusController::on_deactivate(
     const rclcpp_lifecycle::State& /*previous_state*/) {
   // Waits for a running cycle; nothing publishes afterwards.
   solver_.stop_thread();
+  if (force_feedback_) force_feedback_->sensor.release_interfaces();
   active_ = false;
   return CallbackReturn::SUCCESS;
 }
@@ -546,7 +598,8 @@ controller_interface::return_type AgimusController::update_and_write_commands(
     return controller_interface::return_type::OK;
   }
   if (!state_reader_->read(state_interfaces_, base_references_, state_,
-                           joint_effort_)) {
+                           joint_effort_) ||
+      !read_force()) {
     state_unread_.fetch_add(1, std::memory_order_relaxed);
     return controller_interface::return_type::OK;
   }
@@ -556,7 +609,43 @@ controller_interface::return_type AgimusController::update_and_write_commands(
   return controller_interface::return_type::OK;
 }
 
+bool AgimusController::read_force() noexcept {
+  if (!force_feedback_) return true;
+  const std::array<double, 3> f = force_feedback_->sensor.get_forces();
+  const Eigen::Map<const Eigen::Vector3d> force(f.data());
+  if (!force.allFinite()) return false;
+  force_feedback_->measured = force;
+  return true;
+}
+
+void AgimusController::set_contact_force() noexcept {
+  // On the solver thread: the kinematics stay off the controller manager's
+  // loop.
+  ForceFeedback& ff = *force_feedback_;
+  const pinocchio::Model& model = robot_models_->robot_model();
+  pinocchio::forwardKinematics(model, ff.data, state_.q);
+  // The world's axes, then the contact frame's for ref = local (as
+  // force_feedback_mpc's soft-contact dynamics).
+  Eigen::Vector3d force =
+      pinocchio::updateFramePlacement(model, ff.data, ff.sensor_frame)
+          .rotation() *
+      ff.measured;
+  if (ff.local) {
+    force = pinocchio::updateFramePlacement(model, ff.data, ff.contact_frame)
+                .rotation()
+                .transpose() *
+            force;
+  }
+  if (ff.axis >= 0) {
+    const double along = force[ff.axis];
+    force.setZero();
+    force[ff.axis] = along;
+  }
+  state_.contact_force = force;
+}
+
 void AgimusController::solver_cycle() {
+  if (force_feedback_) set_contact_force();
   // As the Python node, mpc_buffer_size is published every cycle, before the
   // start-up too.
   if (!before_solve()) {
