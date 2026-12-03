@@ -522,9 +522,10 @@ CallbackReturn AgimusController::on_deactivate(
 std::vector<hardware_interface::CommandInterface>
 AgimusController::on_export_reference_interfaces() {
   // Called by the controller manager after on_configure; NaN until filled.
-  reference_interfaces_.assign(
-      params_.free_flyer ? kBaseInterfaceNames.size() : 0,
-      std::numeric_limits<double>::quiet_NaN());
+  // Exported without a free flyer too, then unused: the controller manager
+  // refuses a chainable controller that exports none.
+  reference_interfaces_.assign(kBaseInterfaceNames.size(),
+                               std::numeric_limits<double>::quiet_NaN());
   std::vector<hardware_interface::CommandInterface> interfaces;
   for (std::size_t i = 0; i < reference_interfaces_.size(); ++i) {
     interfaces.emplace_back(get_node()->get_name(), kBaseInterfaceNames[i],
