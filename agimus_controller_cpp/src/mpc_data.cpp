@@ -1,5 +1,7 @@
 #include "agimus_controller/mpc_data.hpp"
 
+#include <algorithm>
+
 namespace agimus_controller {
 
 namespace {
@@ -17,13 +19,6 @@ bool same_shapes(const std::vector<T>& a, const std::vector<T>& b) noexcept {
   return true;
 }
 
-template <typename T>
-void copy_elements(const std::vector<T>& src, std::vector<T>& dst) noexcept {
-  for (std::size_t i = 0; i < src.size(); ++i) {
-    dst[i] = src[i];
-  }
-}
-
 }  // namespace
 
 void OcpResults::resize(std::size_t n_controls, Eigen::Index nx,
@@ -39,9 +34,12 @@ Status copy_results(const OcpResults& src, OcpResults& dst) noexcept {
       !same_shapes(src.feed_forward_terms, dst.feed_forward_terms)) {
     return Status::kSizeMismatch;
   }
-  copy_elements(src.states, dst.states);
-  copy_elements(src.riccati_gains, dst.riccati_gains);
-  copy_elements(src.feed_forward_terms, dst.feed_forward_terms);
+  // Same shapes: element-wise assignment, no allocation.
+  std::copy(src.states.begin(), src.states.end(), dst.states.begin());
+  std::copy(src.riccati_gains.begin(), src.riccati_gains.end(),
+            dst.riccati_gains.begin());
+  std::copy(src.feed_forward_terms.begin(), src.feed_forward_terms.end(),
+            dst.feed_forward_terms.begin());
   return Status::kOk;
 }
 
