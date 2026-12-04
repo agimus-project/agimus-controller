@@ -12,7 +12,7 @@ From the repository root (gepetto/nix pinned in `flake.lock`; everything
 except our package comes from the gepetto and NixOS binary caches):
 
 ```bash
-nix develop .#cpp                     # C++ only: pinocchio, Eigen, doctest, cmake
+nix develop .#agimus-controller-cpp  # C++ only: the build inputs of the package
 cmake -S agimus_controller_cpp -B build -DCMAKE_BUILD_TYPE=Debug   # configuration A
 cmake --build build -j && (cd build && ctest)
 nix build -L .#agimus-controller-cpp  # configuration B (RelWithDebInfo, -O3 -g) + tests, sandboxed
@@ -22,7 +22,7 @@ nix build -L .#agimus-controller-cpp  # configuration B (RelWithDebInfo, -O3 -g)
   stack, and if the pinned gepetto/nix revision is not in the cache it
   compiles ROS from source for hours.
 - When bumping `flake.lock`, check first with
-  `nix build --dry-run .#devShells.x86_64-linux.cpp` that only our own
+  `nix build --dry-run .#agimus-controller-cpp` that only our own
   derivations would be built.
 - Versions at gepetto/nix `a2acb49` (2026-11-23): pinocchio 4.1.0,
   crocoddyl 3.2.1, colmpc 0.4.0, mim-solvers 0.3.0, coal 3.0.4-dev,
@@ -99,8 +99,8 @@ Notes on the table:
 - Ubuntu itself has no pinocchio, crocoddyl, coal or hpp-fcl source package
   (Launchpad query, jammy, noble, resolute). robotpkg was not consulted.
 - Nix values were read with `nix eval` on the gepetto/nix inputs of
-  `flake.lock` and from `nix develop .#cpp` (Eigen, CMake, GCC, doctest,
-  coal 3.0.4-dev, pinocchio, example-robot-data). The `cpp` shell does not
+  `flake.lock` and from `nix develop .#agimus-controller-cpp` (Eigen, CMake, GCC, doctest,
+  coal 3.0.4-dev, pinocchio, example-robot-data). That shell did not
   yet contain crocoddyl, mim-solvers, colmpc, force-feedback-mpc or
   toml++; their versions are the packages in gepetto/nix.
 - The container (Lyrical) has crocoddyl 3.2.0 and coal 3.0.3, the same as the
@@ -147,7 +147,7 @@ with `UPSTREAM_WORKSPACE` for colmpc, example-robot-data and mim_solvers).
 1. **nix job:** `nix build -L .#agimus-controller-cpp` on `ubuntu-24.04`, with
    `cachix/install-nix-action` and the `gepetto` and `ros` caches, as in
    `nix.yml`. This builds with configuration B and runs the tests in the
-   sandbox. Optionally add `nix develop .#cpp` with a Debug build
+   sandbox. Optionally add `nix develop .#agimus-controller-cpp` with a Debug build
    (configuration A).
 2. **ROS jobs, one per Ubuntu release:** industrial_ci (as in `ci_ros2.yml`)
    with `ROS_DISTRO` set to humble (`ros:humble-ros-base`, Ubuntu 22.04),
@@ -171,7 +171,7 @@ Sources consulted (2026-11-26): `raw.githubusercontent.com/ros/rosdistro/master/
 Launchpad `getPublishedSources` for eigen3, doctest, tomlplusplus, cmake,
 gcc-defaults, gcc-11/13/14/15, pinocchio, coal, hpp-fcl, crocoddyl in jammy,
 noble and resolute (packages.ubuntu.com was too slow to use); Docker Hub tag
-API for `ros:lyrical-ros-base`; `nix eval` and `nix develop .#cpp` on this
+API for `ros:lyrical-ros-base`; `nix eval` and `nix develop .#agimus-controller-cpp` on this
 repository's `flake.lock`.
 
 ## Build and test commands
@@ -187,7 +187,7 @@ colcon test-result --verbose
 ```
 
 `BUILD_TESTING=ON` needs doctest (see above): install `doctest-dev` from a
-network that reaches the PAL apt mirror, or use the nix C++ shell (`nix develop .#cpp`,
+network that reaches the PAL apt mirror, or use the nix C++ shell (`nix develop .#agimus-controller-cpp`,
 see the nix section above). Without doctest, build the library alone
 with `-DBUILD_TESTING=OFF`.
 
