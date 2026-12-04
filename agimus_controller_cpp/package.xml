@@ -9,6 +9,7 @@
   <url type="website">https://github.com/agimus-project/agimus_controller</url>
 
   <buildtool_depend>cmake</buildtool_depend>
+  <build_depend>jrl_cmakemodules</build_depend>
 
   <depend>coal</depend>
   <depend>colmpc</depend>
