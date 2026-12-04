@@ -272,6 +272,50 @@ G7 load_g7() {
   return g;
 }
 
+G9Case load_g9_case(const toml::table& golden, const char* name) {
+  const toml::table& t = table(golden, name);
+  G9Case g;
+  const toml::table& inputs = table(t, "inputs");
+  g.x0 = to_vector(*inputs["x0"].node());
+  g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
+  g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
+  const toml::table& ref = table(inputs, "reference");
+  const Eigen::VectorXd q = to_vector(*ref["q"].node());
+  auto point = make_trajectory_point(q.size(), q.size());
+  point.q = q;
+  point.qdot = to_vector(*ref["v"].node());
+  point.robot_effort = to_vector(*ref["tau"].node());
+  point.w_q = to_vector(*ref["w_q"].node());
+  point.w_qdot = to_vector(*ref["w_v"].node());
+  point.w_robot_effort = to_vector(*ref["w_tau"].node());
+  EndEffectorInput ee;
+  ee.frame_name = FrameName(value<std::string>(ref, "ee_frame"));
+  ee.force.linear() = to_vector(*ref["force"].node());
+  point.ee_inputs.push_back(ee);
+  const std::vector<Eigen::VectorXd> w_force =
+      to_vectors(array(ref, "w_force"));
+  if (w_force.size() !=
+      static_cast<std::size_t>(value<int64_t>(ref, "n_points"))) {
+    missing("w_force size");
+  }
+  for (const Eigen::VectorXd& w : w_force) {
+    point.ee_inputs[0].w_force.head<3>() = w;
+    g.reference.push_back(point);
+  }
+  g.solution = read_solution(table(t, "outputs"));
+  return g;
+}
+
+G9 load_g9() {
+  const toml::table golden =
+      toml::parse_file(AGIMUS_GOLDEN_DIR "/g9_ocp_force_feedback.toml");
+  G9 g;
+  g.params = read_params(table(golden, "ocp_params"));
+  g.soft_contact_3d = load_g9_case(golden, "soft_contact_3d");
+  g.soft_contact_1d = load_g9_case(golden, "soft_contact_1d");
+  return g;
+}
+
 G8 load_g8() {
   const toml::table golden =
       toml::parse_file(AGIMUS_GOLDEN_DIR "/g8_ocp_visual_servoing.toml");
@@ -337,6 +381,11 @@ const G5Inputs& g6() {
 
 const G7& g7() {
   static const G7 golden = load_g7();
+  return golden;
+}
+
+const G9& g9() {
+  static const G9 golden = load_g9();
   return golden;
 }
 

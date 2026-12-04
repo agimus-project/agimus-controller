@@ -34,15 +34,15 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
   as `double` and they are bit-identical to Python's values.
 - Times on the solver side are `double` seconds (`dt`, `timesteps`,
   `total_time`); time stamps are integer nanoseconds (`*_ns`).
-- A state `x` is `[q, v]`.
-- Robot `[robot]` (G3, G4, G5, G6, G8, G10a, G10b): example-robot-data `panda`
+- A state `x` is `[q, v]`; in G9, `[q, v, f]` (the soft-contact state).
+- Robot `[robot]` (G3, G4, G5, G6, G8, G9, G10a, G10b): example-robot-data `panda`
   (`example_robot_data_urdf`/`_srdf` are relative to example-robot-data's
   `share/example-robot-data`), no free flyer, `moving_joint_names` = the 7 arm
   joints, the fingers locked at `q0` = 0, armature 0.1 on every arm joint,
   `collision_as_capsule = true`, `self_collision = false` (as the Python
   tests). End-effector frame: `panda_hand_tcp`. G7 uses the collision panda
   instead (see G7).
-- `[ocp_params]` (G3, G4, G5, G6, G7, G8, G10a, G10b) holds every field of `OCPParamsBaseCroco`
+- `[ocp_params]` (G3, G4, G5, G6, G7, G8, G9, G10a, G10b) holds every field of `OCPParamsBaseCroco`
   as used, including the derived `n_controls`, `timesteps`, `total_time`.
   `max_solve_time` is not set (Python `None`) in any set.
 
@@ -192,6 +192,32 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
   `Status::kMissingTransform`. With all-zero pose weights no transform is
   needed and the reference is `oMf_target` itself
   (`reference_zero_weights_node1`).
+
+### `g9_ocp_force_feedback.toml`: `OCPCrocoForceFeedbackGeneric`, 3D and 1D soft contact
+
+- OCPs: `ocp_force_feedback_3d.yaml` and `ocp_force_feedback_1d.yaml` in this
+  directory, written for this set (demo 07's YAML is not in the repository);
+  the C++ side builds `test/resources/ocp/force_feedback_{3d,1d}.toml`.
+  Costs `control_reg` and `state_reg` (terminal: `state_reg`) over soft-contact
+  dynamics on `panda_hand_tcp`, kp 1000, kv 50, anchored at `oPc = [0.65, 0,
+  0.38]` (1.3 cm below the tcp at x0's q). 3D: frames `LOCAL_WORLD_ALIGNED`,
+  gravity-torque regularisation (`tau_grav_weight = w_tau[0]`), no force
+  bounds. 1D: z axis, default frames (`LOCAL`), force bounds [-12.5, 30] (the lower one binds) in the
+  running model. The generator calls `add_modules` so that Python finds the
+  soft-contact classes. `[meta]` also records the `force_feedback_mpc` version.
+- Parameters: as G7 (`dt = 0.01`, 20 nodes, `solver_iters = 50`). `x0` is
+  `[q0, 0, f0]` with G7's q0 and a measured force `f0` (3 or 1 components).
+  Warm start: `x0` repeated 21 times, zero controls.
+- `[soft_contact_3d]` and `[soft_contact_1d]`, each with `ocp_yaml`,
+  `inputs` and `outputs` (as G5). Reference: 21 points sharing `q`, `v`,
+  `tau`, their weights, and one force on `panda_hand_tcp` (`force`, the
+  linear part; angular 0); `w_force` has one row per point (linear weights;
+  angular 0). In 1D the second half of the points has zero weights, so the
+  contact is off there.
+- The DAMs have no constraints, so Python's per-update copy of the constraint
+  bounds (audit A18, #381) does not run. Python sets the armature on the
+  soft-contact DAMs without `with_armature` (audit A17, #380); C++ does the
+  same.
 
 ### `g10a_mpc_goal_reaching.toml`: `MPC.run` closed loop, 20 ticks
 

@@ -1,0 +1,61 @@
+# YAML of golden set G9, 3D case (generate_golden.py), equivalent of
+# ../resources/ocp/force_feedback_3d.toml. Agimus-demos demo 07's YAML is not in
+# this repository: this file is built from OCPCrocoForceFeedbackGeneric's
+# dataclasses. Regularisation costs over 3D soft-contact dynamics on
+# panda_hand_tcp, anchored 1.3 cm below the tcp at G7's q0, with the
+# gravity-torque regularisation and no force bounds.
+running_model:
+  class: IAMSoftContactAugmented
+  differential:
+    class: DAMSoftContactAugmentedFwdDynamics
+    frame_id: panda_hand_tcp
+    Kp: [1000.0, 1000.0, 1000.0]
+    Kv: [50.0, 50.0, 50.0]
+    oPc: [0.65, 0.0, 0.38]
+    with_gravity_torque_reg: true
+    ref: LOCAL_WORLD_ALIGNED
+    cost_ref: LOCAL_WORLD_ALIGNED
+    costs:
+    - name: control_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelControl
+    - name: state_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelState
+
+terminal_model:
+  class: IAMSoftContactAugmented
+  differential:
+    class: DAMSoftContactAugmentedFwdDynamics
+    frame_id: panda_hand_tcp
+    Kp: [1000.0, 1000.0, 1000.0]
+    Kv: [50.0, 50.0, 50.0]
+    oPc: [0.65, 0.0, 0.38]
+    with_gravity_torque_reg: true
+    ref: LOCAL_WORLD_ALIGNED
+    cost_ref: LOCAL_WORLD_ALIGNED
+    costs:
+    - name: state_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelState

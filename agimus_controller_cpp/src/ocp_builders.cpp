@@ -30,6 +30,9 @@
 #ifdef AGIMUS_CONTROLLER_WITH_COLMPC
 #include <colmpc/multibody.hpp>
 #endif
+#ifdef AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
+#include "soft_contact_node.hpp"
+#endif
 
 namespace agimus_controller {
 namespace {
@@ -276,7 +279,8 @@ crocoddyl::DifferentialActionModelFreeFwdDynamics& free_fwd_dynamics(
   if (dynamics == nullptr) {
     throw std::invalid_argument(
         in_model(model_name) +
-        "the armature needs an integrated free_fwd dynamics model.");
+        "the armature needs an integrated free_fwd dynamics model, or "
+        "soft-contact dynamics under soft_contact_euler.");
   }
   return *dynamics;
 }
@@ -290,9 +294,16 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> build_node(
     const Eigen::VectorXd& armature, double dt, NodeUpdater& updater) {
   auto node =
       crocoddyl_toml::build_model(file.document, model_name, context, dt);
-  auto& dynamics = free_fwd_dynamics(*node, model_name);
-  dynamics.set_armature(armature);
-  crocoddyl::CostModelSum& costs = *dynamics.get_costs();
+  crocoddyl::CostModelSum* node_costs = nullptr;
+#ifdef AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
+  node_costs = prepare_soft_contact_node(*node, armature, updater);
+#endif
+  if (node_costs == nullptr) {
+    auto& dynamics = free_fwd_dynamics(*node, model_name);
+    dynamics.set_armature(armature);
+    node_costs = dynamics.get_costs().get();
+  }
+  crocoddyl::CostModelSum& costs = *node_costs;
   const pinocchio::Model& robot = *context.state->get_pinocchio();
   try {
     for (const UpdatedCost& u : plan) {
@@ -449,6 +460,12 @@ OcpModels build_models_from_toml(const OcpFile& file,
   models.terminal = build_node(
       file, def.terminal_model, terminal_plan, def.terminal.publish_residuals,
       context, robot_models.armature(), 0.0, models.terminal_updater);
+  // The contact force is part of the state; crocoddyl's ShootingProblem
+  // rejects nodes whose state sizes differ.
+  if (models.terminal_updater.soft_contact) {
+    models.force_dim = static_cast<std::size_t>(
+        models.terminal_updater.soft_contact->force_buffer.size());
+  }
 
   // Debug references: updated costs, except collision weights (no reference)
   // and control_grav (r = u - g(q) has none; Python leaves it out too, #338).

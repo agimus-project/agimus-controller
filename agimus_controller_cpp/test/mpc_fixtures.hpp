@@ -4,7 +4,8 @@
 // with its start-up, and the hand-built unicycle OCP of
 // agimus_controller/tests/test_mpc_unicycle.py. Also the inputs of golden set
 // G5 (test_ocp_from_toml.cpp), the golden sets G6, G8 and G10b
-// (test_toml_parity.cpp) and G7 (test_ocp_collision_avoidance.cpp). Defined
+// (test_toml_parity.cpp), G7 (test_ocp_collision_avoidance.cpp) and G9
+// (test_force_feedback_parity.cpp). Defined
 // in mpc_fixtures.cpp (compile RAM, R6).
 
 #include <Eigen/Core>
@@ -121,6 +122,26 @@ struct G8 {
 /// test/golden/g8_ocp_visual_servoing.toml, loaded once. Throws
 /// std::runtime_error on a missing key.
 const G8& g8();
+
+// ---- Golden set G9 (test/golden/README.md) ----------------------------------
+
+/// One soft-contact case of G9: x0 ends with the measured contact force.
+struct G9Case {
+  Eigen::VectorXd x0, warm_start_x, warm_start_u;
+  /// n_points points, one end effector "panda_hand_tcp" with a force and
+  /// per-point force weights.
+  std::vector<WeightedTrajectoryPoint> reference;
+  GoldenSolution solution;
+};
+
+struct G9 {
+  OcpParams params;  // finalized
+  G9Case soft_contact_3d, soft_contact_1d;
+};
+
+/// test/golden/g9_ocp_force_feedback.toml, loaded once. Throws
+/// std::runtime_error on a missing key.
+const G9& g9();
 
 // ---- Goal-reaching MPC on the panda (panda_ocp.hpp) -------------------------
 

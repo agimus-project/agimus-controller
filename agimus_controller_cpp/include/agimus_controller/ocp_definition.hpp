@@ -26,7 +26,7 @@ struct NodeDefinition {
 struct OcpDefinition {
   std::string running_model, terminal_model;
   NodeDefinition running, terminal;
-  bool rolling_buffer = false;  ///< used from T8.3
+  bool rolling_buffer = false;  ///< Ocp, design.md B7
 };
 
 /// A loaded OCP file: crocoddyl-toml's document and its [agimus] table.

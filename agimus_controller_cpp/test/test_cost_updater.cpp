@@ -371,8 +371,6 @@ TEST_CASE("make_cost_updater: setup errors name the cost") {
       std::invalid_argument, "'placement'");
   CHECK_THROWS_CONTAINING(c.updater(UpdateRule::kState, "state", kTcp),
                           std::invalid_argument, "'state'");
-  CHECK_THROWS_CONTAINING(c.updater(UpdateRule::kSoftContactForce, "state"),
-                          std::invalid_argument, "P8");
 }
 
 // ---- B10: zero weight disables the cost -----------------------------------

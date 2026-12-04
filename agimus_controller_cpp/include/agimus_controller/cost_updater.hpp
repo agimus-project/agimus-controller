@@ -11,6 +11,10 @@
 #include "agimus_controller/status.hpp"
 #include "agimus_controller/trajectory_point.hpp"
 
+namespace force_feedback_mpc::softcontact {
+class DAMSoftContactAbstractAugmentedFwdDynamics;
+}  // namespace force_feedback_mpc::softcontact
+
 namespace agimus_controller {
 
 /// A frame pair (parent, child) whose transform the OCP needs as input
@@ -36,7 +40,6 @@ enum class UpdateRule {
   kFrameVelocity,     // ResidualModelFrameVelocity: ee.twist, ee.w_twist
   kVisualServoing,    // ResidualModelFramePlacement: T * ee.pose, ee.w_pose
   kCollisionWeight,   // any residual: the item's weight w_collision_avoidance
-  kSoftContactForce,  // P8, not implemented
 };
 
 /// Updates one cost of one node. Everything is resolved at setup by
@@ -67,9 +70,24 @@ struct CostUpdater {
   Eigen::VectorXd weights_buffer;    // the weights the rule writes
 };
 
-/// The updaters of one node (one per updated cost).
+/// Updates the soft-contact dynamics of one node (force feedback, Python
+/// DAMSoftContactAugmentedFwdDynamics.update): the desired force and its
+/// weights from the end-effector input of the contact frame, and the gravity
+/// torque weight. Built by build_models_from_toml.
+struct SoftContactUpdater {
+  force_feedback_mpc::softcontact::DAMSoftContactAbstractAugmentedFwdDynamics*
+      dynamics = nullptr;
+  FrameName frame_name;  // the key into ee_inputs
+  /// The force components the contact has: {0, 1, 2} in 3D, the axis in 1D.
+  std::vector<Eigen::Index> axes;
+  Eigen::VectorXd force_buffer, weight_buffer;  // nc, sized at setup
+};
+
+/// The updaters of one node (one per updated cost, and the soft contact if
+/// its dynamics have one).
 struct NodeUpdater {
   std::vector<CostUpdater> costs;
+  std::optional<SoftContactUpdater> soft_contact;
 };
 
 /// Setup: builds the updater of the cost `cost_name` of `costs`.
@@ -118,5 +136,18 @@ CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
 /// @rt apply
 Status apply(NodeUpdater& node, const WeightedTrajectoryPoint& point,
              const InputTransforms& transforms) noexcept;
+
+/// Writes the contact force of `point` into the soft-contact dynamics, as
+/// Python: with non-zero force weights (w_force[:3], all three directions),
+/// the contact and its force cost are on, with the desired force and weights
+/// of the contact's components; otherwise both are off, with zero force and
+/// weights. With gravity torque regularization, its weight is
+/// w_robot_effort[0]. Returns kUnknownFrame if the contact frame is not in
+/// `point.ee_inputs`, kSizeMismatch if w_robot_effort is empty and needed,
+/// kNegativeWeight for a negative weight; the dynamics are then unchanged.
+/// Only with AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK.
+/// @rt apply_soft_contact
+Status apply(SoftContactUpdater& updater,
+             const WeightedTrajectoryPoint& point) noexcept;
 
 }  // namespace agimus_controller

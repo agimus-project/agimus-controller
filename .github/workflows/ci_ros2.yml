@@ -36,6 +36,7 @@ jobs:
         github:agimus-project/agimus-franka-description#main
         github:agimus-project/colmpc#main
         github:gepetto/example-robot-data#devel
+        github:machines-in-motion/force_feedback_mpc#main
         github:loco-3d/crocoddyl-toml#a10bbfe354e33bb3d7f8e7d1aefe49f38a174069
         github:machines-in-motion/mim_solvers#devel
     runs-on: ubuntu-latest
