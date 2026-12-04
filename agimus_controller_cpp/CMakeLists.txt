@@ -1,31 +1,56 @@
 cmake_minimum_required(VERSION 3.22)
 project(agimus_controller_cpp VERSION 0.0.0 LANGUAGES CXX)
 
+# pinocchio and coal look Boost up through its own CMake config. A default,
+# not cmake_policy(): jrl_find_package runs under the policies of jrl.cmake.
+set(CMAKE_POLICY_DEFAULT_CMP0167 NEW)
+find_package(jrl-cmakemodules REQUIRED CONFIG)
+jrl_configure_defaults()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
-    set(CMAKE_BUILD_TYPE Release)
-endif()
 
-include(CTest) # Defines BUILD_TESTING (ON by default).
-include(GNUInstallDirs)
-include(CMakePackageConfigHelpers)
-
-option(BUILD_SHARED_LIBS "Build shared libraries" ON)
-option(
+jrl_option(BUILD_SHARED_LIBS "Build shared libraries" ON)
+jrl_option(BUILD_TESTING "Build unit tests" ON)
+jrl_option(
     AGIMUS_CONTROLLER_RT_CHECKS
     "Real-time checks: EIGEN_RUNTIME_NO_MALLOC, NaN-initialized Eigen objects and assertions on. Not for production or benchmarks."
     ${BUILD_TESTING}
 )
 
-if(POLICY CMP0167)
-    # pinocchio and coal look Boost up through its own CMake config.
-    cmake_policy(SET CMP0167 NEW)
+# Each package before those whose configuration imports its targets, so that
+# the generated configuration finds a target through its own package.
+jrl_find_package(Eigen3 CONFIG REQUIRED EXPECTED_TARGETS Eigen3::Eigen)
+jrl_find_package(coal CONFIG REQUIRED EXPECTED_TARGETS coal::coal)
+jrl_find_package(
+    pinocchio
+    CONFIG
+    REQUIRED
+    EXPECTED_TARGETS pinocchio::pinocchio
+)
+if(BUILD_TESTING)
+    jrl_find_package(
+        doctest
+        CONFIG
+        REQUIRED
+        EXPECTED_TARGETS doctest::doctest
+    )
+    jrl_find_package(
+        example-robot-data
+        CONFIG
+        REQUIRED
+        EXPECTED_TARGETS example-robot-data::example-robot-data
+    )
+    # Golden files (test/golden); tests only.
+    jrl_find_package(
+        tomlplusplus
+        CONFIG
+        REQUIRED
+        EXPECTED_TARGETS tomlplusplus::tomlplusplus
+    )
+    jrl_find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
-find_package(Eigen3 REQUIRED NO_MODULE)
-find_package(pinocchio REQUIRED)
-find_package(coal REQUIRED)
 
 add_library(
     agimus_controller_cpp
@@ -51,6 +76,19 @@ target_link_libraries(
     PUBLIC Eigen3::Eigen coal::coal pinocchio::pinocchio
 )
 target_compile_options(agimus_controller_cpp PRIVATE -Wall -Wextra -Wpedantic)
+jrl_target_headers(
+    agimus_controller_cpp
+    PUBLIC
+    HEADERS
+        include/agimus_controller/fixed_capacity.hpp
+        include/agimus_controller/mpc_data.hpp
+        include/agimus_controller/ocp_params.hpp
+        include/agimus_controller/robot_models.hpp
+        include/agimus_controller/status.hpp
+        include/agimus_controller/trajectory_buffer.hpp
+        include/agimus_controller/trajectory_point.hpp
+    BASE_DIRS include
+)
 if(AGIMUS_CONTROLLER_RT_CHECKS)
     # PUBLIC so that tests and library agree on the Eigen configuration, but
     # build-tree only: installed consumers never inherit the checks.
@@ -71,36 +109,15 @@ if(AGIMUS_CONTROLLER_RT_CHECKS)
     )
 endif()
 
-install(
-    TARGETS agimus_controller_cpp
-    EXPORT agimus_controller_cppTargets
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-)
-install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-install(
-    EXPORT agimus_controller_cppTargets
-    NAMESPACE agimus_controller_cpp::
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/agimus_controller_cpp
-)
-configure_package_config_file(
-    cmake/agimus_controller_cppConfig.cmake.in
-    ${CMAKE_CURRENT_BINARY_DIR}/agimus_controller_cppConfig.cmake
-    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/agimus_controller_cpp
-)
-write_basic_package_version_file(
-    ${CMAKE_CURRENT_BINARY_DIR}/agimus_controller_cppConfigVersion.cmake
-    COMPATIBILITY SameMajorVersion
-)
-install(
-    FILES
-        ${CMAKE_CURRENT_BINARY_DIR}/agimus_controller_cppConfig.cmake
-        ${CMAKE_CURRENT_BINARY_DIR}/agimus_controller_cppConfigVersion.cmake
-    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/agimus_controller_cpp
-)
-install(FILES package.xml DESTINATION share/agimus_controller_cpp)
-
 if(BUILD_TESTING)
+    enable_testing()
     add_subdirectory(test)
 endif()
+
+# Installation: the targets, headers and a generated package configuration
+# (find_dependency for what jrl_find_package found and the targets link).
+install(FILES package.xml DESTINATION share/${PROJECT_NAME})
+jrl_add_export_component(NAME ${PROJECT_NAME} TARGETS agimus_controller_cpp)
+jrl_export_package(
+    CMAKE_FILES_INSTALL_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}
+)
