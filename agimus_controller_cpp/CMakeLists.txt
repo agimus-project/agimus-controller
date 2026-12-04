@@ -64,6 +64,26 @@ jrl_find_package(
 )
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
     jrl_find_package(colmpc CONFIG REQUIRED EXPECTED_TARGETS colmpc::colmpc)
+    # Temporary: remove when colmpc#209 is released. colmpc 0.4.0 does not
+    # install the headers of its StateMultibody, its free forward dynamics and
+    # ResidualDistanceCollision2. nix provides them from colmpc's sources
+    # (nix/colmpc-extra-headers.nix).
+    # TODO(ROS CI): the ROS colmpc package lacks them too; industrial_ci fails
+    # here until colmpc#209 is released.
+    find_path(
+        AGIMUS_COLMPC_EXTRA_INCLUDE_DIR
+        colmpc/residual-distance-collision-2.hxx
+        HINTS ${colmpc_INCLUDE_DIRS}
+    )
+    if(NOT AGIMUS_COLMPC_EXTRA_INCLUDE_DIR)
+        message(
+            FATAL_ERROR
+            "colmpc/residual-distance-collision-2.hxx not found: colmpc 0.4.0 "
+            "does not install it (colmpc#209). Install colmpc's headers from "
+            "a version with colmpc#209, or set AGIMUS_COLMPC_EXTRA_INCLUDE_DIR, "
+            "or turn AGIMUS_CONTROLLER_WITH_COLMPC off."
+        )
+    endif()
 endif()
 if(BUILD_TESTING)
     jrl_find_package(
@@ -158,18 +178,39 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
     crocoddyl_toml_add_types(
         agimus_controller_cpp
         FAMILY residual
-        SCHEMAS schemas/toml/residual/colmpc_distance_collision.schema.json
+        SCHEMAS
+            schemas/toml/residual/colmpc_distance_collision.schema.json
+            schemas/toml/residual/colmpc_distance_collision2.schema.json
+    )
+    crocoddyl_toml_add_types(
+        agimus_controller_cpp
+        FAMILY dynamics
+        SCHEMAS schemas/toml/dynamics/colmpc_free_fwd.schema.json
     )
     target_sources(
         agimus_controller_cpp
         PRIVATE
             src/toml_types/colmpc_activations.cpp
+            src/toml_types/colmpc_dynamics.cpp
             src/toml_types/colmpc_residuals.cpp
+            src/toml_types/colmpc_state.cpp
+    )
+    # An instantiation of colmpc's StateMultibody, nothing else: its debug
+    # information alone takes the translation unit over 2 GB of compile RAM
+    # (R6) at -O3 -g; -g1 keeps the line tables.
+    set_source_files_properties(
+        src/toml_types/colmpc_state.cpp
+        PROPERTIES COMPILE_OPTIONS -g1
     )
     # colmpc is header-only (its library is empty) and no public header of
     # ours includes it: private, but the installed config still finds it, for
     # static builds.
     target_link_libraries(agimus_controller_cpp PRIVATE colmpc::colmpc)
+    target_include_directories(
+        agimus_controller_cpp
+        SYSTEM
+        PRIVATE ${AGIMUS_COLMPC_EXTRA_INCLUDE_DIR}
+    )
     # ocp_definition.cpp calls the generated registration function.
     target_compile_definitions(
         agimus_controller_cpp
