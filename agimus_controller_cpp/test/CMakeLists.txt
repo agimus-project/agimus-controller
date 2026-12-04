@@ -1,7 +1,5 @@
-find_package(doctest REQUIRED)
+# The test dependencies are found in the top-level CMakeLists.txt.
 include(${doctest_DIR}/doctest.cmake) # doctest_discover_tests
-find_package(example-robot-data REQUIRED)
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 # Allocation hook, RT guard and the single doctest main. An OBJECT library, so
 # that the replaced malloc/new are always linked into every test executable.
