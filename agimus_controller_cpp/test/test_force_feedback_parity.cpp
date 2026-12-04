@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <crocoddyl/core/optctrl/shooting.hpp>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -115,6 +116,67 @@ TEST_CASE("RtOcp.set_reference_weighted_trajectory: force-feedback OCP") {
   CHECK(status == Status::kOk);
   CHECK_RT_SAFE(status = ocp.set_reference_weighted_trajectory(ptrs));
   CHECK(status == Status::kOk);
+}
+
+// B7 with soft contact: rolling rotates the soft-contact updaters with their
+// nodes. Points switch the contact every 7 ids and move the force; over
+// ticks with a skip and a jump, every node equals the OCP without rolling.
+TEST_CASE(
+    "RtOcp.set_reference_weighted_trajectory: rolling force-feedback OCP") {
+  const G9Case& g = g9().soft_contact_1d;
+  const OcpParams& params = g9().params;
+  const auto n = static_cast<std::size_t>(params.n_controls);
+  OcpModels rolling_models = models("force_feedback_1d.toml", params);
+  rolling_models.rolling_buffer = true;
+  Ocp rolling(std::move(rolling_models), params);
+  Ocp plain(models("force_feedback_1d.toml", params), params);
+  std::vector<agimus_controller::WeightedTrajectoryPoint> points(
+      n + 60, g.reference.front());
+  for (std::size_t k = 0; k < points.size(); ++k) {
+    points[k].id = static_cast<int>(k);
+    points[k].ee_inputs[0].force.linear().z() = -10.0 - 0.1 * double(k);
+    points[k].ee_inputs[0].w_force[2] = (k / 7) % 2 == 0 ? 1e-2 : 0.0;
+  }
+  std::vector<const agimus_controller::WeightedTrajectoryPoint*> horizon(n + 1);
+  const auto at = [&](std::size_t start) {
+    for (std::size_t i = 0; i <= n; ++i) horizon[i] = &points[start + i];
+  };
+  const auto xs = repeat(g.x0, n + 1);
+  const auto us = repeat(g.warm_start_u, n);
+  at(0);
+  REQUIRE(rolling.set_reference_weighted_trajectory(horizon) == Status::kOk);
+  rolling.solve_without_limits(g.x0, xs, us);  // warm-up
+  at(1);  // node 0 is the old node 1: rotation
+  Status status = Status::kSizeMismatch;
+  CHECK_RT_SAFE(status = rolling.set_reference_weighted_trajectory(horizon));
+  CHECK(status == Status::kOk);
+
+  std::vector<std::size_t> starts;
+  for (std::size_t t = 2; t <= 21; ++t) starts.push_back(t);
+  for (std::size_t t = 23; t <= 30; ++t) starts.push_back(t);
+  for (std::size_t t = 45; t <= 59; ++t) starts.push_back(t);
+  for (const std::size_t start : starts) {
+    CAPTURE(start);
+    at(start);
+    REQUIRE(rolling.set_reference_weighted_trajectory(horizon) == Status::kOk);
+    REQUIRE(plain.set_reference_weighted_trajectory(horizon) == Status::kOk);
+    rolling.problem()->calc(xs, us);
+    plain.problem()->calc(xs, us);
+    const auto& a = rolling.problem()->get_runningDatas();
+    const auto& b = plain.problem()->get_runningDatas();
+    for (std::size_t node = 0; node < a.size(); ++node) {
+      CAPTURE(node);
+      CHECK(a[node]->cost == doctest::Approx(b[node]->cost).epsilon(1e-14));
+      // Contact off: force_feedback_mpc's calc leaves fout (the force
+      // derivative) from the data's previous calc, so xnext depends on the
+      // data's history (upstream bug, ledger.md T9.1). Compared when on.
+      if (horizon[node]->ee_inputs[0].w_force[2] != 0.0) {
+        CHECK(max_abs(a[node]->xnext, b[node]->xnext) == 0.0);
+      }
+    }
+    CHECK(rolling.problem()->get_terminalData()->cost ==
+          doctest::Approx(plain.problem()->get_terminalData()->cost));
+  }
 }
 
 // R3: third-party allocation (rt_safety.md, Known violations): the crocoddyl

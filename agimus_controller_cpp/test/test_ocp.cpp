@@ -744,6 +744,42 @@ TEST_CASE("RtOcp.set_reference_weighted_trajectory: rolling buffer") {
   }
 }
 
+// B7 with ids that do not identify points (a producer leaving every id at
+// 0): never rotate. The start-up and the first tick set the same horizon;
+// rotating there would leave every node one point off for the whole run.
+TEST_CASE("Ocp: rolling buffer with repeated ids updates every node") {
+  const auto params = make_params(kN, 10);
+  auto rolling_built = build_models(params);
+  rolling_built.models.rolling_buffer = true;
+  const pinocchio::Model& model = *rolling_built.state->get_pinocchio();
+  Ocp rolling(std::move(rolling_built.models), params);
+  Ocp plain(build_models(params).models, params);
+  auto points = make_points(model, kN + 10, Frames::kFixed);
+  for (auto& p : points) p.id = 0;
+  std::vector<const WeightedTrajectoryPoint*> horizon(kN + 1);
+  WarmStart ws{model, kN};
+  for (Ocp* ocp : {&rolling, &plain}) {
+    ocp->set_input_transform(0, pinocchio::SE3::Identity());
+  }
+  for (const int start : {0, 0, 1, 2, 3, 5}) {
+    CAPTURE(start);
+    for (int i = 0; i <= kN; ++i) {
+      horizon[static_cast<std::size_t>(i)] =
+          &points[static_cast<std::size_t>(start + i)];
+    }
+    REQUIRE(rolling.set_reference_weighted_trajectory(horizon) == Status::kOk);
+    REQUIRE(plain.set_reference_weighted_trajectory(horizon) == Status::kOk);
+    rolling.problem()->calc(ws.xs, ws.us);
+    plain.problem()->calc(ws.xs, ws.us);
+    const auto& a = rolling.problem()->get_runningDatas();
+    const auto& b = plain.problem()->get_runningDatas();
+    for (std::size_t node = 0; node < a.size(); ++node) {
+      CAPTURE(node);
+      CHECK(a[node]->cost == doctest::Approx(b[node]->cost).epsilon(1e-14));
+    }
+  }
+}
+
 // B7: a rotation marks the problem updated, so the next solve first runs the
 // solver's resizeData(). With the same sizes it still allocates, in
 // crocoddyl/mim_solvers (known third-party violation, ledger.md T8.3).

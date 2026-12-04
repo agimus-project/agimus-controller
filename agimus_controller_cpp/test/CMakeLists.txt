@@ -3,14 +3,33 @@ include(${doctest_DIR}/doctest.cmake) # doctest_discover_tests
 
 # Allocation hook, RT guard and the single doctest main. An OBJECT library, so
 # that the replaced malloc/new are always linked into every test executable.
+if(AGIMUS_CONTROLLER_RTSAN)
+    set(AGIMUS_RT_COUNTING rt/rtsan_counting.cpp)
+else()
+    set(AGIMUS_RT_COUNTING rt/allocation_hook.cpp)
+endif()
 add_library(
     agimus_rt_test_support
     OBJECT
-    rt/allocation_hook.cpp
+    ${AGIMUS_RT_COUNTING}
     rt/doctest_main.cpp
     rt/rt_guard.cpp
 )
 target_include_directories(agimus_rt_test_support PUBLIC rt)
+if(AGIMUS_CONTROLLER_RTSAN)
+    # PUBLIC: every test executable gets the runtime and the macro.
+    target_compile_definitions(agimus_rt_test_support PUBLIC AGIMUS_RTSAN)
+    target_compile_options(
+        agimus_rt_test_support
+        PUBLIC -fsanitize=realtime -Wno-function-effects
+    )
+    target_link_options(agimus_rt_test_support PUBLIC -fsanitize=realtime)
+    set(AGIMUS_TEST_PROPERTIES
+        PROPERTIES
+        ENVIRONMENT
+        "RTSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/rt/rtsan_suppressions.txt"
+    )
+endif()
 target_link_libraries(
     agimus_rt_test_support
     PUBLIC agimus_controller_cpp doctest::doctest
@@ -51,7 +70,7 @@ foreach(test_name ${AGIMUS_TESTS})
     add_executable(${test_name} ${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE agimus_rt_test_support)
     target_compile_options(${test_name} PRIVATE -Wall -Wextra)
-    doctest_discover_tests(${test_name})
+    doctest_discover_tests(${test_name} ${AGIMUS_TEST_PROPERTIES})
 endforeach()
 
 # example-robot-data's config only provides its include directory: the models

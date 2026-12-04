@@ -25,6 +25,7 @@
 #include "rt_guard.hpp"
 
 using agimus_controller::BufferMode;
+using agimus_controller::DtFactorsNSeq;
 using agimus_controller::make_robot_state;
 using agimus_controller::make_trajectory_point;
 using agimus_controller::Mpc;
@@ -137,6 +138,15 @@ TEST_CASE("Mpc: setup errors") {
       make_trajectory_point(model.nq, model.nv));
   CHECK_THROWS_CONTAINING(Mpc(m.ocp, m.warm_start, other),
                           std::invalid_argument, "n_controls + 1 = 6");
+  // Same number of nodes (6), other dt factors: other horizon indexes.
+  DtFactorsNSeq factors;
+  factors.factors = {1, 2};
+  factors.n_steps = {3, 2};
+  auto spaced = std::make_shared<TrajectoryBuffer>(
+      factors, 20, BufferMode::kSliding,
+      make_trajectory_point(model.nq, model.nv));
+  CHECK_THROWS_CONTAINING(Mpc(m.ocp, m.warm_start, spaced),
+                          std::invalid_argument, "horizon indexes differ");
 }
 
 // ---- test_mpc_unicycle.py ---------------------------------------------------
