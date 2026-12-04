@@ -11,6 +11,7 @@
   eigen,
   example-robot-data,
   force-feedback-mpc,
+  jrl-cmakemodules,
   mim-solvers,
   pinocchio,
   python3,
@@ -25,7 +26,6 @@ stdenv.mkDerivation (finalAttrs: {
     root = ./.;
     fileset = lib.fileset.unions [
       ./CMakeLists.txt
-      ./cmake
       ./include
       ./package.xml
       ./schemas
@@ -35,16 +35,19 @@ stdenv.mkDerivation (finalAttrs: {
   };
 
   nativeBuildInputs = [ cmake ];
-  # Temporary: remove when colmpc#209 is released (nix/colmpc-extra-headers.nix).
-  # Headers only, used by our sources and tests, not by our installed headers.
-  buildInputs = [ (callPackage ./nix/colmpc-extra-headers.nix { }) ];
+  buildInputs = [
+    jrl-cmakemodules
+    # Temporary: remove when colmpc#209 is released (nix/colmpc-extra-headers.nix).
+    # Headers only, used by our sources and tests, not by our installed headers.
+    (callPackage ./nix/colmpc-extra-headers.nix { })
+  ];
   propagatedBuildInputs = [
     coal
-    colmpc # find_dependency in the installed config
+    colmpc # find_dependency in the installed config of a static build
     crocoddyl
     crocoddyl-toml
     eigen
-    force-feedback-mpc # find_dependency in the installed config
+    force-feedback-mpc # find_dependency in the installed config of a static build
     mim-solvers
     pinocchio
   ];
@@ -58,13 +61,15 @@ stdenv.mkDerivation (finalAttrs: {
   # Configuration B of doc/rt_safety.md: optimised, with debug info and the
   # RT checks (on by default when tests are built).
   cmakeBuildType = "RelWithDebInfo";
-  cmakeFlags = [ (lib.cmakeBool "BUILD_TESTING" finalAttrs.finalPackage.doCheck) ];
-  # A value with a space must go through cmakeFlagsArray.
-  preConfigure = ''
-    cmakeFlagsArray+=("-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O3 -g")
-  '';
+  cmakeFlags = [
+    (lib.cmakeBool "BUILD_TESTING" finalAttrs.finalPackage.doCheck)
+    (lib.cmakeFeature "CMAKE_CXX_FLAGS_RELWITHDEBINFO" "-O3 -g")
+  ];
 
   doCheck = true;
+
+  strictDeps = true;
+  __structuredAttrs = true;
 
   meta = {
     description = "Real-time C++ port of agimus_controller";
