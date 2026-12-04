@@ -153,6 +153,18 @@ if(AGIMUS_CONTROLLER_RT_CHECKS)
     )
 endif()
 
+# crocoddyl's ActivationModelWeightedQuad has a member only without NDEBUG
+# (Arr_, crocoddyl/core/activations/weighted-quadratic.hpp), and crocoddyl and
+# crocoddyl-toml are release builds. A translation unit that creates one
+# without NDEBUG emits a make_shared control block that destroys Arr_; the
+# process then uses that copy for crocoddyl-toml's objects too, which have no
+# Arr_ (heap corruption). Create them as the libraries see them. An option,
+# not a definition, so that it comes after the RT checks' -UNDEBUG.
+set_source_files_properties(
+    src/ocp_builders.cpp
+    PROPERTIES COMPILE_OPTIONS -DNDEBUG
+)
+
 if(BUILD_TESTING)
     enable_testing()
     add_subdirectory(test)

@@ -59,6 +59,7 @@ struct CostUpdater {
   const pinocchio::Model* model = nullptr;
   /// B10 may change `item->active`. False when the cost was inactive at
   /// setup (the OCP file's choice): the updater then never activates it.
+  /// False too for a cost whose residual is published (never switched off).
   bool toggles_active = true;
   /// Storage sized at setup: crocoddyl's setters take `const VectorXd&`, so
   /// fixed-size or concatenated values are assembled here (no temporaries).
@@ -87,6 +88,9 @@ struct NodeUpdater {
 /// B10 at setup: an active cost whose effective weight is zero (scalar weight
 /// 0, or all its weighted-quad weights 0) is made inactive with
 /// `changeCostStatus`. A cost already inactive is never activated.
+/// `never_switch_off` (a cost in OcpModels::residual_costs, whose published
+/// residual must stay current): B10 leaves the cost as it is, at setup and
+/// in apply() (`toggles_active` false).
 ///
 /// Throws std::invalid_argument naming the cost if it does not exist, if its
 /// residual does not match the rule, or if the frame arguments are wrong.
@@ -95,7 +99,8 @@ CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
                               const pinocchio::Model& model,
                               std::string_view frame = {},
                               bool frame_from_trajectory = false,
-                              std::size_t transform_index = 0);
+                              std::size_t transform_index = 0,
+                              bool never_switch_off = false);
 
 /// Writes the references and weights of `point` into the costs of one node,
 /// then applies B10: a cost whose effective weight is zero is made inactive
