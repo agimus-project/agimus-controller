@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "agimus_controller/ocp_builders.hpp"
+#include "check_throws.hpp"
 #include "panda_ocp.hpp"
 #include "robot_models_fixtures.hpp"
 #include "rt_guard.hpp"
@@ -259,8 +260,8 @@ TEST_CASE("build_goal_reaching_models: structure") {
 
 TEST_CASE("build_goal_reaching_models: setup errors") {
   OcpParams raw;
-  CHECK_THROWS_WITH_AS(build_goal_reaching_models(panda(), raw),
-                       doctest::Contains("finalized"), std::invalid_argument);
+  CHECK_THROWS_CONTAINING(build_goal_reaching_models(panda(), raw),
+                          std::invalid_argument, "finalized");
 }
 
 // ---- Ticks ------------------------------------------------------------------

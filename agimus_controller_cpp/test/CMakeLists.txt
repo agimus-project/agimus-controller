@@ -101,6 +101,9 @@ target_compile_definitions(
 )
 target_compile_options(agimus_mpc_fixtures PRIVATE -Wall -Wextra)
 target_link_libraries(test_mpc PRIVATE agimus_mpc_fixtures)
+# test_mpc calls omp_get_thread_limit() itself: link OpenMP explicitly (it
+# only comes through crocoddyl's link interface in some builds).
+target_link_libraries(test_mpc PRIVATE OpenMP::OpenMP_CXX)
 
 # Golden files written by test/golden/generate_golden.py.
 foreach(test_name test_ocp test_ocp_builders test_ocp_params test_warm_start)

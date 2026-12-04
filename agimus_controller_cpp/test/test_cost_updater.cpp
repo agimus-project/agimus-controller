@@ -14,6 +14,7 @@
 #include <stdexcept>
 
 #include "agimus_controller/cost_updater.hpp"
+#include "check_throws.hpp"
 #include "panda_ocp.hpp"
 #include "rt_guard.hpp"
 
@@ -356,22 +357,22 @@ TEST_CASE("CostUpdater: a point of the wrong size is kSizeMismatch") {
 
 TEST_CASE("make_cost_updater: setup errors name the cost") {
   Costs c;
-  CHECK_THROWS_WITH_AS(c.updater(UpdateRule::kState, "nope"),
-                       doctest::Contains("'nope'"), std::invalid_argument);
-  CHECK_THROWS_WITH_AS(c.updater(UpdateRule::kState, "control"),
-                       doctest::Contains("'control'"), std::invalid_argument);
-  CHECK_THROWS_WITH_AS(
+  CHECK_THROWS_CONTAINING(c.updater(UpdateRule::kState, "nope"),
+                          std::invalid_argument, "'nope'");
+  CHECK_THROWS_CONTAINING(c.updater(UpdateRule::kState, "control"),
+                          std::invalid_argument, "'control'");
+  CHECK_THROWS_CONTAINING(
       c.updater(UpdateRule::kFramePlacement, "placement", kLink7),
-      doctest::Contains("'placement'"), std::invalid_argument);
-  CHECK_THROWS_WITH_AS(c.updater(UpdateRule::kState, "state", {}, true),
-                       doctest::Contains("'state'"), std::invalid_argument);
-  CHECK_THROWS_WITH_AS(
+      std::invalid_argument, "'placement'");
+  CHECK_THROWS_CONTAINING(c.updater(UpdateRule::kState, "state", {}, true),
+                          std::invalid_argument, "'state'");
+  CHECK_THROWS_CONTAINING(
       c.updater(UpdateRule::kFramePlacement, "placement", kTcp, true),
-      doctest::Contains("'placement'"), std::invalid_argument);
-  CHECK_THROWS_WITH_AS(c.updater(UpdateRule::kState, "state", kTcp),
-                       doctest::Contains("'state'"), std::invalid_argument);
-  CHECK_THROWS_WITH_AS(c.updater(UpdateRule::kSoftContactForce, "state"),
-                       doctest::Contains("P8"), std::invalid_argument);
+      std::invalid_argument, "'placement'");
+  CHECK_THROWS_CONTAINING(c.updater(UpdateRule::kState, "state", kTcp),
+                          std::invalid_argument, "'state'");
+  CHECK_THROWS_CONTAINING(c.updater(UpdateRule::kSoftContactForce, "state"),
+                          std::invalid_argument, "P8");
 }
 
 // ---- B10: zero weight disables the cost -----------------------------------

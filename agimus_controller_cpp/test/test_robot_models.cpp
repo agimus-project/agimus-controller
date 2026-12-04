@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "agimus_controller/robot_models.hpp"
+#include "check_throws.hpp"
 #include "robot_models_fixtures.hpp"
 
 using agimus_controller::RobotModelParameters;
@@ -56,47 +57,44 @@ TEST_CASE("RobotModelParameters: armature default value") {
 TEST_CASE("RobotModelParameters: mismatched armature size throws") {
   auto params = valid_parameters();
   params.armature = Eigen::Vector2d(0.1, 0.2);
-  CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("armature"),
-                       std::invalid_argument);
+  CHECK_THROWS_CONTAINING(params.finalize(), std::invalid_argument, "armature");
 }
 
 TEST_CASE("RobotModelParameters: invalid URDF throws") {
   auto params = valid_parameters();
   params.robot_urdf_path = "invalid_path";
-  CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("invalid_path"),
-                       std::runtime_error);
+  CHECK_THROWS_CONTAINING(params.finalize(), std::runtime_error,
+                          "invalid_path");
   params.robot_urdf_path = "";  // Neither the XML nor the path.
-  CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("Robot URDF"),
-                       std::invalid_argument);
+  CHECK_THROWS_CONTAINING(params.finalize(), std::invalid_argument,
+                          "Robot URDF");
 }
 
 TEST_CASE("RobotModelParameters: invalid SRDF path throws") {
   auto params = valid_parameters();
   params.srdf_path = "invalid_path";
-  CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("SRDF"),
-                       std::runtime_error);
+  CHECK_THROWS_CONTAINING(params.finalize(), std::runtime_error, "SRDF");
 }
 
 TEST_CASE("RobotModelParameters: invalid URDF meshes directory throws") {
   auto params = valid_parameters();
   params.urdf_meshes_dir = "invalid_path";
-  CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("urdf_meshes_dir"),
-                       std::runtime_error);
+  CHECK_THROWS_CONTAINING(params.finalize(), std::runtime_error,
+                          "urdf_meshes_dir");
 }
 
 TEST_CASE("RobotModelParameters: XML and path both set throws") {
   auto params = valid_parameters();
   params.robot_urdf_xml = "<robot/>";
-  CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("Robot URDF"),
-                       std::invalid_argument);
+  CHECK_THROWS_CONTAINING(params.finalize(), std::invalid_argument,
+                          "Robot URDF");
   params = valid_parameters();
   params.env_urdf_xml = "<robot/>";
-  CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("Environment URDF"),
-                       std::invalid_argument);
+  CHECK_THROWS_CONTAINING(params.finalize(), std::invalid_argument,
+                          "Environment URDF");
   params = valid_parameters();
   params.srdf_xml = "<robot/>";
-  CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("SRDF"),
-                       std::invalid_argument);
+  CHECK_THROWS_CONTAINING(params.finalize(), std::invalid_argument, "SRDF");
 }
 
 // --- TestRobotModelsAgainstExampleRobotData -------------------------------
@@ -136,8 +134,7 @@ TEST_CASE("RobotModels (panda): initial configuration") {
   CHECK_FALSE((moved_q0.robot_model() == explicit_q0.robot_model()));
   // The size is checked against the full model.
   params.q0 = Eigen::VectorXd::Zero(3);
-  CHECK_THROWS_WITH_AS(RobotModels{params}, doctest::Contains("q0"),
-                       std::invalid_argument);
+  CHECK_THROWS_CONTAINING(RobotModels{params}, std::invalid_argument, "q0");
 }
 
 TEST_CASE("RobotModels (panda): load models populates models") {
@@ -158,8 +155,8 @@ TEST_CASE("RobotModels (panda): invalid joint name throws") {
   auto params = panda_params();
   params.moving_joint_names = {"InvalidJoint"};
   params.armature.resize(0);
-  CHECK_THROWS_WITH_AS(RobotModels{params}, doctest::Contains("InvalidJoint"),
-                       std::invalid_argument);
+  CHECK_THROWS_CONTAINING(RobotModels{params}, std::invalid_argument,
+                          "InvalidJoint");
 }
 
 TEST_CASE("RobotModels (panda): armature property") {

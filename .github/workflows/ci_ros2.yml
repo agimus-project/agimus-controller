@@ -7,13 +7,27 @@ on:
 jobs:
   build:
     strategy:
+      # Report every distribution, not only the first failure.
+      fail-fast: false
       matrix:
         env:
-          - {ROS_DISTRO: humble}
-          - {ROS_DISTRO: jazzy}
-          - {ROS_DISTRO: kilted}
-          - {ROS_DISTRO: rolling}
+          # No toml++ package on Ubuntu 22.04: build the pinned release.
+          - ROS_DISTRO: humble
+            ADDITIONAL_DEBS: doctest-dev git
+            BEFORE_BUILD_TARGET_WORKSPACE: >-
+              git clone --depth 1 --branch v3.4.0
+              https://github.com/marzer/tomlplusplus /tmp/tomlplusplus &&
+              cmake -S /tmp/tomlplusplus -B /tmp/tomlplusplus/build
+              -DCMAKE_INSTALL_PREFIX=/usr/local &&
+              cmake --install /tmp/tomlplusplus/build
+          - {ROS_DISTRO: jazzy, ADDITIONAL_DEBS: 'doctest-dev libtomlplusplus-dev'}
+          - {ROS_DISTRO: kilted, ADDITIONAL_DEBS: 'doctest-dev libtomlplusplus-dev'}
+          - {ROS_DISTRO: lyrical, ADDITIONAL_DEBS: 'doctest-dev libtomlplusplus-dev'}
+          - {ROS_DISTRO: rolling, ADDITIONAL_DEBS: 'doctest-dev libtomlplusplus-dev'}
     env:
+      # rosdep keys proposed to ros/rosdistro; installed through ADDITIONAL_DEBS
+      # (or from source on humble) until they exist.
+      ROSDEP_SKIP_KEYS: doctest-dev libtomlplusplus-dev
       UPSTREAM_WORKSPACE: |
         github:agimus-project/agimus-msgs#main
         github:agimus-project/agimus-franka-description#main

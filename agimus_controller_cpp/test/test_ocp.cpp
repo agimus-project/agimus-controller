@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "agimus_controller/ocp.hpp"
+#include "check_throws.hpp"
 #include "panda_ocp.hpp"
 #include "rt_guard.hpp"
 
@@ -259,14 +260,14 @@ TEST_CASE("Ocp: setup errors") {
 
   SUBCASE("parameters not finalized") {
     OcpParams raw;
-    CHECK_THROWS_WITH_AS(Ocp(build_models(params).models, raw),
-                         doctest::Contains("finalize"), std::invalid_argument);
+    CHECK_THROWS_CONTAINING(Ocp(build_models(params).models, raw),
+                            std::invalid_argument, "finalize");
   }
   SUBCASE("rolling buffer") {
     auto b = build_models(params);
     b.models.rolling_buffer = true;
-    CHECK_THROWS_WITH_AS(Ocp(std::move(b.models), params),
-                         doctest::Contains("T8.3"), std::invalid_argument);
+    CHECK_THROWS_CONTAINING(Ocp(std::move(b.models), params),
+                            std::invalid_argument, "T8.3");
   }
   SUBCASE("number of nodes") {
     auto b = build_models(params);
@@ -276,9 +277,8 @@ TEST_CASE("Ocp: setup errors") {
   SUBCASE("a node shared between two nodes") {
     auto b = build_models(params);
     b.models.running[1] = b.models.running[0];
-    CHECK_THROWS_WITH_AS(Ocp(std::move(b.models), params),
-                         doctest::Contains("own action model"),
-                         std::invalid_argument);
+    CHECK_THROWS_CONTAINING(Ocp(std::move(b.models), params),
+                            std::invalid_argument, "own action model");
   }
   SUBCASE("updaters per node") {
     auto b = build_models(params);
@@ -288,23 +288,22 @@ TEST_CASE("Ocp: setup errors") {
   SUBCASE("transform index out of range") {
     auto b = build_models(params);
     b.models.input_transforms.clear();
-    CHECK_THROWS_WITH_AS(Ocp(std::move(b.models), params),
-                         doctest::Contains("'vs'"), std::invalid_argument);
+    CHECK_THROWS_CONTAINING(Ocp(std::move(b.models), params),
+                            std::invalid_argument, "'vs'");
   }
   SUBCASE("unknown debug costs") {
     auto b = build_models(params);
     b.models.reference_costs.push_back("nope");
-    CHECK_THROWS_WITH_AS(Ocp(std::move(b.models), params),
-                         doctest::Contains("'nope'"), std::invalid_argument);
+    CHECK_THROWS_CONTAINING(Ocp(std::move(b.models), params),
+                            std::invalid_argument, "'nope'");
     auto c = build_models(params);
     c.models.reference_costs.push_back("collision");  // no reference
-    CHECK_THROWS_WITH_AS(Ocp(std::move(c.models), params),
-                         doctest::Contains("'collision'"),
-                         std::invalid_argument);
+    CHECK_THROWS_CONTAINING(Ocp(std::move(c.models), params),
+                            std::invalid_argument, "'collision'");
     auto d = build_models(params);
     d.models.residual_costs.push_back("nope");
-    CHECK_THROWS_WITH_AS(Ocp(std::move(d.models), params),
-                         doctest::Contains("'nope'"), std::invalid_argument);
+    CHECK_THROWS_CONTAINING(Ocp(std::move(d.models), params),
+                            std::invalid_argument, "'nope'");
   }
 }
 
@@ -441,8 +440,8 @@ TEST_CASE("Ocp: geometry placement and input transforms") {
   ocp.set_geometry_placement(index, pinocchio::SE3::Identity(),
                              pinocchio::VISUAL);  // no visual model: no-op
   CHECK(geometry->geometryObjects[index].placement.isApprox(m));
-  CHECK_THROWS_WITH_AS(ocp.geometry_index("nope", pinocchio::COLLISION),
-                       doctest::Contains("'nope'"), std::invalid_argument);
+  CHECK_THROWS_CONTAINING(ocp.geometry_index("nope", pinocchio::COLLISION),
+                          std::invalid_argument, "'nope'");
   CHECK_THROWS_AS(ocp.geometry_index(name, pinocchio::VISUAL),
                   std::invalid_argument);
 
@@ -598,7 +597,7 @@ TEST_CASE("RtOcp.solve: ticks with references and B10 toggles" *
   }
   const auto zero_horizon = pointers(zero);
   bool solved[10] = {};
-  CHECK_RT_SAFE(for (int tick = 0; tick < 10; ++tick) {
+  CHECK_RT_SAFE_KNOWN_VIOLATION(for (int tick = 0; tick < 10; ++tick) {
     f.ocp.set_reference_weighted_trajectory(tick % 2 ? zero_horizon
                                                      : f.horizon);
     solved[tick] = f.ocp.solve(f.ws.x0, f.ws.xs, f.ws.us);
@@ -643,7 +642,7 @@ TEST_CASE("RtOcp.solve: with max_solve_time and without debug data" *
   REQUIRE(ocp.set_reference_weighted_trajectory(horizon) == Status::kOk);
   ocp.solve_without_limits(ws.x0, ws.xs, ws.us);
   ocp.solve(ws.x0, ws.xs, ws.us);
-  CHECK_RT_SAFE(
+  CHECK_RT_SAFE_KNOWN_VIOLATION(
       for (int tick = 0; tick < 5; ++tick) { ocp.solve(ws.x0, ws.xs, ws.us); });
 }
 

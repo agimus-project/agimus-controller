@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "agimus_controller/robot_models.hpp"
+#include "check_throws.hpp"
 #include "robot_models_fixtures.hpp"
 
 using agimus_controller::RobotModelParameters;
@@ -49,8 +50,8 @@ TEST_CASE("RobotModels (tiny): explicit collision pairs") {
   CHECK(models.collision_model().collisionPairs.size() == 1);
 
   params.collision_pairs = {{"link1_0", "nothing"}};
-  CHECK_THROWS_WITH_AS(RobotModels{params}, doctest::Contains("nothing"),
-                       std::invalid_argument);
+  CHECK_THROWS_CONTAINING(RobotModels{params}, std::invalid_argument,
+                          "nothing");
 }
 
 TEST_CASE("RobotModels (tiny): self collision filtered by the SRDF XML") {
@@ -86,15 +87,15 @@ TEST_CASE("RobotModels (tiny): environment attachment frame") {
   CHECK(attached.robot_model().nq == 2);
 
   params.robot_attachment_frame = "no_such_frame";
-  CHECK_THROWS_WITH_AS(RobotModels{params}, doctest::Contains("no_such_frame"),
-                       std::invalid_argument);
+  CHECK_THROWS_CONTAINING(RobotModels{params}, std::invalid_argument,
+                          "no_such_frame");
 }
 
 TEST_CASE("RobotModels (tiny): a broken URDF throws") {
   auto params = tiny_params();
   params.robot_urdf_xml = "<robot>";
-  CHECK_THROWS_WITH_AS(RobotModels{params}, doctest::Contains("robot URDF"),
-                       std::invalid_argument);
+  CHECK_THROWS_CONTAINING(RobotModels{params}, std::invalid_argument,
+                          "robot URDF");
 }
 
 // --- TestRobotModelsAgainstFrankaDescription ------------------------------
