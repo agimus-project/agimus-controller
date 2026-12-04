@@ -23,6 +23,7 @@ set(AGIMUS_TESTS
     test_mpc_data
     test_ocp
     test_ocp_builders
+    test_ocp_definition
     test_ocp_params
     test_robot_models
     test_robot_models_more
@@ -113,6 +114,11 @@ foreach(test_name test_ocp test_ocp_builders test_ocp_params test_warm_start)
         PRIVATE AGIMUS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden"
     )
 endforeach()
+
+target_compile_definitions(
+    test_ocp_definition
+    PRIVATE AGIMUS_OCP_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources/ocp"
+)
 
 add_test(
     NAME check_rt_coverage

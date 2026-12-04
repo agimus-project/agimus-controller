@@ -3,6 +3,14 @@
 
   inputs.gepetto.url = "github:gepetto/nix";
 
+  # Not merged yet (loco-3d/crocoddyl-toml PR #2): pinned by commit. Not a
+  # flake input, so that it does not bring a second copy of gepetto/nix: its
+  # own recipe, nix/package.nix, is built with our package set (flakoboros).
+  inputs.crocoddyl-toml = {
+    url = "github:loco-3d/crocoddyl-toml/a10bbfe354e33bb3d7f8e7d1aefe49f38a174069";
+    flake = false;
+  };
+
   # Same as gepetto.lib.mkFlakoboros, plus a perSystem devShell for Python.
   outputs =
     inputs:
@@ -14,6 +22,7 @@
         flakoboros = {
           packages = {
             agimus-controller-cpp = ./agimus_controller_cpp/package.nix;
+            crocoddyl-toml = inputs.crocoddyl-toml + "/nix/package.nix";
           };
           rosOverrideAttrs = {
             agimus-controller = {

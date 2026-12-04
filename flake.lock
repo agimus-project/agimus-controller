@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "crocoddyl-toml": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795879993,
+        "narHash": "sha256-AS7gf1zkUfCDXjdsv3pWlfGteHpWsO6r6c5gDsMqf70=",
+        "owner": "loco-3d",
+        "repo": "crocoddyl-toml",
+        "rev": "a10bbfe354e33bb3d7f8e7d1aefe49f38a174069",
+        "type": "github"
+      },
+      "original": {
+        "owner": "loco-3d",
+        "repo": "crocoddyl-toml",
+        "rev": "a10bbfe354e33bb3d7f8e7d1aefe49f38a174069",
+        "type": "github"
+      }
+    },
     "flake-parts": {
       "inputs": {
         "nixpkgs-lib": "nixpkgs-lib"
@@ -227,6 +244,7 @@
     },
     "root": {
       "inputs": {
+        "crocoddyl-toml": "crocoddyl-toml",
         "gepetto": "gepetto"
       }
     },

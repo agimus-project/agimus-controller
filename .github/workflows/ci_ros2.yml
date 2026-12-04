@@ -25,6 +25,9 @@ jobs:
           - {ROS_DISTRO: lyrical, ADDITIONAL_DEBS: 'doctest-dev libtomlplusplus-dev'}
           - {ROS_DISTRO: rolling, ADDITIONAL_DEBS: 'doctest-dev libtomlplusplus-dev'}
     env:
+      # crocoddyl-toml: PR #2 of loco-3d/crocoddyl-toml, pinned by commit (not
+      # merged); industrial_ci's vcs import checks a commit out. Drop the pin
+      # for #main once merged.
       # rosdep keys proposed to ros/rosdistro; installed through ADDITIONAL_DEBS
       # (or from source on humble) until they exist.
       ROSDEP_SKIP_KEYS: doctest-dev libtomlplusplus-dev
@@ -33,6 +36,7 @@ jobs:
         github:agimus-project/agimus-franka-description#main
         github:agimus-project/colmpc#main
         github:gepetto/example-robot-data#devel
+        github:loco-3d/crocoddyl-toml#a10bbfe354e33bb3d7f8e7d1aefe49f38a174069
         github:machines-in-motion/mim_solvers#devel
     runs-on: ubuntu-latest
     steps:

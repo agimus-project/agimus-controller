@@ -42,6 +42,13 @@ jrl_find_package(
     REQUIRED
     EXPECTED_TARGETS crocoddyl::crocoddyl
 )
+# Exported by jrl-cmakemodules as crocoddyl-toml::crocoddyl-toml.
+jrl_find_package(
+    crocoddyl-toml
+    CONFIG
+    REQUIRED
+    EXPECTED_TARGETS crocoddyl-toml::crocoddyl-toml
+)
 jrl_find_package(
     mim_solvers
     CONFIG
@@ -78,6 +85,7 @@ add_library(
     src/mpc_data.cpp
     src/ocp.cpp
     src/ocp_builders.cpp
+    src/ocp_definition.cpp
     src/ocp_params.cpp
     src/robot_models.cpp
     src/status.cpp
@@ -101,6 +109,7 @@ target_link_libraries(
         Eigen3::Eigen
         coal::coal
         crocoddyl::crocoddyl
+        crocoddyl-toml::crocoddyl-toml
         mim_solvers::mim_solvers
         pinocchio::pinocchio
 )
@@ -115,6 +124,7 @@ jrl_target_headers(
         include/agimus_controller/mpc_data.hpp
         include/agimus_controller/ocp.hpp
         include/agimus_controller/ocp_builders.hpp
+        include/agimus_controller/ocp_definition.hpp
         include/agimus_controller/ocp_params.hpp
         include/agimus_controller/robot_models.hpp
         include/agimus_controller/status.hpp
