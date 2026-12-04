@@ -7,6 +7,7 @@
   doctest,
   eigen,
   example-robot-data,
+  jrl-cmakemodules,
   mim-solvers,
   pinocchio,
   python3,
@@ -21,7 +22,6 @@ stdenv.mkDerivation (finalAttrs: {
     root = ./.;
     fileset = lib.fileset.unions [
       ./CMakeLists.txt
-      ./cmake
       ./include
       ./package.xml
       ./src
@@ -30,6 +30,7 @@ stdenv.mkDerivation (finalAttrs: {
   };
 
   nativeBuildInputs = [ cmake ];
+  buildInputs = [ jrl-cmakemodules ];
   propagatedBuildInputs = [
     coal
     crocoddyl
@@ -47,13 +48,15 @@ stdenv.mkDerivation (finalAttrs: {
   # Configuration B of doc/rt_safety.md: optimised, with debug info and the
   # RT checks (on by default when tests are built).
   cmakeBuildType = "RelWithDebInfo";
-  cmakeFlags = [ (lib.cmakeBool "BUILD_TESTING" finalAttrs.finalPackage.doCheck) ];
-  # A value with a space must go through cmakeFlagsArray.
-  preConfigure = ''
-    cmakeFlagsArray+=("-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O3 -g")
-  '';
+  cmakeFlags = [
+    (lib.cmakeBool "BUILD_TESTING" finalAttrs.finalPackage.doCheck)
+    (lib.cmakeFeature "CMAKE_CXX_FLAGS_RELWITHDEBINFO" "-O3 -g")
+  ];
 
   doCheck = true;
+
+  strictDeps = true;
+  __structuredAttrs = true;
 
   meta = {
     description = "Real-time C++ port of agimus_controller";
