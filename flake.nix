@@ -3,7 +3,7 @@
 
   inputs.gepetto.url = "github:gepetto/nix";
 
-  # Same as gepetto.lib.mkFlakoboros, plus a perSystem devShell for C++.
+  # Same as gepetto.lib.mkFlakoboros, plus a perSystem devShell for Python.
   outputs =
     inputs:
     inputs.gepetto.inputs.flake-parts.lib.mkFlake { inherit inputs; } (
@@ -33,13 +33,10 @@
         perSystem =
           { pkgs, self', ... }:
           {
-            # `nix develop .#cpp`: only what agimus_controller_cpp needs. The
-            # default devShell is the whole ROS stack.
-            devShells.cpp = pkgs.mkShell {
-              inputsFrom = [ self'.packages.agimus-controller-cpp ];
-            };
-            # `nix develop .#py-dev-agimus-controller`: the Python package from source, to
-            # run its tests and generate the C++ golden files (T0.2, T4.1).
+            # `nix develop .#py-dev-agimus-controller`: a shell with the Python
+            # agimus_controller package from source and its Python
+            # dependencies, to run its tests and regenerate the C++ golden
+            # files (agimus_controller_cpp/test/golden).
             devShells.py-dev-agimus-controller = pkgs.mkShell {
               packages = [
                 (pkgs.python3.withPackages (ps: [
