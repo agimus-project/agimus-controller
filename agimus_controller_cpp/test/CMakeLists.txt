@@ -34,6 +34,14 @@ set(AGIMUS_TESTS
     test_trajectory_point
     test_warm_start
 )
+if(AGIMUS_CONTROLLER_WITH_COLMPC)
+    list(
+        APPEND AGIMUS_TESTS
+        test_colmpc_activations
+        test_colmpc_residuals
+        test_ocp_colmpc
+    )
+endif()
 foreach(test_name ${AGIMUS_TESTS})
     add_executable(${test_name} ${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE agimus_rt_test_support)
@@ -79,7 +87,9 @@ set_source_files_properties(panda_ocp.cpp PROPERTIES COMPILE_OPTIONS -DNDEBUG)
 target_link_libraries(agimus_panda_ocp_fixtures PUBLIC agimus_controller_cpp)
 target_compile_definitions(
     agimus_panda_ocp_fixtures
-    PRIVATE AGIMUS_EXAMPLE_ROBOT_DATA_DIR="${AGIMUS_EXAMPLE_ROBOT_DATA_DIR}"
+    PRIVATE
+        AGIMUS_EXAMPLE_ROBOT_DATA_DIR="${AGIMUS_EXAMPLE_ROBOT_DATA_DIR}"
+        AGIMUS_TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources"
 )
 target_compile_options(agimus_panda_ocp_fixtures PRIVATE -Wall -Wextra)
 foreach(
@@ -94,6 +104,28 @@ foreach(
 )
     target_link_libraries(${test_name} PRIVATE agimus_panda_ocp_fixtures)
 endforeach()
+
+# The colmpc tests build colmpc models by hand (colmpc is a private
+# dependency of the library). Fixtures of the type tests: their own
+# translation unit (compile RAM).
+if(AGIMUS_CONTROLLER_WITH_COLMPC)
+    add_library(agimus_colmpc_fixtures STATIC colmpc_fixtures.cpp)
+    target_link_libraries(
+        agimus_colmpc_fixtures
+        PUBLIC agimus_panda_ocp_fixtures doctest::doctest
+    )
+    target_compile_options(agimus_colmpc_fixtures PRIVATE -Wall -Wextra)
+    foreach(test_name test_colmpc_activations test_colmpc_residuals)
+        target_link_libraries(
+            ${test_name}
+            PRIVATE agimus_colmpc_fixtures colmpc::colmpc
+        )
+    endforeach()
+    target_link_libraries(
+        test_ocp_colmpc
+        PRIVATE agimus_panda_ocp_fixtures colmpc::colmpc
+    )
+endif()
 
 # Fixtures of test_mpc (golden set G10a, goal-reaching MPC, unicycle) and the
 # G5 inputs of test_ocp_from_toml and golden sets G6, G8, G10b of

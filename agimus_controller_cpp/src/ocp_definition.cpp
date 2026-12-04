@@ -7,6 +7,10 @@
 #include <initializer_list>
 #include <string_view>
 
+#ifdef AGIMUS_CONTROLLER_WITH_COLMPC
+#include "agimus_controller_cpp/types.hpp"
+#endif
+
 namespace agimus_controller {
 namespace {
 
@@ -17,10 +21,13 @@ using crocoddyl_toml::ModelSpec;
 using crocoddyl_toml::ParseError;
 
 /// Registration point of agimus_controller_cpp's own crocoddyl-toml types
-/// (ocp_files.md, "Types registered"). Idempotent. Nothing yet: the colmpc
-/// types come with P6 and the soft-contact types with P8; call their generated
-/// register_agimus_controller_cpp_types() here.
-void register_agimus_controller_types() {}
+/// (ocp_files.md, "Types registered"): the generated function, idempotent.
+/// Without any of the optional types, there is nothing to register.
+void register_agimus_controller_types() {
+#ifdef AGIMUS_CONTROLLER_WITH_COLMPC
+  agimus_controller_cpp::register_agimus_controller_cpp_types();
+#endif
+}
 
 [[noreturn]] void fail(const Document& doc, const toml::node& node,
                        const KeyPath& path, const std::string& message) {
