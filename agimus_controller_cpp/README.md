@@ -58,14 +58,14 @@ either.
 
 ## Build
 
-Plain CMake; dependencies: pinocchio, crocoddyl, mim_solvers, coal,
+CMake with jrl-cmakemodules (v2); dependencies: pinocchio, crocoddyl, mim_solvers, coal,
 crocoddyl-toml, Eigen, and optionally colmpc and force_feedback_mpc (both
 ON by default). Tests need doctest, example-robot-data and toml++.
 
 ```sh
 nix build .#agimus-controller-cpp -L        # build and all tests
 nix build .#agimus-controller-cpp-rtsan -L  # Rt* tests under RealtimeSanitizer
-nix develop .#cpp                           # shell for a CMake build
+nix develop .#agimus-controller-cpp          # shell for a CMake build
 nix develop .#py-judge                      # Python package, golden files
 ```
 

@@ -11,7 +11,7 @@
     flake = false;
   };
 
-  # Same as gepetto.lib.mkFlakoboros, plus a perSystem devShell for C++.
+  # Same as gepetto.lib.mkFlakoboros, plus a perSystem devShell for Python.
   outputs =
     inputs:
     inputs.gepetto.inputs.flake-parts.lib.mkFlake { inherit inputs; } (
@@ -42,11 +42,6 @@
         perSystem =
           { pkgs, self', ... }:
           {
-            # `nix develop .#cpp`: only what agimus_controller_cpp needs. The
-            # default devShell is the whole ROS stack.
-            devShells.cpp = pkgs.mkShell {
-              inputsFrom = [ self'.packages.agimus-controller-cpp ];
-            };
             # `nix build .#agimus-controller-cpp-rtsan`: the Rt* tests under
             # clang's RealtimeSanitizer (T9.2, doc/rt_safety.md).
             packages.agimus-controller-cpp-rtsan =
@@ -67,8 +62,10 @@
                     runHook postCheck
                   '';
                 });
-            # `nix develop .#py-judge`: the Python package from source, to
-            # run its tests and generate the C++ golden files (T0.2, T4.1).
+            # `nix develop .#py-judge`: a shell with the Python
+            # agimus_controller package from source and its Python
+            # dependencies, to run its tests and regenerate the C++ golden
+            # files (agimus_controller_cpp/test/golden).
             devShells.py-judge = pkgs.mkShell {
               packages = [
                 (pkgs.python3.withPackages (ps: [
