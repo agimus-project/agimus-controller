@@ -102,9 +102,9 @@ OcpParams read_params(const toml::table& tp) {
   return p;
 }
 
-G10a load_g10a() {
+G10a load_g10a(const char* file) {
   const toml::table golden =
-      toml::parse_file(AGIMUS_GOLDEN_DIR "/g10a_mpc_goal_reaching.toml");
+      toml::parse_file(std::string(AGIMUS_GOLDEN_DIR) + "/" + file);
   G10a g;
   g.params = read_params(table(golden, "ocp_params"));
   const toml::table& inputs = table(golden, "inputs");
@@ -191,9 +191,26 @@ G10a load_g10a() {
   return g;
 }
 
-G5Inputs load_g5_inputs() {
+GoldenSolution read_solution(const toml::table& outputs) {
+  GoldenSolution s;
+  s.problem_solved = value<bool>(outputs, "problem_solved");
+  s.iterations = static_cast<int>(value<int64_t>(outputs, "iterations"));
+  s.qp_iterations = static_cast<int>(value<int64_t>(outputs, "qp_iterations"));
+  s.kkt = value<double>(outputs, "kkt");
+  s.xs = to_vectors(array(outputs, "xs"));
+  s.us = to_vectors(array(outputs, "us"));
+  s.K0 = to_matrix(*outputs["K0"].node());
+  return s;
+}
+
+pinocchio::SE3 read_se3(const toml::table& t) {
+  return pinocchio::SE3(to_matrix(*t["rotation"].node()),
+                        to_vector(*t["translation"].node()));
+}
+
+G5Inputs load_g5_inputs(const char* file) {
   const toml::table golden =
-      toml::parse_file(AGIMUS_GOLDEN_DIR "/g5_ocp_goal_reaching.toml");
+      toml::parse_file(std::string(AGIMUS_GOLDEN_DIR) + "/" + file);
   G5Inputs g;
   g.params = read_params(table(golden, "ocp_params"));
   const toml::table& inputs = table(golden, "inputs");
@@ -218,18 +235,85 @@ G5Inputs load_g5_inputs() {
   g.x0 = to_vector(*inputs["x0"].node());
   g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
   g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
+  g.solution = read_solution(table(golden, "outputs"));
+  return g;
+}
+
+G8 load_g8() {
+  const toml::table golden =
+      toml::parse_file(AGIMUS_GOLDEN_DIR "/g8_ocp_visual_servoing.toml");
+  G8 g;
+  g.params = read_params(table(golden, "ocp_params"));
+  const toml::table& inputs = table(golden, "inputs");
+  g.x0 = to_vector(*inputs["x0"].node());
+  g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
+  g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
+  const toml::table& tf = table(inputs, "input_transform");
+  g.world_frame = value<std::string>(tf, "world_frame");
+  g.object_frame = value<std::string>(tf, "object_frame");
+  g.world_T_object = read_se3(table(tf, "pose"));
+
+  const toml::table& ref = table(inputs, "reference");
+  const Eigen::VectorXd q = to_vector(*ref["q"].node());
+  auto point = make_trajectory_point(q.size(), q.size());
+  point.q = q;
+  point.qdot = to_vector(*ref["v"].node());
+  point.robot_effort = to_vector(*ref["tau"].node());
+  point.w_q = to_vector(*ref["w_q"].node());
+  point.w_qdot = to_vector(*ref["w_v"].node());
+  point.w_robot_effort = to_vector(*ref["w_tau"].node());
+  EndEffectorInput ee;
+  ee.frame_name = FrameName(value<std::string>(ref, "ee_frame"));
+  ee.w_pose = to_vector(*ref["w_ee"].node());
+  point.ee_inputs.push_back(ee);
+  const toml::array& poses = array(ref, "object_t_frame");
+  if (poses.size() !=
+      static_cast<std::size_t>(value<int64_t>(ref, "n_points"))) {
+    missing("reference size");
+  }
+  for (const toml::node& pose : poses) {
+    const toml::table* t = pose.as_table();
+    if (t == nullptr) missing("object_t_frame");
+    point.ee_inputs[0].pose = read_se3(*t);
+    g.reference.push_back(point);
+  }
+
+  const toml::table& outputs = table(golden, "outputs");
+  g.solution = read_solution(outputs);
+  g.reference_node1 = read_se3(table(outputs, "reference_node1"));
+  const toml::table& missing_tf = table(golden, "missing_transform");
+  g.missing_transform_exception =
+      value<std::string>(missing_tf, "python_exception");
+  g.reference_zero_weights_node1 =
+      read_se3(table(missing_tf, "reference_zero_weights_node1"));
   return g;
 }
 
 }  // namespace
 
 const G5Inputs& g5_inputs() {
-  static const G5Inputs inputs = load_g5_inputs();
+  static const G5Inputs inputs = load_g5_inputs("g5_ocp_goal_reaching.toml");
   return inputs;
 }
 
+const G5Inputs& g6() {
+  static const G5Inputs golden =
+      load_g5_inputs("g6_ocp_goal_reaching_generic.toml");
+  return golden;
+}
+
+const G8& g8() {
+  static const G8 golden = load_g8();
+  return golden;
+}
+
 const G10a& g10a() {
-  static const G10a golden = load_g10a();
+  static const G10a golden = load_g10a("g10a_mpc_goal_reaching.toml");
+  return golden;
+}
+
+const G10a& g10b() {
+  static const G10a golden = load_g10a("g10b_mpc_goal_reaching_generic.toml");
   return golden;
 }
 
