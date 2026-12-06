@@ -11,15 +11,17 @@ the same source.
 ## What it does
 
 - Reads the joint state (`<joint>/position`, `velocity`, `effort`) from state
-  interfaces. Velocities are smoothed with `joint_velocity_filter_coefficient`,
-  as LFC does.
+  interfaces every cycle of the controller manager. Velocities are smoothed
+  with `joint_velocity_filter_coefficient` at that rate, as LFC does.
 - Takes the references from the `mpc_input` topic (`agimus_msgs/MpcInput`).
-- Solves the OCP in its own thread, an `realtime_tools::AsyncFunctionHandler`
-  thread started with that class's default priority, 50, under `SCHED_FIFO`
-  (the same default in Humble's and Jazzy's realtime_tools). Without rt
+- Starts a solve every `ocp.dt`, in its own thread, a
+  `realtime_tools::AsyncFunctionHandler` thread under `SCHED_FIFO` at
+  `solver_thread_priority` (default 40, below the controller manager's 50, so
+  that its loop preempts a solve on a shared core). Without real-time
   permissions for the user, the thread logs a warning ("Could not enable FIFO
-  RT scheduling policy") and runs at normal priority. The priority is not a
-  parameter yet. The controller manager's loop never waits for a solve.
+  RT scheduling policy") and runs at normal priority, where it no longer
+  yields to the controller manager by priority. `update` never waits for a
+  solve, nor does deactivation.
 - Sends the result to `linear_feedback_controller` (LFC), either on the
   `control` topic (topic mode) or through reference interfaces (chained mode).
 - Has no command interfaces of its own in topic mode: LFC owns the actuators.
@@ -43,9 +45,10 @@ stays valid.
 It sets, for the panda:
 
 - the controller manager entry: the plugin type only;
-- the controller's own section: `update_rate: 100` (the MPC rate,
-  `1 / ocp.dt`) and `is_async: true`. The controller declares both on its node;
-  the controller manager reads only `type` and `params_file` in its section;
+- the controller's own section, with no `update_rate` (the controller runs at
+  the controller manager's rate) and no `is_async` (synchronous, recommended).
+  Both are the controller's own parameters when set; the controller manager
+  reads only `type` and `params_file` in its section;
 - `ocp.definition_file` and the OCP timing (`ocp.dt`, `ocp.dt_factor_n_seq`);
 - `moving_joint_names`, `buffer_capacity`;
 - `joint_velocity_filter_coefficient: 0.9`, the same value as LFC's.
@@ -56,20 +59,22 @@ The same file ends with the chained mode as a commented block.
 
 ## Parameters that changed from the Python node
 
-- `rate` is gone. The MPC rate is the controller manager's `update_rate` of
-  this controller (a parameter of the controller's own section), in both modes,
-  and it must be `1 / ocp.dt` (100 for `ocp.dt: 0.01`). Configure returns ERROR
-  otherwise, also when `update_rate` is unset (0 means the controller manager's
-  rate) or `ocp.dt` is not positive. `update_rate` is an integer, so
-  `1 / ocp.dt` must be one. On Humble, a rate that does not divide the
-  manager's rate is changed to the nearest divisor: pick a `dt` whose inverse
-  divides the manager's rate. Why: the controller has no
-  rate limiter, it triggers a solve whenever `update` runs and the last solve
-  is done, and every solve consumes one reference point of the buffer. At the
-  manager's 1 kHz the reference would play too fast. Both controller managers
-  let a synchronous controller run below their rate. In chained mode the update
-  is synchronous but still runs at `update_rate`; LFC keeps reading the last
-  values written in between.
+- `rate` is gone. The MPC rate is `1 / ocp.dt`: `update` runs at the
+  controller manager's rate and starts a solve every `ocp.dt` (R21). Each solve
+  consumes one reference point of the buffer, so that schedule keeps the
+  reference at its own pace.
+  - A due solve waits while the last one still runs, and starts at the next
+    cycle. One that starts a whole `ocp.dt` late is counted (logged once a
+    second) and the schedule restarts from it: the reference then falls
+    behind by one point.
+  - Leave the controller's `update_rate` unset (0: the controller manager's
+    rate). A non-zero `update_rate` below `1 / ocp.dt` fails at configure,
+    with an error naming both. Configure also fails if `ocp.dt` is not
+    positive.
+  - Humble sets the controller's rate to the manager's only after configure:
+    a manager slower than `1 / ocp.dt` cannot be detected there, and the
+    reference plays slower (the late solves are counted). Jazzy and newer
+    check it at configure.
 - `ocp.definition_yaml_file` is now `ocp.definition_file`, a TOML file.
 - `collision_pairs_names` and `moving_geometries_names` default to `[]` (the
   Python node: `[""]`). Empty entries are ignored. For no pairs, leave
@@ -78,7 +83,8 @@ The same file ends with the chained mode as a commented block.
 - New: `moving_joint_names` (the Python node read LFC's), `q0`, `buffer_capacity`,
   `feedback_gains`, `joint_velocity_filter_coefficient`, `lfc_chained`,
   `lfc_name`, `description_timeout`, `base_state_prefix`,
-  `force_torque_sensor.name` and `force_torque_sensor.frame`.
+  `force_torque_sensor.name`, `force_torque_sensor.frame` and
+  `solver_thread_priority`.
 - `rolling_buffer` comes from the OCP file, not a parameter.
 
 Joint names, in the state and in the `Control` message, always follow the
@@ -88,7 +94,9 @@ reduced model's order, not the order of `moving_joint_names`.
 
 - Configure reads `/robot_description`, `/robot_srdf_description` and, with
   collision pairs or moving geometries, `/environment_description` (transient
-  local). It waits `description_timeout` seconds.
+  local). It waits `description_timeout` seconds. These names are absolute and
+  the reader ignores remappings: a remapped `/robot_description` is not read,
+  and configure fails on the timeout.
 - `buffer_capacity` must hold at least two horizons,
   `ceil(2 * total_time / dt)` points. Configure fails below that. It is not
   checked with `trajectory_buffer: constant`. For the example it is 38. A plain
@@ -97,7 +105,11 @@ reduced model's order, not the order of `moving_joint_names`.
   one horizon plus one point, the controller appends copies of the last point.
 - After start-up, the controller solves and publishes in the same cycle.
 - A second activation without cleanup and configure returns FAILURE. The
-  controller stays inactive; cleanup and configure again.
+  controller stays inactive; cleanup and configure again. Not ERROR: an ERROR
+  goes through `on_error`, which returns SUCCESS by default, and ends in the
+  unconfigured state, not where the error message points.
+- Deactivation returns at once, even during a solve; that solve publishes
+  nothing. Cleanup waits for it.
 - `constant_delay` is rejected with a soft-contact OCP.
 
 ### Free flyer
@@ -108,8 +120,9 @@ reduced model's order, not the order of `moving_joint_names`.
   references, which the estimator fills. Activate this controller in the same
   switch as the estimator. Humble's controller manager restarts an active
   chainable controller to enter chained mode, and that restart counts as a
-  second activation. For the same reason, stopping the estimator alone also
-  deactivates this controller (FAILURE; cleanup and configure to use it again).
+  second activation. Operating rule: on Humble, stopping the estimator alone
+  stops the MPC until cleanup and configure (its restart is refused with
+  FAILURE), while LFC holds the last control it received.
 
 ### Force feedback
 
@@ -131,7 +144,8 @@ Both modes need LFC from the linear_feedback_controller package.
 ### Topic mode
 
 Standard LFC. Load this controller with the example YAML. LFC reads `control`
-and publishes `sensor`. Set `is_async: true` in the controller's section on Jazzy and newer.
+and publishes `sensor`. A synchronous update is recommended; on Jazzy and
+newer `is_async: true` in the controller's section is allowed too.
 
 LFC 4.1.0 on Jazzy never reads its reference interfaces (a regression from
 0186b70). The fix is on the fork branch `topic/jazzy-reference-handles` of
@@ -151,6 +165,13 @@ result there; there is no `control` topic.
 - Make the update synchronous: no `is_async: true`. The solve still runs in the
   controller's own thread. Configure rejects the combination on Jazzy; Humble
   has no async controllers.
+- A result reaches LFC's references in the first cycle after its solve ends.
+- LFC does not publish `sensor` in this mode. The Python trajectory
+  publishers of agimus_controller_ros (`simple_trajectory_publisher.py`,
+  `read_from_bag_trajectory.py`) wait on `sensor` for q0 before sending any
+  `mpc_input`, so with them the MPC never starts. It fails safe: LFC stays on
+  its PD controller. Use topic mode with those scripts, or give them q0
+  another way.
 - LFC's `chainable_controller.reference_prefix` must be empty.
 - Until the first result, `control/stamp` is NaN and LFC stays on its PD
   controller.
