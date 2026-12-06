@@ -45,8 +45,8 @@ controller.
 
 | | Approach | Trade-off |
 |---|---|---|
-| **A (chosen)** | A standalone controller with `is_async: true`: the controller manager runs its `update` in its own thread at the MPC rate. It reads the joint state from state interfaces, receives `mpc_input` through a subscription and a lock-free queue, and publishes LFC's `Control` through a real-time publisher. | One DDS hop to LFC (inside one process, off the 1 kHz loop); LFC unchanged. |
-| B | Chained to LFC: the MPC exports its feedforward and gain as reference interfaces. | No topic hop, but LFC must change (it reads `Control` from a topic only) and the two controllers are coupled. Kept as a later optimisation. |
+| **A (chosen)** | A standalone controller, topic mode; on Jazzy and newer it may run with `is_async: true`, so the controller manager runs its `update` in its own thread at the MPC rate. It reads the joint state from state interfaces, receives `mpc_input` through a subscription and a lock-free queue, and publishes LFC's `Control` through a real-time publisher. | One DDS hop to LFC (inside one process, off the 1 kHz loop); LFC unchanged. |
+| B | Chained to LFC: the MPC exports its feedforward and gain as reference interfaces. | No topic hop, but LFC must change (it reads `Control` from a topic only) and the two controllers are coupled. Built later as an option, `lfc_chained` (Chained mode). |
 | C | A standalone real-time C++ node, outside ros2_control. | Simpler to deploy, but outside the robot's real-time process, against the intent. Dropped. |
 
 The user picked A (2026-12-01). The solver thread is the controller's own
@@ -125,18 +125,23 @@ LFC interfaces it claims, see Chained mode).
 Those of `agimus_controller_parameters.yaml`, same names and meanings, with
 these changes:
 
-- `rate` is gone: the controller manager's per-controller `update_rate` sets
-  the MPC rate, with `is_async: true` in topic mode and `thread_priority`.
+- `rate` is gone: the controller's own `update_rate` parameter sets the MPC
+  rate (a parameter of the controller's section, not of the controller
+  manager's, which reads only `type` and `params_file` there; likewise
+  `is_async`, topic mode only, and `thread_priority`).
   R20: in both modes the MPC rate is the controller's `update_rate`, and it
   must be `1 / ocp.dt`: configure returns ERROR otherwise (an unset rate, 0 =
-  the controller manager's rate, included), naming `update_rate`, `ocp.dt` and
+  the controller manager's rate, included; also a non-positive `ocp.dt`),
+  naming `update_rate`, `ocp.dt` and
   the expected value. The controller has no rate limiter of its own: it
   triggers a solve whenever `update` runs and the last solve is done, and
   `Mpc::run` drops one reference point per solve, so at the manager's 1 kHz the
   reference would play too fast. Both controller managers let a synchronous
   controller run below their rate (Humble 2.54, Jazzy 4.49). In chained mode
   the update is synchronous but still runs at `update_rate`; LFC keeps reading
-  the last values written in between.
+  the last values written in between. `update_rate` is an integer, so `1 / ocp.dt`
+  must be one; on Humble a rate that does not divide the manager's rate is
+  changed to the nearest divisor, so pick a `dt` whose inverse divides it.
   The solve runs in the controller's own `AsyncFunctionHandler` thread, started
   with that class's default priority: 50, `SCHED_FIFO` (the same in Humble's
   and Jazzy's realtime_tools). Without rt permissions the thread logs "Could
