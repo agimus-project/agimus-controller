@@ -78,6 +78,9 @@ struct AgimusControllerTestAccess {
   static std::size_t solve_missed(const AgimusController& c) {
     return c.solve_missed_.load();
   }
+  static bool solving(const AgimusController& c) {
+    return c.solver_.is_trigger_cycle_in_progress();
+  }
   static void set_contact_force(AgimusController& c) { c.set_contact_force(); }
   static Eigen::Vector3d contact_force(const AgimusController& c) {
     return c.state_.contact_force;
@@ -682,6 +685,34 @@ TEST_F(AgimusControllerTest, LateSolveIsCounted) {
   const std::size_t solves = rig.controls.size() - published;
   EXPECT_GT(solves, 0u);
   EXPECT_LT(solves, 100u);
+}
+
+// R22: Humble deactivates in the controller manager's real-time loop, so
+// on_deactivate never waits for a running solve; that solve publishes
+// nothing. on_cleanup joins the solver thread.
+TEST_F(AgimusControllerTest, DeactivateDoesNotWaitForSolve) {
+  // Long solves: all iterations run, the tolerance is never met.
+  Rig rig({rclcpp::Parameter("ocp.max_iter", 1000),
+           rclcpp::Parameter("ocp.termination_tolerance", 0.0)});
+  ASSERT_TRUE(rig.ready) << log_text();
+  rig.feed(0, 3 * kHorizonPoints);
+  ASSERT_TRUE(rig.cycle_until([&] { return !rig.controls.empty(); }, 60s))
+      << log_text();
+  AgimusController& c = *rig.controller;
+  AgimusControllerTestAccess::wait_idle(c);
+  rig.spin_for(200ms);
+  const std::size_t published = rig.controls.size();
+
+  rig.update();
+  ASSERT_TRUE(AgimusControllerTestAccess::solving(c));
+  auto node = rig.controller->get_node();
+  ASSERT_EQ(node->deactivate().id(), State::PRIMARY_STATE_INACTIVE);
+  EXPECT_TRUE(AgimusControllerTestAccess::solving(c))
+      << "on_deactivate waited for the solve";
+  AgimusControllerTestAccess::wait_idle(c);
+  rig.spin_for(300ms);
+  EXPECT_EQ(rig.controls.size(), published);
+  EXPECT_EQ(node->cleanup().id(), State::PRIMARY_STATE_UNCONFIGURED);
 }
 
 TEST_F(AgimusControllerTest, UpdateIsRtSafe) {

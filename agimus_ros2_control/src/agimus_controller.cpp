@@ -619,6 +619,8 @@ CallbackReturn AgimusController::on_configure(
 
 CallbackReturn AgimusController::on_cleanup(
     const rclcpp_lifecycle::State& /*previous_state*/) {
+  // R22: the join on_deactivate skips. Off the real-time loop: a service call.
+  solver_.stop_thread();
   // A running mpc_input callback keeps its own slots alive.
   mpc_input_subscription_.reset();
   diagnostics_timer_.reset();
@@ -681,6 +683,7 @@ CallbackReturn AgimusController::on_activate(
 #endif
   activated_ = true;
   next_solve_ns_ = -1;
+  // Joined by on_cleanup: never running here (R12).
   solver_.start_thread();
   active_ = true;
   return CallbackReturn::SUCCESS;
@@ -688,10 +691,11 @@ CallbackReturn AgimusController::on_activate(
 
 CallbackReturn AgimusController::on_deactivate(
     const rclcpp_lifecycle::State& /*previous_state*/) {
-  // Waits for a running cycle; nothing publishes afterwards.
-  solver_.stop_thread();
-  if (force_feedback_) force_feedback_->sensor.release_interfaces();
+  // R22: never waits for a running solve (Humble deactivates in the
+  // controller manager's real-time loop). That solve hands nothing over
+  // (publish_control); on_cleanup joins the thread.
   active_ = false;
+  if (force_feedback_) force_feedback_->sensor.release_interfaces();
   return CallbackReturn::SUCCESS;
 }
 
@@ -886,7 +890,7 @@ void AgimusController::after_solve(agimus_controller::Status solved) noexcept {
   } else {
     publish_control();
   }
-  if (debug_publisher_) publish_debug();
+  if (debug_publisher_ && active_) publish_debug();
 }
 
 void AgimusController::apply_poses() noexcept {
@@ -940,6 +944,7 @@ void AgimusController::publish_debug() noexcept {
 }
 
 void AgimusController::publish_control() noexcept {
+  if (!active_) return;  // R22: deactivated during the solve
   if (lfc_control_) {
     // In lfc_command_names_' order; the sizes are control_msg_'s, fixed by
     // on_configure.
