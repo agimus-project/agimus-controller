@@ -771,3 +771,20 @@ Consequences for the port:
   v0.0.2 tag, then set the hash and open the PR.
 - CI on PR #2 did not run for ce2b541 and 94b2264: GitHub Actions outage
   (2026-12-02); 9a7346d passed both workflows.
+
+## P11 ros2_control built (stack part 21), 2026-12-06
+- `agimus_ros2_control` done (Tasks 1-12, rulings R1-R19 in the plan's
+  decision ledger, kept in the code repository). The design changes are edited
+  into ros2_control.md, each with its ruling number: chainable on Humble (R1,
+  R14, R15), R10-R13, R16, R17, and the chained mode (R19, LFC fork branches).
+- Gates: `ros-jazzy-agimus-ros2-control` and `ros-humble-agimus-ros2-control`
+  build and pass their tests in nix. The example configuration is configured
+  by a unit test.
+- Known limits: LFC's `chained_control` is on a fork branch with no upstream
+  pull request; LFC applies no staleness limit to a held chained control; a
+  soft-contact OCP is unsupported in chained mode; the solver thread has no
+  priority parameter; the drain deviation (R11) fixes a Python off-by-one, to
+  report upstream.
+- On the robot, by hand, with the user: LFC and this controller in one
+  controller manager; the overrun statistics must show that LFC never misses a
+  cycle because of the MPC. Not done.

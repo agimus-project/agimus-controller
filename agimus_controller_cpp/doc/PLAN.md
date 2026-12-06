@@ -443,6 +443,11 @@ functions in `CPP/src/toml_types/`, tested with doctest. See
 
 The package `agimus_ros2_control` ([ros2_control.md](ros2_control.md)):
 its tasks are in [ros2_control_plan.md](ros2_control_plan.md), stack part 21.
+Built (2026-12-06): the decisions taken while building, with their ruling
+numbers, are in ros2_control.md; the example configuration and the README are
+`agimus_ros2_control/config/agimus_controller.yaml` and
+`agimus_ros2_control/README.md` in the code repository; the ledger entry is
+[P11 ros2_control](ledger.md).
 
 ### P10 Optimization
 

@@ -53,6 +53,11 @@ The user picked A (2026-12-01). The solver thread is the controller's own
 `realtime_tools::AsyncFunctionHandler` (what Jazzy's `is_async` is built on;
 also in Humble's realtime_tools), so the same code runs on Humble and Jazzy+.
 
+As built: the solve always runs in that thread. `is_async: true` on the
+controller (Jazzy and newer; Humble has no async controllers) applies to topic
+mode only. In chained mode the update must be synchronous (R19, see Chained
+mode).
+
 ## Design
 
 ### Package
@@ -61,9 +66,15 @@ also in Humble's realtime_tools), so the same code runs on Humble and Jazzy+.
 `agimus_controller_ros`. ament_cmake. Depends on `agimus_controller_cpp`,
 `controller_interface`, `hardware_interface`, `realtime_tools`,
 `rclcpp_lifecycle`, `pluginlib`, `generate_parameter_library`, `agimus_msgs`,
-`linear_feedback_controller_msgs`, `tf2_ros`, `geometry_msgs`, `std_msgs`.
-Plugin `agimus_ros2_control/AgimusController`
-(`controller_interface::ControllerInterface`, not chainable).
+`linear_feedback_controller_msgs`, `tf2_ros`, `geometry_msgs`, `std_msgs`,
+`force_feedback_mpc` (the soft-contact model whose frame convention the force
+follows; Task 9).
+Plugin `agimus_ros2_control/AgimusController`. On Humble the class is a
+`controller_interface::ChainableControllerInterface` and always exports its 13
+base references (R1, R14; Task 8), with its own plugin file
+(`agimus_ros2_control_humble.xml`, R15). On Jazzy and newer it is a plain
+`controller_interface::ControllerInterface` (it is chainable only through the
+LFC interfaces it claims, see Chained mode).
 
 ### Interfaces and state
 
@@ -74,19 +85,29 @@ Plugin `agimus_ros2_control/AgimusController`
   state as LFC does, not LFC's `sensor` topic).
 - Free flyer (user, 2026-12-02: as LFC): the base pose (7) and twist (6) of
   a floating-base estimator. Jazzy and newer: the estimator's exported state
-  interfaces, read like the joints. Humble: the controller is chainable and
-  exports reference interfaces that the estimator fills, as LFC's. The
-  interface names are parameters.
+  interfaces, read like the joints (`base_state_prefix`). Humble: the
+  controller is chainable and exports the 13 reference interfaces that the
+  estimator fills, as LFC's, whether or not there is a free flyer.
+  - R14: on Humble with a free flyer, activate this controller in the same
+    switch as the estimator. Humble's controller manager restarts an active
+    chainable controller to enter chained mode, and R12 refuses that restart.
+    For the same reason, stopping the estimator alone also deactivates this
+    controller (FAILURE; cleanup and configure to use it again).
 - Soft contact (user, 2026-12-02: force feedback through the same TOML
   file): the measured contact force from force-torque sensor state
-  interfaces, expressed in the contact frame and axes of the OCP file
-  (3 components in 3D, 1 in 1D), into `RobotState::contact_force`.
+  interfaces, into `RobotState::contact_force`. R16: the force is expressed
+  in the soft contact's `ref` frame: `local` means the axes of the contact
+  frame, `local_world_aligned` and `world` mean world axes; a 1D contact uses
+  its `axis` component (soft_contact.cpp). It is the force the environment
+  applies on the robot. An empty `force_torque_sensor.name` with a soft-contact
+  OCP, or an unknown frame, fails at configure; a sensor given with an OCP
+  without soft contact is not claimed (one warning).
   `constant_delay` is rejected with a soft-contact OCP (`Mpc::integrate`
   does not advance the contact force).
   The sensor is read from its state interfaces (user, 2026-12-02) with
   `semantic_components::ForceTorqueSensor(force_torque_sensor.name)`,
   measured in URDF frame `force_torque_sensor.frame`, and rotated into the
-  contact frame with the reduced model's kinematics.
+  soft contact's frame with the reduced model's kinematics.
 - The state processing is copied from LFC
   (`LinearFeedbackControllerRos::read_state_from_references`, loco-3d
   linear-feedback-controller): positions and efforts as read, in
@@ -105,7 +126,12 @@ Those of `agimus_controller_parameters.yaml`, same names and meanings, with
 these changes:
 
 - `rate` is gone: the controller manager's per-controller `update_rate` sets
-  the MPC rate, with `is_async: true` and `thread_priority`.
+  the MPC rate, with `is_async: true` in topic mode and `thread_priority`.
+  The controller has no rate limiter of its own: it triggers a solve whenever
+  `update` runs and the last solve is done.
+  `thread_priority` only reaches a controller manager async update; the
+  solver thread (`AsyncFunctionHandler::init` without a priority) runs at the
+  default priority for now.
 - `ocp.definition_yaml_file` becomes `ocp.definition_file`, a TOML OCP file
   (ocp_files.md; `package://` resolved with ament_index).
 - New:
@@ -113,9 +139,20 @@ these changes:
   - `q0`: the full configuration the locked joints are reduced at (empty:
     neutral). The user's ruling on A2 (#352, 2026-11-27): a YAML parameter;
     following another controller's updates is future work;
-  - `buffer_capacity` (the trajectory buffer's fixed capacity, B9);
+  - `buffer_capacity` (the trajectory buffer's fixed capacity, B9). R17:
+    configure rejects a capacity below `ceil(2 * total_time / dt)`, at least
+    two horizons (38 for goal reaching), with an error naming both values. Not
+    checked in constant buffer mode. A plain `mpc_input` stream needs that
+    capacity;
   - `feedback_gains` (default true): false sends zero Riccati gains to LFC.
-  - `joint_velocity_filter_coefficient`: as LFC's parameter (set both alike).
+  - `joint_velocity_filter_coefficient`: as LFC's parameter (set both alike);
+  - `lfc_chained`, `lfc_name`, `description_timeout`, `base_state_prefix`,
+    `force_torque_sensor.name` and `.frame`.
+- `collision_pairs_names` and `moving_geometries_names` default to `[]`, not
+  the Python `[""]`, and empty entries are ignored (R4). For no pairs, leave
+  the parameter out (R10: an explicit `[""]` is rejected at load by the
+  parameter validation; and a YAML `[]` is not typed by rcl, so it does not
+  load from a file either).
 - `rolling_buffer` comes from the OCP file (`[agimus]`), not a parameter.
 - The OCP comes from the TOML file only (user, 2026-12-02): goal reaching,
   collisions, visual servoing and force feedback are all OCP files
@@ -129,10 +166,11 @@ these changes:
 - `on_init`: declare parameters.
 - `on_configure` (not real-time, may allocate and throw):
   - read parameters;
-  - robot models: the URDF from the controller manager
-    (`get_robot_description()`), the SRDF and the environment URDF from the
-    transient-local topics `/robot_srdf_description` and
-    `/environment_description`, as the Python node does;
+  - robot models: the URDF, the SRDF and the environment URDF from the
+    transient-local topics `/robot_description`, `/robot_srdf_description` and
+    `/environment_description`, as the Python node does (R8). A temporary node
+    with its own executor waits for them, up to `description_timeout`, so the
+    controller manager's executor never blocks (R9);
   - `RobotModels`, `load_ocp_file`, `build_models_from_toml`, `Ocp`,
     `WarmStartShiftPreviousSolution` (force-feedback constructor for a
     soft-contact OCP), `TrajectoryBuffer` (standard: sliding; constant:
@@ -141,9 +179,11 @@ these changes:
     slots, the `Control` message (gain `nu x ndx`, feedforward `nu`,
     initial state), the debug messages, the transform and geometry slots.
 - `on_activate`: nothing heavy (Jazzy may run it inside the controller
-  manager's loop). A second activation after a deactivate fails with an
-  error asking for cleanup and configure: the library has no reset (user
-  ruling), and a stale rolling-buffer id must not survive a restart.
+  manager's loop). A second activation after a deactivate returns FAILURE with a message asking
+  for cleanup and configure (R12): the library has no reset (user ruling), and
+  a stale rolling-buffer id must not survive a restart. FAILURE, not ERROR:
+  ERROR ends in the finalized state, where cleanup is impossible. A missing
+  state interface is also FAILURE.
 - `on_deactivate`: stop publishing.
 
 ### Real-time path
@@ -163,9 +203,15 @@ running). The solver thread does the steps below.
 4. Start-up: until the buffer holds 2 horizons of points, return. Then run
    the Python node's start-up once (`setup_mpc_initial_guess`: references,
    `WarmStartReference`, solve without limits, `update_previous_solution`).
-   It allocates once per activation (the solver; a longer solve).
+   It allocates once per activation (the solver; a longer solve). The same
+   cycle then continues with steps 5 to 7 (R13; the Python node waits for the
+   next tick).
 5. Buffer level as the Python node: below 1.5 horizons warn, below 1 horizon
-   error and append a copy of the last point.
+   error and append a copy of the last point. The drain appends copies of the
+   last point until the buffer holds what `Mpc::run` needs, one full horizon
+   of points plus one (R11). The Python test `len * dt >= total_time` is one
+   point short: `run` would return `kNotEnoughData` forever. A deliberate
+   deviation, to report upstream.
 6. `constant_delay`: publish the previous result first, then integrate the
    state by one step with its first control (`Mpc::integrate`).
 7. `Mpc::run`, then fill and publish `Control` through a
@@ -198,13 +244,36 @@ topics, unchanged behaviour):
   the feedback gain (nu x ndx, row-major), the initial state (LFC's state
   layout) and `control/stamp` (seconds; NaN until the first control, which
   replaces the "joint names not empty" test of the topic). It then neither
-  subscribes to `control` nor publishes `sensor`. A pull request to
-  loco-3d/linear-feedback-controller.
+  subscribes to `control` nor publishes `sensor`. For now it lives on the
+  fork branch `topic/chained-control` of
+  github.com/MaximilienNaveau/linear-feedback-controller; the agimus flake
+  pins commit 72dc8d3. There is no upstream pull request yet.
 - This controller, `lfc_chained`: it claims those interfaces as command
   interfaces and, in `update`, writes the latest complete solver result
   (handed over from the solver thread without a lock) instead of
   publishing `control`. The controller manager orders the chain, so LFC
   reads them in the same cycle.
+
+As built:
+
+- R19: the update must be synchronous (no `is_async: true`). `update` writes
+  the ~127 interfaces while LFC reads them at 1 kHz: off the controller
+  manager's thread that gives a torn control and, on Jazzy, try-lock
+  contention. The write only copies a slot, so it is cheap; the solve stays in
+  the controller's own thread. Configure rejects `lfc_chained` with
+  `is_async: true` on Jazzy; Humble has no async controllers. So the
+  `is_async: true` deployment of approach A is topic mode only.
+- LFC's `chainable_controller.reference_prefix` must be empty.
+- Until the first result, `control/stamp` is NaN and LFC stays on its PD
+  controller. A result is written in full each cycle until one pass is
+  complete; after a failed write the stamp stays NaN and LFC keeps its last
+  control. Known limit: LFC applies no staleness limit, so it holds that
+  control indefinitely.
+- A soft-contact OCP (the state has `2 nv + force_dim` rows) is not supported
+  in chained mode; it fails only at the switch with a generic error.
+- LFC 4.1.0 on Jazzy never reads its reference interfaces (a regression from
+  0186b70). The fix is on the fork branch `topic/jazzy-reference-handles`,
+  which the chained branch includes.
 
 ### Outputs
 
@@ -221,6 +290,8 @@ with `initial_state` the state given to the solver), and with
 - Real time: `update` after start-up runs under the allocation hook of
   `agimus_controller_cpp`'s tests (`CHECK_RT_SAFE`, the solve as a known
   violation).
+- The example configuration `config/agimus_controller.yaml` is configured by a
+  unit test (`ConfiguresFromExampleConfig`), so it cannot rot.
 - Unit and real-time tests run in the nix ROS build (the `ros-jazzy`
   output the CI builds), which gates progress.
 - On the robot, by hand: the controller manager with LFC and this
