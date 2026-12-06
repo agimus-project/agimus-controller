@@ -793,3 +793,27 @@ Consequences for the port:
 - On the robot, by hand, with the user: LFC and this controller in one
   controller manager; the overrun statistics must show that LFC never misses a
   cycle because of the MPC. Not done.
+
+## P11 final review fix wave (stack part 21), 2026-12-06
+- Final whole-branch review: 0 Critical, 5 Important (I1-I5). Rulings
+  R21-R26 (plan's decision ledger) and the fixes, in ros2_control.md:
+  - R21 replaces R20: `update` runs at the controller manager's rate, reads
+    and filters the state every cycle (LFC's filter rate), and starts a solve
+    on an `ocp.dt` schedule (late solves counted, the schedule resynced). In
+    chained mode the result reaches LFC in the first cycle after its solve.
+    Configure rejects only a non-zero `update_rate` below `1 / ocp.dt`;
+    Humble cannot see a manager slower than that (it sets the rate after
+    configure).
+  - R22: `on_deactivate` no longer joins the solver thread (Humble switches in
+    the real-time loop); an atomic `active` stops publishing; `on_cleanup`
+    and the destructor join.
+  - R23: `solver_thread_priority`, read-only, default 40 (below the manager's
+    50).
+  - R24: kilted and rolling dry-run, see the fix report.
+  - R25: chained mode does not start with the Python trajectory publishers
+    (no `sensor` from LFC); documented, not fixed.
+  - R26: R12's rationale corrected (ERROR goes through `on_error` to
+    unconfigured); R14 stated as an operating rule; a remapped
+    `/robot_description` is ignored (R8).
+- Also: a `constant_delay` test, a `catch (...)` in the solver cycle
+  (counted), `on_cleanup` resets the LFC names and the state reader.
