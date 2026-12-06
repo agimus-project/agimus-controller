@@ -23,6 +23,7 @@
   ament-cmake-gmock,
   controller-manager,
   example-robot-data,
+  linear-feedback-controller,
   tf2-eigen,
   writableTmpDirAsHomeHook,
 }:
@@ -78,6 +79,7 @@ buildRosPackage rec {
     ament-cmake-gmock
     controller-manager
     example-robot-data
+    linear-feedback-controller
     tf2-eigen
   ];
   nativeInstallCheckInputs = [ writableTmpDirAsHomeHook ];
