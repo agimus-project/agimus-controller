@@ -646,8 +646,8 @@ CallbackReturn AgimusController::on_activate(
   const auto logger = get_node()->get_logger();
   if (activated_) {
     // The library has no reset: a stale buffer and rolling id would survive.
-    // FAILURE, not ERROR: ERROR ends in the finalized state, where cleanup
-    // is impossible.
+    // FAILURE, not ERROR: ERROR goes through on_error, whose default returns
+    // SUCCESS, and ends unconfigured; FAILURE stays inactive, as asked.
     RCLCPP_ERROR(logger,
                  "on_activate: already activated once; cleanup and configure "
                  "the controller before activating it again.");
