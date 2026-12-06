@@ -611,6 +611,7 @@ CallbackReturn AgimusController::on_configure(
     debug_failed_ = 0;
     lfc_write_failed_ = 0;
     solve_missed_ = 0;
+    solver_exceptions_ = 0;
     RCLCPP_INFO(logger, "Configured. Horizon total time is %f s.",
                 ocp->params().total_time);
   } catch (const std::exception& e) {
@@ -635,6 +636,8 @@ CallbackReturn AgimusController::on_cleanup(
   solve_time_publisher_.reset();
   x0_publisher_.reset();
   debug_publisher_.reset();
+  lfc_command_names_.clear();
+  state_reader_.reset();
   return CallbackReturn::SUCCESS;
 }
 
@@ -797,21 +800,27 @@ void AgimusController::set_contact_force() noexcept {
   state_.contact_force = force;
 }
 
-void AgimusController::solver_cycle() {
-  if (force_feedback_) set_contact_force();
-  // As the Python node, mpc_buffer_size is published every cycle, before the
-  // start-up too.
-  if (!before_solve()) {
+void AgimusController::solver_cycle() noexcept {
+  // Nothing throws today; an exception rethrown in update would deactivate
+  // the chain (Jazzy) or end the process (Humble).
+  try {
+    if (force_feedback_) set_contact_force();
+    // As the Python node, mpc_buffer_size is published every cycle, before
+    // the start-up too.
+    if (!before_solve()) {
+      publish_buffer_size();
+      return;
+    }
+    // The solve: its allocations are the known third-party ones
+    // (agimus_controller_cpp doc/rt_safety.md).
+    const auto start = std::chrono::steady_clock::now();
+    const agimus_controller::Status solved = mpc_->run(state_, state_.time);
+    solve_duration_ = std::chrono::steady_clock::now() - start;
     publish_buffer_size();
-    return;
+    after_solve(solved);
+  } catch (...) {
+    solver_exceptions_.fetch_add(1, std::memory_order_relaxed);
   }
-  // The solve: its allocations are the known third-party ones
-  // (agimus_controller_cpp doc/rt_safety.md).
-  const auto start = std::chrono::steady_clock::now();
-  const agimus_controller::Status solved = mpc_->run(state_, state_.time);
-  solve_duration_ = std::chrono::steady_clock::now() - start;
-  publish_buffer_size();
-  after_solve(solved);
 }
 
 void AgimusController::publish_buffer_size() noexcept {
@@ -1067,6 +1076,9 @@ void AgimusController::log_diagnostics(const InputSlots& slots,
                 "%zu MPC solves started a whole ocp.dt late: the reference "
                 "fell behind",
                 n);
+  }
+  if (const std::size_t n = load(solver_exceptions_)) {
+    RCLCPP_ERROR(logger, "%zu solver cycles ended by an exception", n);
   }
   if (const std::size_t n = load(publish_skipped_)) {
     RCLCPP_WARN(logger, "%zu messages not published: publisher busy", n);
