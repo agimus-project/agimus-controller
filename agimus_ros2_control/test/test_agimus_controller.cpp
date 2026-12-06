@@ -423,6 +423,18 @@ TEST_F(AgimusControllerTest, UpdateRateNotOneOverDtFails) {
   }
 }
 
+TEST_F(AgimusControllerTest, NonPositiveDtFails) {
+  for (const double dt : {0.0, -0.01}) {
+    Descriptions descriptions(true, true);
+    auto controller = make_controller(
+        panda_parameters(kGoalReaching, {rclcpp::Parameter("ocp.dt", dt)}));
+    ASSERT_NE(controller, nullptr);
+    EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_UNCONFIGURED)
+        << "dt " << dt;
+    EXPECT_TRUE(log_has("ocp.dt is")) << log_text();
+  }
+}
+
 TEST_F(AgimusControllerTest, UpdateRateOfAnotherDtConfigures) {
   Descriptions descriptions(true, true);
   auto controller = make_controller(
@@ -443,14 +455,12 @@ TEST_F(AgimusControllerTest, ConfiguresFromExampleConfig) {
       p = rclcpp::Parameter(p.get_name(), kGoalReaching);
     }
   }
-  // The controller manager's entry of the file gives the update rate.
-  const auto cm = rclcpp::parameter_map_from_yaml_file(EXAMPLE_CONFIG)
-                      .at("/controller_manager");
+  // The controller reads update_rate on its own node, from its own section
+  // of the file: the controller manager reads only `type` and `params_file`
+  // there. Unset is 0, which R20 rejects.
   int rate = 0;
-  for (const auto& p : cm) {
-    if (p.get_name() == "agimus_controller.update_rate") {
-      rate = static_cast<int>(p.as_int());
-    }
+  for (const auto& p : parameters) {
+    if (p.get_name() == "update_rate") rate = static_cast<int>(p.as_int());
   }
   auto controller = make_controller(parameters, rate);
   ASSERT_NE(controller, nullptr);
