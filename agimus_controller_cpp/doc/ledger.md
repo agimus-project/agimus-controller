@@ -809,7 +809,10 @@ Consequences for the port:
     and the destructor join.
   - R23: `solver_thread_priority`, read-only, default 40 (below the manager's
     50).
-  - R24: kilted and rolling dry-run, see the fix report.
+  - R24: kilted and rolling unverified. Their dry runs listed no heavy
+    build, but gepetto.cachix misses NARs it advertises, so the kilted build
+    fell back to rebuilding the ROS core locally; stopped. CI matrix
+    unchanged.
   - R25: chained mode does not start with the Python trajectory publishers
     (no `sensor` from LFC); documented, not fixed.
   - R26: R12's rationale corrected (ERROR goes through `on_error` to
@@ -817,3 +820,6 @@ Consequences for the port:
     `/robot_description` is ignored (R8).
 - Also: a `constant_delay` test, a `catch (...)` in the solver cycle
   (counted), `on_cleanup` resets the LFC names and the state reader.
+- 2 GB per translation unit: agimus_controller.cpp peaks at about 3.6 GiB
+  (Jazzy, g++ 15.3, -O3), above the rule. Open: split the crocoddyl and
+  force_feedback_mpc includes into their own translation unit.
