@@ -78,6 +78,11 @@ else()
     )
 endif()
 install(TARGETS agimus_ros2_control LIBRARY DESTINATION lib)
+# The example: its OCP file is the one the tests use.
+install(
+    FILES config/agimus_controller.yaml test/resources/goal_reaching.toml
+    DESTINATION share/${PROJECT_NAME}/config
+)
 
 if(BUILD_TESTING)
     find_package(ament_cmake_gmock REQUIRED)
@@ -132,6 +137,7 @@ if(BUILD_TESTING)
         PRIVATE
             EXAMPLE_ROBOT_DATA_DIR="${EXAMPLE_ROBOT_DATA_DIR}"
             TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/resources"
+            EXAMPLE_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/config/agimus_controller.yaml"
     )
     target_link_libraries(
         test_agimus_controller
