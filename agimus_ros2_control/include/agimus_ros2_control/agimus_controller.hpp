@@ -31,6 +31,7 @@
 #include "agimus_ros2_control/input_slots.hpp"
 #include "agimus_ros2_control/ros_versions.hpp"
 #include "agimus_ros2_control/state_reader.hpp"
+#include "agimus_ros2_control/triple_buffer.hpp"
 #include "controller_interface/chainable_controller_interface.hpp"
 #include "controller_interface/controller_interface.hpp"
 
@@ -66,6 +67,11 @@ struct ForceFeedback {
   /// The force in the sensor frame: staging, as the state.
   Eigen::Vector3d measured = Eigen::Vector3d::Zero();
 };
+
+/// lfc_chained: LFC's control references in their order (LFC's
+/// chained_control parameter): feedforward, feedback gain (row-major),
+/// initial state (LFC's state references), control/stamp.
+using ControlSlot = std::vector<double>;
 
 /// Jazzy+: a plain controller, which reads the free flyer from state
 /// interfaces. Humble: chainable, for the floating-base estimator to fill its
@@ -120,7 +126,11 @@ class AgimusController : public AgimusControllerBase {
   /// Fills the control from the solve and publishes it (constant_delay:
   /// keeps it for the next cycle).
   void after_solve(agimus_controller::Status solved) noexcept;
+  /// The control to LFC: published, or with lfc_chained handed to update.
   void publish_control() noexcept;
+  /// lfc_chained: the latest control into LFC's references, control/stamp
+  /// last.
+  void write_lfc_control() noexcept;
   /// Stages the sensor's force; true without force feedback. False if a
   /// component is unavailable or NaN.
   bool read_force() noexcept;
@@ -153,9 +163,14 @@ class AgimusController : public AgimusControllerBase {
   std::unique_ptr<ForceFeedback> force_feedback_;  // null: no soft contact
   rclcpp::Subscription<agimus_msgs::msg::MpcInput>::SharedPtr
       mpc_input_subscription_;
+  // Null with lfc_chained.
   std::unique_ptr<realtime_tools::RealtimePublisher<
       linear_feedback_controller_msgs::msg::Control>>
       control_publisher_;
+  // lfc_chained: `<lfc_name>/control/...`, and the control from the solver
+  // thread to update. Empty and null otherwise.
+  std::vector<std::string> lfc_command_names_;
+  std::unique_ptr<TripleBuffer<ControlSlot>> lfc_control_;
   rclcpp::TimerBase::SharedPtr diagnostics_timer_;
   // Shared with the callbacks that write into it, as input_slots_.
   std::shared_ptr<PoseSlots> pose_slots_;
@@ -200,6 +215,7 @@ class AgimusController : public AgimusControllerBase {
   std::atomic<std::size_t> state_unread_{0};
   std::atomic<std::size_t> solve_failed_{0};
   std::atomic<std::size_t> debug_failed_{0};
+  std::atomic<std::size_t> lfc_write_failed_{0};
 
   // Last: destroyed first, so that its thread stops before what it uses.
   realtime_tools::AsyncFunctionHandler<controller_interface::return_type>

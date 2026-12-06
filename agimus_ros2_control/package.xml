@@ -30,6 +30,7 @@
   <test_depend>ament_cmake_gmock</test_depend>
   <test_depend>controller_manager</test_depend>
   <test_depend>example-robot-data</test_depend>
+  <test_depend>linear_feedback_controller</test_depend>
   <test_depend>tf2_eigen</test_depend>
 
   <export>

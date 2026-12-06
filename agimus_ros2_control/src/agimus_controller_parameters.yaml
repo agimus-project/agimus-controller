@@ -142,6 +142,16 @@ agimus_ros2_control:
     description: "Coefficient of the exponential filter on the joint velocities, as LFC's parameter (set both alike). 1: no filter."
     validation:
       bounds<>: [0.0, 1.0]
+  lfc_chained:
+    type: bool
+    default_value: false
+    read_only: true
+    description: "Write the control into the reference interfaces of LFC (its chained_control parameter) instead of publishing it on the control topic. LFC's reference_prefix must be empty."
+  lfc_name:
+    type: string
+    default_value: "linear_feedback_controller"
+    read_only: true
+    description: "lfc_chained: name of the LFC controller whose control reference interfaces are claimed."
   description_timeout:
     type: double
     default_value: 5.0

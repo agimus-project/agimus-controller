@@ -128,6 +128,17 @@ std::optional<pinocchio::SE3> look_up_transform(const tf2_ros::Buffer& buffer,
   }
 }
 
+/// Jazzy+: false if the handle stayed busy; Humble: never fails.
+bool set_command(hardware_interface::LoanedCommandInterface& command,
+                 double value) {
+#if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
+  return command.set_value(value);
+#else
+  command.set_value(value);
+  return true;
+#endif
+}
+
 CallbackReturn AgimusController::on_init() {
   try {
     param_listener_ = std::make_shared<ParamListener>(get_node());
@@ -144,7 +155,11 @@ CallbackReturn AgimusController::on_init() {
 
 controller_interface::InterfaceConfiguration
 AgimusController::command_interface_configuration() const {
-  return {controller_interface::interface_configuration_type::NONE, {}};
+  if (lfc_command_names_.empty()) {
+    return {controller_interface::interface_configuration_type::NONE, {}};
+  }
+  return {controller_interface::interface_configuration_type::INDIVIDUAL,
+          lfc_command_names_};
 }
 
 controller_interface::InterfaceConfiguration
@@ -384,14 +399,53 @@ CallbackReturn AgimusController::on_configure(
             });
 
     step = "outputs";
-    // As the Python node: best effort, depth 10.
-    auto publisher =
-        std::make_unique<realtime_tools::RealtimePublisher<Control>>(
-            get_node()->create_publisher<Control>(
-                "control", rclcpp::QoS(10).best_effort()));
-    publisher->lock();
-    publisher->msg_ = control_msg;  // sized: copies never allocate
-    publisher->unlock();
+    decltype(control_publisher_) publisher;
+    std::vector<std::string> lfc_names;
+    std::unique_ptr<TripleBuffer<ControlSlot>> lfc_control;
+    if (params.lfc_chained) {
+      // LFC's names (linear_feedback_controller_ros.cpp,
+      // setup_reference_interface), its joints in the model's order as ours.
+      if (static_cast<std::size_t>(ocp->nu()) != joint_names.size()) {
+        throw std::invalid_argument(
+            "lfc_chained: LFC needs one control per joint, the OCP has " +
+            std::to_string(ocp->nu()) + " for " +
+            std::to_string(joint_names.size()) + " joints");
+      }
+      const std::string control = params.lfc_name + "/control/";
+      for (const auto& j : joint_names) {
+        lfc_names.push_back(control + "feedforward/" + j);
+      }
+      const auto& dims = control_msg.feedback_gain.layout.dim;
+      for (std::uint32_t r = 0; r < dims[0].size; ++r) {
+        for (std::uint32_t c = 0; c < dims[1].size; ++c) {
+          lfc_names.push_back(control + "feedback_gain/" + std::to_string(r) +
+                              "/" + std::to_string(c));
+        }
+      }
+      const auto state = [&](const std::string& name) {
+        lfc_names.push_back(control + "initial_state/" + name);
+      };
+      if (params.free_flyer) {
+        for (std::size_t i = 0; i < 7; ++i) state(kBaseInterfaceNames[i]);
+      }
+      for (const auto& j : joint_names) state(j + "/position");
+      if (params.free_flyer) {
+        for (std::size_t i = 7; i < 13; ++i) state(kBaseInterfaceNames[i]);
+      }
+      for (const auto& j : joint_names) state(j + "/velocity");
+      for (const auto& j : joint_names) state(j + "/effort");
+      lfc_names.push_back(control + "stamp");
+      lfc_control = std::make_unique<TripleBuffer<ControlSlot>>(
+          ControlSlot(lfc_names.size()));
+    } else {
+      // As the Python node: best effort, depth 10.
+      publisher = std::make_unique<realtime_tools::RealtimePublisher<Control>>(
+          get_node()->create_publisher<Control>("control",
+                                                rclcpp::QoS(10).best_effort()));
+      publisher->lock();
+      publisher->msg_ = control_msg;  // sized: copies never allocate
+      publisher->unlock();
+    }
     auto timer = get_node()->create_wall_timer(
         std::chrono::seconds(1),
         [this, input_slots, dropped = std::make_shared<std::size_t>(0)] {
@@ -491,6 +545,8 @@ CallbackReturn AgimusController::on_configure(
     force_feedback_ = std::move(force_feedback);
     mpc_input_subscription_ = std::move(subscription);
     control_publisher_ = std::move(publisher);
+    lfc_command_names_ = std::move(lfc_names);
+    lfc_control_ = std::move(lfc_control);
     diagnostics_timer_ = std::move(timer);
     pose_slots_ = std::move(pose_slots);
     geometry_subscriptions_ = std::move(geometry_subscriptions);
@@ -517,6 +573,7 @@ CallbackReturn AgimusController::on_configure(
     state_unread_ = 0;
     solve_failed_ = 0;
     debug_failed_ = 0;
+    lfc_write_failed_ = 0;
     RCLCPP_INFO(logger, "Configured. Horizon total time is %f s.",
                 ocp->params().total_time);
   } catch (const std::exception& e) {
@@ -560,6 +617,18 @@ CallbackReturn AgimusController::on_activate(
        !force_feedback_->sensor.assign_loaned_state_interfaces(
            state_interfaces_))) {
     RCLCPP_ERROR(logger, "on_activate: a state interface is missing.");
+    return CallbackReturn::FAILURE;
+  }
+  // In lfc_command_names_' order: write_lfc_control relies on it.
+  bool lfc_ok = command_interfaces_.size() == lfc_command_names_.size();
+  for (std::size_t i = 0; lfc_ok && i < command_interfaces_.size(); ++i) {
+    lfc_ok = command_interfaces_[i].get_name() == lfc_command_names_[i];
+  }
+  if (!lfc_ok) {
+    RCLCPP_ERROR(logger,
+                 "on_activate: the control interfaces of %s are missing or "
+                 "out of order.",
+                 params_.lfc_name.c_str());
     return CallbackReturn::FAILURE;
   }
   base_references_ = nullptr;
@@ -614,6 +683,8 @@ controller_interface::return_type AgimusController::update(
 controller_interface::return_type AgimusController::update_and_write_commands(
 #endif
     const rclcpp::Time& time, const rclcpp::Duration& period) {
+  // Before the first result, nothing: LFC stays on its PD controller.
+  if (lfc_control_ && lfc_control_->take()) write_lfc_control();
   // The staging state belongs to the solver thread while a cycle runs.
   if (solver_.is_trigger_cycle_in_progress()) {
     return controller_interface::return_type::OK;
@@ -811,12 +882,58 @@ void AgimusController::publish_debug() noexcept {
 }
 
 void AgimusController::publish_control() noexcept {
+  if (lfc_control_) {
+    // In lfc_command_names_' order; the sizes are control_msg_'s, fixed by
+    // on_configure.
+    const auto& m = control_msg_;
+    const auto& s = m.initial_state;
+    double* out = lfc_control_->back().data();
+    out = std::copy(m.feedforward.data.begin(), m.feedforward.data.end(), out);
+    out = std::copy(m.feedback_gain.data.begin(), m.feedback_gain.data.end(),
+                    out);
+    if (params_.free_flyer) {
+      const auto& p = s.base_pose;
+      for (const double v :
+           {p.position.x, p.position.y, p.position.z, p.orientation.x,
+            p.orientation.y, p.orientation.z, p.orientation.w}) {
+        *out++ = v;
+      }
+    }
+    const auto& js = s.joint_state;
+    out = std::copy(js.position.begin(), js.position.end(), out);
+    if (params_.free_flyer) {
+      const auto& t = s.base_twist;
+      for (const double v : {t.linear.x, t.linear.y, t.linear.z, t.angular.x,
+                             t.angular.y, t.angular.z}) {
+        *out++ = v;
+      }
+    }
+    out = std::copy(js.velocity.begin(), js.velocity.end(), out);
+    out = std::copy(js.effort.begin(), js.effort.end(), out);
+    // The header's stamp, the state's time, in seconds.
+    *out = std::chrono::duration<double>(
+               std::chrono::seconds(m.header.stamp.sec) +
+               std::chrono::nanoseconds(m.header.stamp.nanosec))
+               .count();
+    lfc_control_->publish();
+    return;
+  }
   if (!control_publisher_->trylock()) {
     publish_skipped_.fetch_add(1, std::memory_order_relaxed);
     return;
   }
   control_publisher_->msg_ = control_msg_;
   control_publisher_->unlockAndPublish();
+}
+
+void AgimusController::write_lfc_control() noexcept {
+  // control/stamp, the last name, tells LFC the control is there: last.
+  const ControlSlot& slot = lfc_control_->front();
+  for (std::size_t i = 0; i < slot.size(); ++i) {
+    if (!set_command(command_interfaces_[i], slot[i])) {
+      lfc_write_failed_.fetch_add(1, std::memory_order_relaxed);
+    }
+  }
 }
 
 bool AgimusController::has_horizons(double ratio) const noexcept {
@@ -869,6 +986,9 @@ void AgimusController::log_diagnostics(const InputSlots& slots,
   if (const std::size_t n = load(debug_failed_)) {
     RCLCPP_ERROR(logger, "%zu mpc_debug messages not published: wrong sizes",
                  n);
+  }
+  if (const std::size_t n = load(lfc_write_failed_)) {
+    RCLCPP_ERROR(logger, "%zu control values not written to LFC: busy", n);
   }
   if (const std::size_t n = load(publish_skipped_)) {
     RCLCPP_WARN(logger, "%zu messages not published: publisher busy", n);

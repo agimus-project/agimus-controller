@@ -138,6 +138,28 @@ if(BUILD_TESTING)
         agimus_ros2_control
         agimus_controller_cpp::rt_check
     )
+
+    ament_add_gmock(test_triple_buffer test/test_triple_buffer.cpp)
+    target_link_libraries(test_triple_buffer agimus_ros2_control)
+
+    # A controller manager with LFC (chained_control) and its
+    # JointStateEstimator, loaded by pluginlib: run after install, as
+    # test_load_agimus_controller.
+    ament_add_gmock(test_chained_lfc test/test_chained_lfc.cpp TIMEOUT 300)
+    target_compile_definitions(
+        test_chained_lfc
+        PRIVATE
+            EXAMPLE_ROBOT_DATA_DIR="${EXAMPLE_ROBOT_DATA_DIR}"
+            TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/resources"
+    )
+    target_link_libraries(
+        test_chained_lfc
+        agimus_ros2_control
+        agimus_controller_cpp::rt_check
+        controller_manager::controller_manager
+    )
+    # Its descriptions and mpc_input would reach test_agimus_controller.
+    set_tests_properties(test_chained_lfc PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 ament_package()
