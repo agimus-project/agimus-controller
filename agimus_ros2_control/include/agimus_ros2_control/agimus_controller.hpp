@@ -119,8 +119,9 @@ class AgimusController : public AgimusControllerBase {
  private:
   friend struct AgimusControllerTestAccess;  // test_agimus_controller.cpp
 
-  /// The solver thread's cycle: before_solve, Mpc::run, after_solve.
-  void solver_cycle();
+  /// The solver thread's cycle: before_solve, Mpc::run, after_solve. An
+  /// exception is counted, never thrown to the controller manager.
+  void solver_cycle() noexcept;
   /// Drains the inputs into the buffer, starts the MPC once, keeps the buffer
   /// level as the Python node and, with constant_delay, publishes the
   /// previous result and integrates the state. False: no solve this cycle.
@@ -227,6 +228,7 @@ class AgimusController : public AgimusControllerBase {
   std::atomic<std::size_t> debug_failed_{0};
   std::atomic<std::size_t> lfc_write_failed_{0};
   std::atomic<std::size_t> solve_missed_{0};
+  std::atomic<std::size_t> solver_exceptions_{0};
 
   // Last: destroyed first, so that its thread stops before what it uses.
   realtime_tools::AsyncFunctionHandler<controller_interface::return_type>
