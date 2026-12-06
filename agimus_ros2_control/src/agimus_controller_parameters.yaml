@@ -146,7 +146,7 @@ agimus_ros2_control:
     type: bool
     default_value: false
     read_only: true
-    description: "Write the control into the reference interfaces of LFC (its chained_control parameter) instead of publishing it on the control topic. LFC's reference_prefix must be empty."
+    description: "Write the control into the reference interfaces of LFC (its chained_control parameter) instead of publishing it on the control topic. Needs a synchronous update (is_async false): configure fails otherwise, since LFC would read a control torn between two results. LFC's reference_prefix must be empty."
   lfc_name:
     type: string
     default_value: "linear_feedback_controller"

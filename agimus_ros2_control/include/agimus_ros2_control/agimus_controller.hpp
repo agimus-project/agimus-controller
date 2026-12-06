@@ -128,9 +128,9 @@ class AgimusController : public AgimusControllerBase {
   void after_solve(agimus_controller::Status solved) noexcept;
   /// The control to LFC: published, or with lfc_chained handed to update.
   void publish_control() noexcept;
-  /// lfc_chained: the latest control into LFC's references, control/stamp
-  /// last.
-  void write_lfc_control() noexcept;
+  /// lfc_chained: front() into LFC's references, control/stamp NaN first and
+  /// set last. False, the stamp left NaN, if a write failed.
+  bool write_lfc_control() noexcept;
   /// Stages the sensor's force; true without force feedback. False if a
   /// component is unavailable or NaN.
   bool read_force() noexcept;
@@ -171,6 +171,7 @@ class AgimusController : public AgimusControllerBase {
   // thread to update. Empty and null otherwise.
   std::vector<std::string> lfc_command_names_;
   std::unique_ptr<TripleBuffer<ControlSlot>> lfc_control_;
+  bool lfc_pending_ = false;  // front() not completely written yet
   rclcpp::TimerBase::SharedPtr diagnostics_timer_;
   // Shared with the callbacks that write into it, as input_slots_.
   std::shared_ptr<PoseSlots> pose_slots_;
