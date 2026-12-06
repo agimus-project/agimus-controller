@@ -78,6 +78,7 @@ struct AgimusControllerTestAccess {
   static std::size_t solve_missed(const AgimusController& c) {
     return c.solve_missed_.load();
   }
+  static bool started(const AgimusController& c) { return c.started_.load(); }
   static bool solving(const AgimusController& c) {
     return c.solver_.is_trigger_cycle_in_progress();
   }
@@ -713,6 +714,70 @@ TEST_F(AgimusControllerTest, DeactivateDoesNotWaitForSolve) {
   rig.spin_for(300ms);
   EXPECT_EQ(rig.controls.size(), published);
   EXPECT_EQ(node->cleanup().id(), State::PRIMARY_STATE_UNCONFIGURED);
+}
+
+// constant_delay (the Python node's delay compensation): each result is
+// published one solver cycle late, and the next solve starts from the state
+// integrated by one step with the held result's first control.
+TEST_F(AgimusControllerTest, ConstantDelayPublishesOneCycleLate) {
+  Rig rig({rclcpp::Parameter("constant_delay", true)});
+  ASSERT_TRUE(rig.ready) << log_text();
+  AgimusController& c = *rig.controller;
+  rig.feed(0, 3 * kHorizonPoints);
+  // Up to the start-up and the first solve, which publishes nothing.
+  ASSERT_TRUE(rig.cycle_until(
+      [&] {
+        AgimusControllerTestAccess::wait_idle(c);
+        return AgimusControllerTestAccess::started(c);
+      },
+      30s))
+      << log_text();
+  rig.spin_for(200ms);
+  EXPECT_TRUE(rig.controls.empty());
+  for (const std::size_t n : {1u, 2u}) {
+    rig.update();
+    AgimusControllerTestAccess::wait_idle(c);
+    rig.spin_for(200ms);
+    ASSERT_EQ(rig.controls.size(), n) << log_text();
+  }
+
+  ReferenceMpc ref = make_reference_mpc();
+  const pinocchio::Model& model = ref.models->robot_model();
+  auto point = agimus_controller::make_trajectory_point(model.nq, model.nv);
+  for (int k = 0; k < 3 * kHorizonPoints; ++k) {
+    ASSERT_EQ(agimus_ros2_control::mpc_input_to_point(moving_target_input(k),
+                                                      0ns, point),
+              Status::kOk);
+    ASSERT_EQ(ref.mpc->push_back(point), Status::kOk);
+  }
+  auto state = agimus_controller::make_robot_state(model.nq, model.nv);
+  state.q = Eigen::Map<const Eigen::VectorXd>(kQ.data(), kJoints);
+  state.v = Eigen::Map<const Eigen::VectorXd>(kV.data(), kJoints);
+  agimus_controller::start_up(*ref.mpc, *ref.warm_start, state, model);
+  const auto expect_control = [&](const Control& control) {
+    const auto& results = ref.mpc->ocp().results();
+    const Eigen::MatrixXd& K = results.riccati_gains[0];
+    const Eigen::VectorXd& ff = results.feed_forward_terms[0];
+    std::vector<double> gain(static_cast<std::size_t>(K.size()));
+    Eigen::Map<
+        Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>>(
+        gain.data(), K.rows(), K.cols()) = K;
+    EXPECT_EQ(control.feedback_gain.data, gain);
+    EXPECT_EQ(control.feedforward.data,
+              std::vector<double>(ff.data(), ff.data() + ff.size()));
+    EXPECT_EQ(control.initial_state.joint_state.position,
+              std::vector<double>(state.q.data(), state.q.data() + kJoints));
+    EXPECT_EQ(control.initial_state.joint_state.velocity,
+              std::vector<double>(state.v.data(), state.v.data() + kJoints));
+  };
+  // The first result: the measured state, published one cycle late.
+  ASSERT_EQ(ref.mpc->run(state, 0ns), Status::kOk);
+  expect_control(rig.controls[0]);
+  // The second: from the state integrated with the first's control.
+  const Eigen::VectorXd first = ref.mpc->ocp().results().feed_forward_terms[0];
+  ASSERT_EQ(ref.mpc->integrate(state, first), Status::kOk);
+  ASSERT_EQ(ref.mpc->run(state, state.time), Status::kOk);
+  expect_control(rig.controls[1]);
 }
 
 TEST_F(AgimusControllerTest, UpdateIsRtSafe) {
