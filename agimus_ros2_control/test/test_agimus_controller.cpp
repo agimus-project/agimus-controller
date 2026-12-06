@@ -453,6 +453,22 @@ TEST_F(AgimusControllerTest, BufferCapacityOfTwoHorizonsConfigures) {
       << log_text();
 }
 
+// R19: an asynchronous update would hand LFC a control torn between two
+// results.
+TEST_F(AgimusControllerTest, ChainedNeedsSynchronousUpdate) {
+#if !CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
+  GTEST_SKIP() << "Humble has no asynchronous controllers";
+#endif
+  Descriptions descriptions(true, true);
+  auto controller = make_controller(
+      panda_parameters(kGoalReaching, {rclcpp::Parameter("lfc_chained", true),
+                                       rclcpp::Parameter("is_async", true)}));
+  ASSERT_NE(controller, nullptr);
+  EXPECT_NE(controller->configure().id(), State::PRIMARY_STATE_INACTIVE);
+  EXPECT_THAT(log_text(), ::testing::HasSubstr("lfc_chained"));
+  EXPECT_THAT(log_text(), ::testing::HasSubstr("is_async"));
+}
+
 TEST_F(AgimusControllerTest, PublishesSameControlAsMpc) {
   Rig rig;
   ASSERT_TRUE(rig.ready) << log_text();

@@ -185,6 +185,18 @@ CallbackReturn AgimusController::on_configure(
   const char* step = "parameters";
   try {
     const Params params = param_listener_->get_params();
+    bool is_async = false;
+#if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
+    is_async = AgimusControllerBase::is_async();  // Humble: always synchronous
+#endif
+    if (params.lfc_chained && is_async) {
+      // R19: update would write while LFC reads, a control torn between two
+      // results.
+      RCLCPP_ERROR(logger,
+                   "on_configure: lfc_chained needs a synchronous update: set "
+                   "is_async to false");
+      return CallbackReturn::ERROR;
+    }
     const std::vector<std::string> pair_names =
         non_empty(params.collision_pairs_names);
     const bool needs_environment =
@@ -547,6 +559,7 @@ CallbackReturn AgimusController::on_configure(
     control_publisher_ = std::move(publisher);
     lfc_command_names_ = std::move(lfc_names);
     lfc_control_ = std::move(lfc_control);
+    lfc_pending_ = false;
     diagnostics_timer_ = std::move(timer);
     pose_slots_ = std::move(pose_slots);
     geometry_subscriptions_ = std::move(geometry_subscriptions);
@@ -684,7 +697,11 @@ controller_interface::return_type AgimusController::update_and_write_commands(
 #endif
     const rclcpp::Time& time, const rclcpp::Duration& period) {
   // Before the first result, nothing: LFC stays on its PD controller.
-  if (lfc_control_ && lfc_control_->take()) write_lfc_control();
+  if (lfc_control_) {
+    if (lfc_control_->take()) lfc_pending_ = true;
+    // Again each cycle until one complete pass.
+    if (lfc_pending_) lfc_pending_ = !write_lfc_control();
+  }
   // The staging state belongs to the solver thread while a cycle runs.
   if (solver_.is_trigger_cycle_in_progress()) {
     return controller_interface::return_type::OK;
@@ -926,14 +943,19 @@ void AgimusController::publish_control() noexcept {
   control_publisher_->unlockAndPublish();
 }
 
-void AgimusController::write_lfc_control() noexcept {
-  // control/stamp, the last name, tells LFC the control is there: last.
+bool AgimusController::write_lfc_control() noexcept {
+  // control/stamp, the last name: while it is NaN, LFC keeps the control it
+  // read last, so it never reads this one half written.
   const ControlSlot& slot = lfc_control_->front();
-  for (std::size_t i = 0; i < slot.size(); ++i) {
-    if (!set_command(command_interfaces_[i], slot[i])) {
-      lfc_write_failed_.fetch_add(1, std::memory_order_relaxed);
-    }
+  const std::size_t stamp = slot.size() - 1;
+  bool ok = set_command(command_interfaces_[stamp],
+                        std::numeric_limits<double>::quiet_NaN());
+  for (std::size_t i = 0; ok && i < stamp; ++i) {
+    ok = set_command(command_interfaces_[i], slot[i]);
   }
+  ok = ok && set_command(command_interfaces_[stamp], slot[stamp]);
+  if (!ok) lfc_write_failed_.fetch_add(1, std::memory_order_relaxed);
+  return ok;
 }
 
 bool AgimusController::has_horizons(double ratio) const noexcept {
@@ -988,7 +1010,8 @@ void AgimusController::log_diagnostics(const InputSlots& slots,
                  n);
   }
   if (const std::size_t n = load(lfc_write_failed_)) {
-    RCLCPP_ERROR(logger, "%zu control values not written to LFC: busy", n);
+    RCLCPP_ERROR(logger, "%zu cycles without the control written to LFC: busy",
+                 n);
   }
   if (const std::size_t n = load(publish_skipped_)) {
     RCLCPP_WARN(logger, "%zu messages not published: publisher busy", n);
