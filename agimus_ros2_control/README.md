@@ -42,8 +42,10 @@ stays valid.
 
 It sets, for the panda:
 
-- the controller manager entry: the plugin type, `update_rate: 100` (the MPC
-  rate, `1 / ocp.dt`), `is_async: true`;
+- the controller manager entry: the plugin type only;
+- the controller's own section: `update_rate: 100` (the MPC rate,
+  `1 / ocp.dt`) and `is_async: true`. The controller declares both on its node;
+  the controller manager reads only `type` and `params_file` in its section;
 - `ocp.definition_file` and the OCP timing (`ocp.dt`, `ocp.dt_factor_n_seq`);
 - `moving_joint_names`, `buffer_capacity`;
 - `joint_velocity_filter_coefficient: 0.9`, the same value as LFC's.
@@ -55,9 +57,13 @@ The same file ends with the chained mode as a commented block.
 ## Parameters that changed from the Python node
 
 - `rate` is gone. The MPC rate is the controller manager's `update_rate` of
-  this controller, in both modes, and it must be `1 / ocp.dt` (100 for
-  `ocp.dt: 0.01`). Configure returns ERROR otherwise, also when `update_rate`
-  is unset (0 means the controller manager's rate). Why: the controller has no
+  this controller (a parameter of the controller's own section), in both modes,
+  and it must be `1 / ocp.dt` (100 for `ocp.dt: 0.01`). Configure returns ERROR
+  otherwise, also when `update_rate` is unset (0 means the controller manager's
+  rate) or `ocp.dt` is not positive. `update_rate` is an integer, so
+  `1 / ocp.dt` must be one. On Humble, a rate that does not divide the
+  manager's rate is changed to the nearest divisor: pick a `dt` whose inverse
+  divides the manager's rate. Why: the controller has no
   rate limiter, it triggers a solve whenever `update` runs and the last solve
   is done, and every solve consumes one reference point of the buffer. At the
   manager's 1 kHz the reference would play too fast. Both controller managers
@@ -125,7 +131,7 @@ Both modes need LFC from the linear_feedback_controller package.
 ### Topic mode
 
 Standard LFC. Load this controller with the example YAML. LFC reads `control`
-and publishes `sensor`. Use `is_async: true` on Jazzy and newer.
+and publishes `sensor`. Set `is_async: true` in the controller's section on Jazzy and newer.
 
 LFC 4.1.0 on Jazzy never reads its reference interfaces (a regression from
 0186b70). The fix is on the fork branch `topic/jazzy-reference-handles` of

@@ -12,7 +12,6 @@
 #include <agimus_controller/robot_models.hpp>
 #include <agimus_controller/warm_start.hpp>
 #include <agimus_msgs/msg/mpc_input.hpp>
-#include <algorithm>
 #include <array>
 #include <cstdarg>
 #include <cstdio>

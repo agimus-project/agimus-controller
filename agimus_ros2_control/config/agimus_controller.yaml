@@ -5,18 +5,20 @@
 # The controller manager's own parameters (the other controllers, hardware)
 # are the robot's; only the agimus entries are shown. Parameters not set here
 # keep the defaults of src/agimus_controller_parameters.yaml.
+# The controller manager reads only `type` (and `params_file`) in its own
+# section; update_rate and is_async are the controller's parameters.
 controller_manager:
   ros__parameters:
     agimus_controller:
       type: agimus_ros2_control/AgimusController
-      # The MPC rate, 1 / ocp.dt (R20: one reference point is used per solve;
-      # configure fails otherwise).
-      update_rate: 100
-      # Jazzy and newer only; Humble has no async controllers and ignores it.
-      is_async: true
 
 agimus_controller:
   ros__parameters:
+    # The MPC rate, 1 / ocp.dt, an integer (one reference point is used per
+    # solve; configure fails otherwise).
+    update_rate: 100
+    # Jazzy and newer only; Humble has no async controllers and ignores it.
+    is_async: true
     ocp:
       definition_file: package://agimus_ros2_control/config/goal_reaching.toml
       dt: 0.01
@@ -42,24 +44,15 @@ agimus_controller:
 
 # Chained mode: LFC reads the control through reference interfaces, no
 # `control` topic. Needs LFC with `chained_control` (see README.md).
+# Not a second copy of the sections above: change them as follows.
 #
-# controller_manager:
-#   ros__parameters:
-#     agimus_controller:
-#       type: agimus_ros2_control/AgimusController
-#       # Synchronous update: no is_async (Jazzy rejects it at configure).
-#       # Still 1 / ocp.dt: one reference point is used per solve; without
-#       # it the update runs at the manager's rate and configure fails.
-#       update_rate: 100
-#
-# linear_feedback_controller:
-#   ros__parameters:
+# - In the agimus_controller section: delete `is_async` (the update must be
+#   synchronous; Jazzy rejects it at configure), keep `update_rate: 100` (still
+#   1 / ocp.dt: one reference point is used per solve), and add
+#     lfc_chained: true
+#     lfc_name: linear_feedback_controller
+# - Add to LFC's own section (the linear_feedback_controller entry of the
+#   robot's file):
 #     chained_control: true
 #     chainable_controller:
 #       reference_prefix: ""   # must be empty
-#
-# agimus_controller:
-#   ros__parameters:
-#     lfc_chained: true
-#     lfc_name: linear_feedback_controller
-#     # ... and the same agimus parameters as above.

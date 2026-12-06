@@ -200,6 +200,11 @@ CallbackReturn AgimusController::on_configure(
     // R20: Mpc::run drops one reference point per solve and update triggers a
     // solve whenever the solver is idle: the rate must be 1 / ocp.dt. 0 means
     // the controller manager's rate.
+    if (!(params.ocp.dt > 0.0) || !std::isfinite(params.ocp.dt)) {
+      RCLCPP_ERROR(logger, "on_configure: ocp.dt is %g: it must be positive",
+                   params.ocp.dt);
+      return CallbackReturn::ERROR;
+    }
     const long expected_rate = std::lround(1.0 / params.ocp.dt);
     if (static_cast<long>(get_update_rate()) != expected_rate) {
       RCLCPP_ERROR(logger,
