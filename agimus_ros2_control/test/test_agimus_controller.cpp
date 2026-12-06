@@ -136,10 +136,15 @@ std::vector<rclcpp::Parameter> panda_parameters(
 }
 
 /// The controller, initialized outside a controller manager (init differs
-/// between Humble and Jazzy). nullptr if init fails.
+/// between Humble and Jazzy). nullptr if init fails. `update_rate` is the
+/// controller's, as the controller manager would set it (R20: 1 / ocp.dt).
 std::unique_ptr<AgimusController> make_controller(
-    const std::vector<rclcpp::Parameter>& parameters) {
+    std::vector<rclcpp::Parameter> parameters, int update_rate = 100) {
   auto controller = std::make_unique<AgimusController>();
+#if !CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
+  // Humble's init reads the `update_rate` parameter.
+  parameters.emplace_back("update_rate", update_rate);
+#endif
   // As the controller manager.
   const auto options =
       rclcpp::NodeOptions()
@@ -149,8 +154,11 @@ std::unique_ptr<AgimusController> make_controller(
 #if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
   controller_interface::ControllerInterfaceParams params;
   params.controller_name = "test_agimus";
-  params.update_rate = 100;
-  params.controller_manager_update_rate = 100;
+  params.update_rate = update_rate;
+  // Jazzy clamps the controller's rate to the manager's, and an unset one
+  // (0) is the manager's: 1 kHz, as on the robot.
+  params.controller_manager_update_rate =
+      update_rate == 0 ? 1000 : std::max(100, update_rate);
   params.node_options = options;
   const auto ret = controller->init(params);
 #else
@@ -400,6 +408,30 @@ TEST_F(AgimusControllerTest, ConfiguresOnPanda) {
       << log_text();
 }
 
+// R20: Mpc::run drops one reference point per solve, so the MPC must run at
+// 1 / ocp.dt. Unset (0: the controller manager's rate) or wrong is an error.
+TEST_F(AgimusControllerTest, UpdateRateNotOneOverDtFails) {
+  for (const int rate : {0, 50, 1000}) {
+    Descriptions descriptions(true, true);
+    auto controller = make_controller(panda_parameters(kGoalReaching), rate);
+    ASSERT_NE(controller, nullptr);
+    EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_UNCONFIGURED)
+        << "rate " << rate;
+    EXPECT_TRUE(log_has("update_rate") && log_has("ocp.dt") &&
+                log_has("expected 100"))
+        << log_text();
+  }
+}
+
+TEST_F(AgimusControllerTest, UpdateRateOfAnotherDtConfigures) {
+  Descriptions descriptions(true, true);
+  auto controller = make_controller(
+      panda_parameters(kGoalReaching, {rclcpp::Parameter("ocp.dt", 0.02)}), 50);
+  ASSERT_NE(controller, nullptr);
+  EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_INACTIVE)
+      << log_text();
+}
+
 // The example configuration (config/agimus_controller.yaml) configures: it
 // cannot rot. Only the OCP file path differs (package:// needs an install).
 TEST_F(AgimusControllerTest, ConfiguresFromExampleConfig) {
@@ -411,7 +443,16 @@ TEST_F(AgimusControllerTest, ConfiguresFromExampleConfig) {
       p = rclcpp::Parameter(p.get_name(), kGoalReaching);
     }
   }
-  auto controller = make_controller(parameters);
+  // The controller manager's entry of the file gives the update rate.
+  const auto cm = rclcpp::parameter_map_from_yaml_file(EXAMPLE_CONFIG)
+                      .at("/controller_manager");
+  int rate = 0;
+  for (const auto& p : cm) {
+    if (p.get_name() == "agimus_controller.update_rate") {
+      rate = static_cast<int>(p.as_int());
+    }
+  }
+  auto controller = make_controller(parameters, rate);
   ASSERT_NE(controller, nullptr);
   EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_INACTIVE)
       << log_text();

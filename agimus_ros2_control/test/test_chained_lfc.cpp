@@ -139,7 +139,8 @@ std::string parameters_yaml() {
          list("", "/effort") + "\n" + kEstimator +
          ":\n  ros__parameters:\n    state_interfaces: [" + estimator_states +
          "]\n    command_interfaces: [" + estimator_commands + "]\n" + kAgimus +
-         ":\n  ros__parameters:\n    ocp:\n      definition_file: " +
+         ":\n  ros__parameters:\n    update_rate: 100\n    ocp:\n"
+         "      definition_file: " +
          kGoalReaching +
          "\n      max_solve_time: " + std::to_string(kMaxSolveTime) +
          "\n    moving_joint_names: " + list("", "") +

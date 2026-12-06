@@ -197,6 +197,18 @@ CallbackReturn AgimusController::on_configure(
                    "is_async to false");
       return CallbackReturn::ERROR;
     }
+    // R20: Mpc::run drops one reference point per solve and update triggers a
+    // solve whenever the solver is idle: the rate must be 1 / ocp.dt. 0 means
+    // the controller manager's rate.
+    const long expected_rate = std::lround(1.0 / params.ocp.dt);
+    if (static_cast<long>(get_update_rate()) != expected_rate) {
+      RCLCPP_ERROR(logger,
+                   "on_configure: update_rate is %u, but ocp.dt is %g: the MPC "
+                   "must run at 1 / ocp.dt, expected %ld (0 is the controller "
+                   "manager's rate)",
+                   get_update_rate(), params.ocp.dt, expected_rate);
+      return CallbackReturn::ERROR;
+    }
     const std::vector<std::string> pair_names =
         non_empty(params.collision_pairs_names);
     const bool needs_environment =

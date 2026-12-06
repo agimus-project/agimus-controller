@@ -9,7 +9,8 @@ controller_manager:
   ros__parameters:
     agimus_controller:
       type: agimus_ros2_control/AgimusController
-      # The MPC rate: the rate at which update triggers a solve.
+      # The MPC rate, 1 / ocp.dt (R20: one reference point is used per solve;
+      # configure fails otherwise).
       update_rate: 100
       # Jazzy and newer only; Humble has no async controllers and ignores it.
       is_async: true
@@ -47,6 +48,9 @@ agimus_controller:
 #     agimus_controller:
 #       type: agimus_ros2_control/AgimusController
 #       # Synchronous update: no is_async (Jazzy rejects it at configure).
+#       # Still 1 / ocp.dt: one reference point is used per solve; without
+#       # it the update runs at the manager's rate and configure fails.
+#       update_rate: 100
 #
 # linear_feedback_controller:
 #   ros__parameters:

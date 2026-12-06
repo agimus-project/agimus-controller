@@ -14,8 +14,12 @@ the same source.
   interfaces. Velocities are smoothed with `joint_velocity_filter_coefficient`,
   as LFC does.
 - Takes the references from the `mpc_input` topic (`agimus_msgs/MpcInput`).
-- Solves the OCP in its own thread. The controller manager's loop never waits
-  for a solve.
+- Solves the OCP in its own thread, an `realtime_tools::AsyncFunctionHandler`
+  thread started with that class's default priority, 50, under `SCHED_FIFO`
+  (the same default in Humble's and Jazzy's realtime_tools). Without rt
+  permissions for the user, the thread logs a warning ("Could not enable FIFO
+  RT scheduling policy") and runs at normal priority. The priority is not a
+  parameter yet. The controller manager's loop never waits for a solve.
 - Sends the result to `linear_feedback_controller` (LFC), either on the
   `control` topic (topic mode) or through reference interfaces (chained mode).
 - Has no command interfaces of its own in topic mode: LFC owns the actuators.
@@ -38,8 +42,8 @@ stays valid.
 
 It sets, for the panda:
 
-- the controller manager entry: the plugin type, `update_rate` (the MPC rate),
-  `is_async: true`;
+- the controller manager entry: the plugin type, `update_rate: 100` (the MPC
+  rate, `1 / ocp.dt`), `is_async: true`;
 - `ocp.definition_file` and the OCP timing (`ocp.dt`, `ocp.dt_factor_n_seq`);
 - `moving_joint_names`, `buffer_capacity`;
 - `joint_velocity_filter_coefficient: 0.9`, the same value as LFC's.
@@ -51,8 +55,15 @@ The same file ends with the chained mode as a commented block.
 ## Parameters that changed from the Python node
 
 - `rate` is gone. The MPC rate is the controller manager's `update_rate` of
-  this controller. The controller has no limiter of its own: it triggers a
-  solve whenever `update` runs and the last solve is done.
+  this controller, in both modes, and it must be `1 / ocp.dt` (100 for
+  `ocp.dt: 0.01`). Configure returns ERROR otherwise, also when `update_rate`
+  is unset (0 means the controller manager's rate). Why: the controller has no
+  rate limiter, it triggers a solve whenever `update` runs and the last solve
+  is done, and every solve consumes one reference point of the buffer. At the
+  manager's 1 kHz the reference would play too fast. Both controller managers
+  let a synchronous controller run below their rate. In chained mode the update
+  is synchronous but still runs at `update_rate`; LFC keeps reading the last
+  values written in between.
 - `ocp.definition_yaml_file` is now `ocp.definition_file`, a TOML file.
 - `collision_pairs_names` and `moving_geometries_names` default to `[]` (the
   Python node: `[""]`). Empty entries are ignored. For no pairs, leave
