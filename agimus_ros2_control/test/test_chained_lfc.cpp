@@ -139,7 +139,7 @@ std::string parameters_yaml() {
          list("", "/effort") + "\n" + kEstimator +
          ":\n  ros__parameters:\n    state_interfaces: [" + estimator_states +
          "]\n    command_interfaces: [" + estimator_commands + "]\n" + kAgimus +
-         ":\n  ros__parameters:\n    update_rate: 100\n    ocp:\n"
+         ":\n  ros__parameters:\n    ocp:\n"
          "      definition_file: " +
          kGoalReaching +
          "\n      max_solve_time: " + std::to_string(kMaxSolveTime) +
@@ -157,9 +157,11 @@ struct TestControllerManager : controller_manager::ControllerManager {
   using controller_manager::ControllerManager::ControllerManager;
 };
 
-/// A controller manager on the mock panda with LFC (chained_control), LFC's
-/// JointStateEstimator and this controller (lfc_chained), all three active.
-/// The loop runs on the test thread, cycle by cycle.
+/// A controller manager at 1 kHz on the mock panda with LFC
+/// (chained_control), LFC's JointStateEstimator and this controller
+/// (lfc_chained), all three active. The loop runs on the test thread, cycle
+/// by cycle. Jazzy's manager gives the controllers its own clock's time, so
+/// the cycles run on the node's clock in both.
 class ChainRig {
  public:
   ChainRig()
@@ -177,14 +179,16 @@ class ChainRig {
     rsp_executor_.add_node(rsp_);
     rsp_thread_ = std::thread([this] { rsp_executor_.spin(); });
 
+    auto options = controller_manager::get_cm_node_options();
+    options.parameter_overrides().emplace_back("update_rate", 1000);
 #if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
-    cm_ = std::make_unique<TestControllerManager>(executor_, hardware_urdf(),
-                                                  true, "controller_manager");
+    cm_ = std::make_unique<TestControllerManager>(
+        executor_, hardware_urdf(), true, "controller_manager", "", options);
 #else
     cm_ = std::make_unique<TestControllerManager>(
         std::make_unique<hardware_interface::ResourceManager>(hardware_urdf(),
                                                               true, true),
-        executor_, "controller_manager");
+        executor_, "controller_manager", "", options);
 #endif
     const fs::path params = fs::temp_directory_path() / "agimus_chain.yaml";
     std::ofstream(params) << parameters_yaml();
@@ -317,7 +321,7 @@ class ChainRig {
 
  private:
   const rclcpp::Duration kPeriod =
-      rclcpp::Duration::from_nanoseconds(10'000'000);
+      rclcpp::Duration::from_nanoseconds(1'000'000);
   Descriptions descriptions_;
   rclcpp::Node::SharedPtr rsp_;
   rclcpp::executors::SingleThreadedExecutor rsp_executor_;
@@ -397,6 +401,39 @@ TEST_F(ChainedLfcTest, ChainedLfcGetsSameControl) {
   EXPECT_GE(refs.at(kStamp), first.seconds());
 }
 
+// R21: at 1 kHz a solve starts every ocp.dt (about 10 cycles), and its
+// result reaches LFC's references in the first cycle after the solve is done.
+TEST_F(ChainedLfcTest, ResultReachesLfcInTheNextCycle) {
+  ChainRig rig;
+  ASSERT_TRUE(rig.ready) << log_text();
+  rig.feed(3 * kHorizonPoints);
+  ASSERT_TRUE(rig.cycle_until_control(30s).has_value()) << log_text();
+  AgimusController& c = *rig.controller;
+  int written = 0;
+  // The node's time just before the previous cycle: the state of a solve it
+  // started is stamped at or after it. None before the first: a solve still
+  // running from cycle_until_control may land there.
+  rclcpp::Time previous(0, 0, RCL_ROS_TIME);
+  const rclcpp::Time start = c.get_node()->now();
+  for (int i = 0; i < 300; ++i) {
+    // Each solve done before the next cycle, as on a fast machine.
+    AgimusControllerTestAccess::wait_idle(c);
+    std::this_thread::sleep_for(1ms);
+    const double before = rig.commands().at(kStamp);
+    const rclcpp::Time now = rig.cycle();
+    const double stamp = rig.commands().at(kStamp);
+    if (stamp != before) {
+      ++written;
+      EXPECT_GE(stamp, previous.seconds()) << "cycle " << i;
+    }
+    previous = now;
+  }
+  // About one solve per 10 ms; fewer if a solve outlasts ocp.dt.
+  const double expected = (previous - start).seconds() / 0.01;
+  EXPECT_LE(written, expected + 1.0);
+  EXPECT_GE(written, expected / 2.0);
+}
+
 TEST_F(ChainedLfcTest, UpdateIsRtSafe) {
   using agimus_controller::test::ScopedRtGuard;
   ChainRig rig;
@@ -413,6 +450,8 @@ TEST_F(ChainedLfcTest, UpdateIsRtSafe) {
   int copies = 0;
   for (int i = 0; i < 20; ++i) {
     AgimusControllerTestAccess::wait_idle(c);
+    // A solve due at each update.
+    std::this_thread::sleep_for(10ms);
     const double before = rig.commands().at(kStamp);
     const rclcpp::Time now = c.get_node()->now();
     std::size_t calls = 0;

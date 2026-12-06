@@ -13,6 +13,7 @@
 #include <builtin_interfaces/msg/duration.hpp>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <geometry_msgs/msg/pose.hpp>
 #include <linear_feedback_controller_msgs/msg/control.hpp>
 #include <linear_feedback_controller_msgs/msg/sensor.hpp>
@@ -98,7 +99,8 @@ class AgimusController : public AgimusControllerBase {
   controller_interface::CallbackReturn on_deactivate(
       const rclcpp_lifecycle::State& previous_state) override;
 #if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
-  /// Reads the state and wakes the solver thread, when it is idle.
+  /// Reads the state every cycle and starts a solve every ocp.dt, when the
+  /// solver thread is idle (R21).
   controller_interface::return_type update(
       const rclcpp::Time& time, const rclcpp::Duration& period) override;
 #else
@@ -193,8 +195,15 @@ class AgimusController : public AgimusControllerBase {
       buffer_size_publisher_;
   std::chrono::nanoseconds solve_duration_{0};
 
-  // Real-time data, sized by on_configure. The state is written by update
-  // while the solver thread is idle, then read by the solver thread.
+  // Real-time data, sized by on_configure. update's own: the state read
+  // (and velocity-filtered) every cycle, and the time the next solve is due
+  // (-1: the first cycle after activation).
+  agimus_controller::RobotState measured_;
+  Eigen::VectorXd measured_effort_;
+  std::int64_t next_solve_ns_ = -1;
+  std::int64_t solve_period_ns_ = 0;  // ocp.dt
+  // The staging state: written by update when a solve starts, while the
+  // solver thread is idle, then read by the solver thread.
   agimus_controller::RobotState state_;
   rclcpp::Time state_stamp_;
   // Humble with a free flyer: reference_interfaces_, set by on_activate.
@@ -217,6 +226,7 @@ class AgimusController : public AgimusControllerBase {
   std::atomic<std::size_t> solve_failed_{0};
   std::atomic<std::size_t> debug_failed_{0};
   std::atomic<std::size_t> lfc_write_failed_{0};
+  std::atomic<std::size_t> solve_missed_{0};
 
   // Last: destroyed first, so that its thread stops before what it uses.
   realtime_tools::AsyncFunctionHandler<controller_interface::return_type>

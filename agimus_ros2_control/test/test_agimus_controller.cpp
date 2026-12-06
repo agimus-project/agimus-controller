@@ -75,6 +75,9 @@ struct AgimusControllerTestAccess {
   static std::size_t state_unread(const AgimusController& c) {
     return c.state_unread_.load();
   }
+  static std::size_t solve_missed(const AgimusController& c) {
+    return c.solve_missed_.load();
+  }
   static void set_contact_force(AgimusController& c) { c.set_contact_force(); }
   static Eigen::Vector3d contact_force(const AgimusController& c) {
     return c.state_.contact_force;
@@ -137,14 +140,13 @@ std::vector<rclcpp::Parameter> panda_parameters(
 
 /// The controller, initialized outside a controller manager (init differs
 /// between Humble and Jazzy). nullptr if init fails. `update_rate` is the
-/// controller's, as the controller manager would set it (R20: 1 / ocp.dt).
+/// controller's own parameter (0: the manager's rate), `manager_rate` the
+/// controller manager's.
 std::unique_ptr<AgimusController> make_controller(
-    std::vector<rclcpp::Parameter> parameters, int update_rate = 100) {
+    std::vector<rclcpp::Parameter> parameters, int update_rate = 0,
+    unsigned int manager_rate = 1000) {
   auto controller = std::make_unique<AgimusController>();
-#if !CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
-  // Humble's init reads the `update_rate` parameter.
   parameters.emplace_back("update_rate", update_rate);
-#endif
   // As the controller manager.
   const auto options =
       rclcpp::NodeOptions()
@@ -154,11 +156,10 @@ std::unique_ptr<AgimusController> make_controller(
 #if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
   controller_interface::ControllerInterfaceParams params;
   params.controller_name = "test_agimus";
-  params.update_rate = update_rate;
-  // Jazzy clamps the controller's rate to the manager's, and an unset one
-  // (0) is the manager's: 1 kHz, as on the robot.
-  params.controller_manager_update_rate =
-      update_rate == 0 ? 1000 : std::max(100, update_rate);
+  // As the controller manager: its own rate in both; configure then reads
+  // the controller's `update_rate` (0: the manager's).
+  params.update_rate = manager_rate;
+  params.controller_manager_update_rate = manager_rate;
   params.node_options = options;
   const auto ret = controller->init(params);
 #else
@@ -304,10 +305,10 @@ class Rig {
     spin_for(200ms);
   }
 
-  /// One controller-manager cycle: update, then the nodes' callbacks.
+  /// One controller-manager cycle of `period`: update only.
   controller_interface::return_type update() {
-    const auto ret = controller->update(now_, kPeriod);
-    now_ += kPeriod;
+    const auto ret = controller->update(now_, period);
+    now_ += period;
     return ret;
   }
 
@@ -344,6 +345,8 @@ class Rig {
   std::unique_ptr<AgimusController> controller;
   bool ready = false;
   std::vector<Control> controls;
+  // The controller manager's period: ocp.dt by default, a solve each cycle.
+  rclcpp::Duration period = rclcpp::Duration::from_nanoseconds(10'000'000);
 
  private:
   bool spin_until(const std::function<bool()>& done,
@@ -382,8 +385,6 @@ class Rig {
     controller->assign_interfaces({}, std::move(loans));
   }
 
-  const rclcpp::Duration kPeriod =
-      rclcpp::Duration::from_nanoseconds(10'000'000);
   rclcpp::Time now_{0, 0};
   Descriptions descriptions_;
   std::vector<std::string> names_;  // of the state interfaces
@@ -408,19 +409,40 @@ TEST_F(AgimusControllerTest, ConfiguresOnPanda) {
       << log_text();
 }
 
-// R20: Mpc::run drops one reference point per solve, so the MPC must run at
-// 1 / ocp.dt. Unset (0: the controller manager's rate) or wrong is an error.
-TEST_F(AgimusControllerTest, UpdateRateNotOneOverDtFails) {
-  for (const int rate : {0, 50, 1000}) {
+// R21: Mpc::run drops one reference point per solve, and update starts one
+// solve per ocp.dt: a rate below 1 / ocp.dt cannot keep up. 0 is the
+// controller manager's rate.
+TEST_F(AgimusControllerTest, UpdateRateBelowOneOverDtFails) {
+  Descriptions descriptions(true, true);
+  auto controller = make_controller(panda_parameters(kGoalReaching), 50);
+  ASSERT_NE(controller, nullptr);
+  EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_UNCONFIGURED);
+  EXPECT_TRUE(log_has("update_rate is 50") && log_has("ocp.dt is 0.01"))
+      << log_text();
+}
+
+TEST_F(AgimusControllerTest, UpdateRateZeroOrAboveOneOverDtConfigures) {
+  for (const int rate : {0, 100, 500, 1000}) {
     Descriptions descriptions(true, true);
     auto controller = make_controller(panda_parameters(kGoalReaching), rate);
     ASSERT_NE(controller, nullptr);
-    EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_UNCONFIGURED)
-        << "rate " << rate;
-    EXPECT_TRUE(log_has("update_rate") && log_has("ocp.dt") &&
-                log_has("expected 100"))
+    EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_INACTIVE)
+        << "rate " << rate << "\n"
         << log_text();
   }
+}
+
+// Jazzy and newer give the controller the manager's rate at configure; Humble
+// clamps it only after configure, so a slow manager goes unseen there.
+TEST_F(AgimusControllerTest, ManagerBelowOneOverDtFails) {
+#if !CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
+  GTEST_SKIP() << "Humble sets the manager's rate after configure";
+#endif
+  Descriptions descriptions(true, true);
+  auto controller = make_controller(panda_parameters(kGoalReaching), 0, 50);
+  ASSERT_NE(controller, nullptr);
+  EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_UNCONFIGURED);
+  EXPECT_TRUE(log_has("update_rate is 50")) << log_text();
 }
 
 TEST_F(AgimusControllerTest, NonPositiveDtFails) {
@@ -435,15 +457,6 @@ TEST_F(AgimusControllerTest, NonPositiveDtFails) {
   }
 }
 
-TEST_F(AgimusControllerTest, UpdateRateOfAnotherDtConfigures) {
-  Descriptions descriptions(true, true);
-  auto controller = make_controller(
-      panda_parameters(kGoalReaching, {rclcpp::Parameter("ocp.dt", 0.02)}), 50);
-  ASSERT_NE(controller, nullptr);
-  EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_INACTIVE)
-      << log_text();
-}
-
 // The example configuration (config/agimus_controller.yaml) configures: it
 // cannot rot. Only the OCP file path differs (package:// needs an install).
 TEST_F(AgimusControllerTest, ConfiguresFromExampleConfig) {
@@ -455,14 +468,9 @@ TEST_F(AgimusControllerTest, ConfiguresFromExampleConfig) {
       p = rclcpp::Parameter(p.get_name(), kGoalReaching);
     }
   }
-  // The controller reads update_rate on its own node, from its own section
-  // of the file: the controller manager reads only `type` and `params_file`
-  // there. Unset is 0, which R20 rejects.
-  int rate = 0;
-  for (const auto& p : parameters) {
-    if (p.get_name() == "update_rate") rate = static_cast<int>(p.as_int());
-  }
-  auto controller = make_controller(parameters, rate);
+  // update_rate, if the file sets one, is the controller's own parameter:
+  // the controller manager reads only `type` and `params_file` there.
+  auto controller = make_controller(parameters);
   ASSERT_NE(controller, nullptr);
   EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_INACTIVE)
       << log_text();
@@ -616,6 +624,64 @@ TEST_F(AgimusControllerTest, DrainedBufferRepeatsLastPoint) {
       [&] { return rig.controls.size() >= published + 3 * kHorizonPoints; },
       30s))
       << "published " << rig.controls.size() - published;
+}
+
+// R21: update runs at the controller manager's rate (1 kHz here) and starts
+// a solve every ocp.dt (10 ms): each solve consumes one reference point.
+TEST_F(AgimusControllerTest, SolvesEveryDtAt1kHz) {
+  Rig rig;
+  ASSERT_TRUE(rig.ready) << log_text();
+  rig.period = rclcpp::Duration::from_nanoseconds(1'000'000);
+  rig.feed(0, 3 * kHorizonPoints);
+  ASSERT_TRUE(rig.cycle_until([&] { return !rig.controls.empty(); }, 30s))
+      << log_text();
+  AgimusController& c = *rig.controller;
+  // The solver idle at every cycle from here: no solve is late.
+  AgimusControllerTestAccess::wait_idle(c);
+  rig.spin_for(200ms);
+  const std::size_t published = rig.controls.size();
+
+  // 1000 cycles: 100 solves.
+  for (int i = 0; i < 1000; ++i) {
+    AgimusControllerTestAccess::wait_idle(c);
+    rig.update();
+    rig.spin_for(0ms);
+  }
+  AgimusControllerTestAccess::wait_idle(c);
+  rig.spin_for(300ms);
+  EXPECT_EQ(rig.controls.size() - published, 100u);
+}
+
+// R21: a solve due while the last one runs waits for the next cycle; one
+// started more than ocp.dt late is counted and the schedule restarts from it.
+TEST_F(AgimusControllerTest, LateSolveIsCounted) {
+  // Solves of 100 iterations, the tolerance never met: longer than ocp.dt of
+  // the cycles below.
+  Rig rig({rclcpp::Parameter("ocp.max_iter", 100),
+           rclcpp::Parameter("ocp.termination_tolerance", 0.0)});
+  ASSERT_TRUE(rig.ready) << log_text();
+  rig.period = rclcpp::Duration::from_nanoseconds(1'000'000);
+  rig.feed(0, 3 * kHorizonPoints);
+  ASSERT_TRUE(rig.cycle_until([&] { return !rig.controls.empty(); }, 30s))
+      << log_text();
+  AgimusController& c = *rig.controller;
+  AgimusControllerTestAccess::wait_idle(c);
+  rig.spin_for(200ms);
+  const std::size_t published = rig.controls.size();
+  // Read without spinning: the 1 Hz timer resets the count when it logs.
+  const std::size_t missed = AgimusControllerTestAccess::solve_missed(c);
+
+  // 1 ms of simulated time every 0.1 ms: a solve spans many ocp.dt.
+  for (int i = 0; i < 1000; ++i) {
+    rig.update();
+    std::this_thread::sleep_for(100us);
+  }
+  AgimusControllerTestAccess::wait_idle(c);
+  EXPECT_GT(AgimusControllerTestAccess::solve_missed(c), missed);
+  rig.spin_for(300ms);
+  const std::size_t solves = rig.controls.size() - published;
+  EXPECT_GT(solves, 0u);
+  EXPECT_LT(solves, 100u);
 }
 
 TEST_F(AgimusControllerTest, UpdateIsRtSafe) {

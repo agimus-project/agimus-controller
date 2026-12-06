@@ -197,21 +197,21 @@ CallbackReturn AgimusController::on_configure(
                    "is_async to false");
       return CallbackReturn::ERROR;
     }
-    // R20: Mpc::run drops one reference point per solve and update triggers a
-    // solve whenever the solver is idle: the rate must be 1 / ocp.dt. 0 means
-    // the controller manager's rate.
+    // R21: update starts one solve per ocp.dt (Mpc::run drops one reference
+    // point per solve), so it must run at least at 1 / ocp.dt. 0 is the
+    // controller manager's rate, which Humble sets only after configure.
     if (!(params.ocp.dt > 0.0) || !std::isfinite(params.ocp.dt)) {
       RCLCPP_ERROR(logger, "on_configure: ocp.dt is %g: it must be positive",
                    params.ocp.dt);
       return CallbackReturn::ERROR;
     }
-    const long expected_rate = std::lround(1.0 / params.ocp.dt);
-    if (static_cast<long>(get_update_rate()) != expected_rate) {
+    if (get_update_rate() != 0 &&
+        static_cast<double>(get_update_rate()) * params.ocp.dt < 1.0 - 1e-9) {
       RCLCPP_ERROR(logger,
-                   "on_configure: update_rate is %u, but ocp.dt is %g: the MPC "
-                   "must run at 1 / ocp.dt, expected %ld (0 is the controller "
-                   "manager's rate)",
-                   get_update_rate(), params.ocp.dt, expected_rate);
+                   "on_configure: update_rate is %u, but ocp.dt is %g: the "
+                   "controller must run at least at 1 / ocp.dt (0 is the "
+                   "controller manager's rate)",
+                   get_update_rate(), params.ocp.dt);
       return CallbackReturn::ERROR;
     }
     const std::vector<std::string> pair_names =
@@ -588,8 +588,11 @@ CallbackReturn AgimusController::on_configure(
     x0_publisher_ = std::move(x0_publisher);
     debug_publisher_ = std::move(debug_publisher);
     state_ = make_robot_state(model.nq, model.nv);
+    measured_ = state_;
     joint_effort_ =
         Eigen::VectorXd::Zero(static_cast<Eigen::Index>(joint_names.size()));
+    measured_effort_ = joint_effort_;
+    solve_period_ns_ = std::llround(params.ocp.dt * 1e9);
     control_msg_ = std::move(control_msg);
     previous_feedforward_ = Eigen::VectorXd::Zero(ocp->nu());
     pending_control_ = false;
@@ -604,6 +607,7 @@ CallbackReturn AgimusController::on_configure(
     solve_failed_ = 0;
     debug_failed_ = 0;
     lfc_write_failed_ = 0;
+    solve_missed_ = 0;
     RCLCPP_INFO(logger, "Configured. Horizon total time is %f s.",
                 ocp->params().total_time);
   } catch (const std::exception& e) {
@@ -676,6 +680,7 @@ CallbackReturn AgimusController::on_activate(
   }
 #endif
   activated_ = true;
+  next_solve_ns_ = -1;
   solver_.start_thread();
   active_ = true;
   return CallbackReturn::SUCCESS;
@@ -719,19 +724,38 @@ controller_interface::return_type AgimusController::update_and_write_commands(
     // Again each cycle until one complete pass.
     if (lfc_pending_) lfc_pending_ = !write_lfc_control();
   }
-  // The staging state belongs to the solver thread while a cycle runs.
-  if (solver_.is_trigger_cycle_in_progress()) {
-    return controller_interface::return_type::OK;
-  }
-  if (!state_reader_->read(state_interfaces_, base_references_, state_,
-                           joint_effort_) ||
-      !read_force()) {
+  // Every cycle, as LFC: its velocity filter runs at this rate.
+  if (!state_reader_->read(state_interfaces_, base_references_, measured_,
+                           measured_effort_)) {
     state_unread_.fetch_add(1, std::memory_order_relaxed);
     return controller_interface::return_type::OK;
   }
-  state_.time = std::chrono::nanoseconds(time.nanoseconds());
+  // R21: one solve per ocp.dt, as each consumes one reference point.
+  const std::int64_t now = time.nanoseconds();
+  if (next_solve_ns_ < 0) next_solve_ns_ = now;
+  // The staging state belongs to the solver thread while a solve runs: retry
+  // next cycle.
+  if (now < next_solve_ns_ || solver_.is_trigger_cycle_in_progress()) {
+    return controller_interface::return_type::OK;
+  }
+  if (!read_force()) {
+    state_unread_.fetch_add(1, std::memory_order_relaxed);
+    return controller_interface::return_type::OK;
+  }
+  state_.q = measured_.q;
+  state_.v = measured_.v;
+  joint_effort_ = measured_effort_;
+  state_.time = std::chrono::nanoseconds(now);
   state_stamp_ = time;
-  solver_.trigger_async_callback(time, period);
+  if (!solver_.trigger_async_callback(time, period).first) {
+    return controller_interface::return_type::OK;  // lock busy: next cycle
+  }
+  if (now - next_solve_ns_ >= solve_period_ns_) {
+    // A whole ocp.dt late: the reference falls behind; restart from now.
+    solve_missed_.fetch_add(1, std::memory_order_relaxed);
+    next_solve_ns_ = now;
+  }
+  next_solve_ns_ += solve_period_ns_;
   return controller_interface::return_type::OK;
 }
 
@@ -1029,6 +1053,12 @@ void AgimusController::log_diagnostics(const InputSlots& slots,
   if (const std::size_t n = load(lfc_write_failed_)) {
     RCLCPP_ERROR(logger, "%zu cycles without the control written to LFC: busy",
                  n);
+  }
+  if (const std::size_t n = load(solve_missed_)) {
+    RCLCPP_WARN(logger,
+                "%zu MPC solves started a whole ocp.dt late: the reference "
+                "fell behind",
+                n);
   }
   if (const std::size_t n = load(publish_skipped_)) {
     RCLCPP_WARN(logger, "%zu messages not published: publisher busy", n);
