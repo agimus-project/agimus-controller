@@ -127,11 +127,22 @@ these changes:
 
 - `rate` is gone: the controller manager's per-controller `update_rate` sets
   the MPC rate, with `is_async: true` in topic mode and `thread_priority`.
-  The controller has no rate limiter of its own: it triggers a solve whenever
-  `update` runs and the last solve is done.
-  `thread_priority` only reaches a controller manager async update; the
-  solver thread (`AsyncFunctionHandler::init` without a priority) runs at the
-  default priority for now.
+  R20: in both modes the MPC rate is the controller's `update_rate`, and it
+  must be `1 / ocp.dt`: configure returns ERROR otherwise (an unset rate, 0 =
+  the controller manager's rate, included), naming `update_rate`, `ocp.dt` and
+  the expected value. The controller has no rate limiter of its own: it
+  triggers a solve whenever `update` runs and the last solve is done, and
+  `Mpc::run` drops one reference point per solve, so at the manager's 1 kHz the
+  reference would play too fast. Both controller managers let a synchronous
+  controller run below their rate (Humble 2.54, Jazzy 4.49). In chained mode
+  the update is synchronous but still runs at `update_rate`; LFC keeps reading
+  the last values written in between.
+  The solve runs in the controller's own `AsyncFunctionHandler` thread, started
+  with that class's default priority: 50, `SCHED_FIFO` (the same in Humble's
+  and Jazzy's realtime_tools). Without rt permissions the thread logs "Could
+  not enable FIFO RT scheduling policy" and runs at normal priority.
+  `thread_priority` only reaches a controller manager async update; making the
+  solver thread's priority a parameter is deferred to the final review.
 - `ocp.definition_yaml_file` becomes `ocp.definition_file`, a TOML OCP file
   (ocp_files.md; `package://` resolved with ament_index).
 - New:
@@ -157,9 +168,8 @@ these changes:
 - The OCP comes from the TOML file only (user, 2026-12-02): goal reaching,
   collisions, visual servoing and force feedback are all OCP files
   (`build_models_from_toml`); the controller has no other way to build one.
-- The MPC rate is `update_rate`. To run as fast as possible, set it above
-  what the solve allows: the async controller then runs back to back,
-  skipping the cycles it overran.
+- The MPC rate is `update_rate`, and it must be `1 / ocp.dt` (R20, above).
+  Running faster is not possible: each solve consumes one reference point.
 
 ### Lifecycle
 
@@ -188,8 +198,8 @@ these changes:
 
 ### Real-time path
 
-`update` runs every controller-manager cycle and only reads the state and,
-at the MPC rate, hands it to the solver thread
+`update` runs at `update_rate` (`1 / ocp.dt`) and only reads the state and
+hands it to the solver thread
 (`AsyncFunctionHandler::trigger_async_callback`, skipped while a solve is
 running). The solver thread does the steps below.
 

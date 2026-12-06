@@ -785,6 +785,11 @@ Consequences for the port:
   soft-contact OCP is unsupported in chained mode; the solver thread has no
   priority parameter; the drain deviation (R11) fixes a Python off-by-one, to
   report upstream.
+- R20 (fix round 1): configure returns ERROR unless `update_rate` equals
+  `round(1 / ocp.dt)`, in both modes: `Mpc::run` drops one reference point
+  per solve, and `update` triggers a solve whenever the solver is idle. The
+  solver thread runs at realtime_tools' default, 50 under `SCHED_FIFO` (a
+  warning and normal priority without rt permissions).
 - On the robot, by hand, with the user: LFC and this controller in one
   controller manager; the overrun statistics must show that LFC never misses a
   cycle because of the MPC. Not done.
