@@ -152,6 +152,13 @@ agimus_ros2_control:
     default_value: "linear_feedback_controller"
     read_only: true
     description: "lfc_chained: name of the LFC controller whose control reference interfaces are claimed."
+  solver_thread_priority:
+    type: int
+    default_value: 40
+    read_only: true
+    description: "SCHED_FIFO priority of the solver thread (realtime_tools::AsyncFunctionHandler), below the controller manager's (50 by default) so that its loop preempts a solve. Without real-time permissions the thread logs a warning and runs at normal priority."
+    validation:
+      bounds<>: [0, 99]
   description_timeout:
     type: double
     default_value: 5.0

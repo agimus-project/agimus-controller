@@ -146,10 +146,13 @@ CallbackReturn AgimusController::on_init() {
     RCLCPP_ERROR(get_node()->get_logger(), "Parameters: %s", e.what());
     return CallbackReturn::ERROR;
   }
-  solver_.init([this](const rclcpp::Time&, const rclcpp::Duration&) {
-    solver_cycle();
-    return controller_interface::return_type::OK;
-  });
+  // Read-only: the priority is fixed for the controller's life.
+  solver_.init(
+      [this](const rclcpp::Time&, const rclcpp::Duration&) {
+        solver_cycle();
+        return controller_interface::return_type::OK;
+      },
+      static_cast<int>(param_listener_->get_params().solver_thread_priority));
   return CallbackReturn::SUCCESS;
 }
 
