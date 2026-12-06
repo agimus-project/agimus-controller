@@ -6,7 +6,8 @@
 # are the robot's; only the agimus entries are shown. Parameters not set here
 # keep the defaults of src/agimus_controller_parameters.yaml.
 # The controller manager reads only `type` (and `params_file`) in its own
-# section; update_rate and is_async are the controller's parameters.
+# section; update_rate and is_async, when set, are the controller's
+# parameters, in its own section.
 controller_manager:
   ros__parameters:
     agimus_controller:
@@ -14,11 +15,12 @@ controller_manager:
 
 agimus_controller:
   ros__parameters:
-    # The MPC rate, 1 / ocp.dt, an integer (one reference point is used per
-    # solve; configure fails otherwise).
-    update_rate: 100
-    # Jazzy and newer only; Humble has no async controllers and ignores it.
-    is_async: true
+    # No update_rate: the controller runs at the controller manager's rate
+    # and starts a solve every ocp.dt (each solve uses one reference point).
+    # A non-zero update_rate below 1 / ocp.dt fails at configure.
+    # Synchronous (no is_async) is recommended: the solve runs in the
+    # controller's own thread anyway. `is_async: true` is allowed in topic
+    # mode on Jazzy and newer.
     ocp:
       definition_file: package://agimus_ros2_control/config/goal_reaching.toml
       dt: 0.01
@@ -39,16 +41,16 @@ agimus_controller:
     # At least two horizons: ceil(2 * 0.19 / 0.01) = 38 points here.
     buffer_capacity: 1000
     feedback_gains: true
-    # The same value as LFC's joint_velocity_filter_coefficient.
+    # The same value as LFC's joint_velocity_filter_coefficient: both filter
+    # at the controller manager's rate.
     joint_velocity_filter_coefficient: 0.9
 
 # Chained mode: LFC reads the control through reference interfaces, no
 # `control` topic. Needs LFC with `chained_control` (see README.md).
 # Not a second copy of the sections above: change them as follows.
 #
-# - In the agimus_controller section: delete `is_async` (the update must be
-#   synchronous; Jazzy rejects it at configure), keep `update_rate: 100` (still
-#   1 / ocp.dt: one reference point is used per solve), and add
+# - In the agimus_controller section (keep it synchronous: Jazzy rejects
+#   `is_async: true` at configure), add
 #     lfc_chained: true
 #     lfc_name: linear_feedback_controller
 # - Add to LFC's own section (the linear_feedback_controller entry of the
