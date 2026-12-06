@@ -37,6 +37,7 @@ buildRosPackage rec {
       ./CMakeLists.txt
       ./agimus_ros2_control.xml
       ./agimus_ros2_control_humble.xml
+      ./config
       ./include
       ./package.xml
       ./src

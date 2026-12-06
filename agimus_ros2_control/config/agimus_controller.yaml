@@ -1,0 +1,61 @@
+# Example: the panda reaching a goal (goal_reaching.toml, installed next to
+# this file). Topic mode: the controller publishes `control` for LFC.
+# The chained mode is the commented block at the end.
+#
+# The controller manager's own parameters (the other controllers, hardware)
+# are the robot's; only the agimus entries are shown. Parameters not set here
+# keep the defaults of src/agimus_controller_parameters.yaml.
+controller_manager:
+  ros__parameters:
+    agimus_controller:
+      type: agimus_ros2_control/AgimusController
+      # The MPC rate: the rate at which update triggers a solve.
+      update_rate: 100
+      # Jazzy and newer only; Humble has no async controllers and ignores it.
+      is_async: true
+
+agimus_controller:
+  ros__parameters:
+    ocp:
+      definition_file: package://agimus_ros2_control/config/goal_reaching.toml
+      dt: 0.01
+      dt_factor_n_seq:
+        factors: [1]
+        n_steps: [19]
+      armature: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+      max_iter: 10
+      max_qp_iter: 100
+      max_solve_time: 0.1
+    moving_joint_names:
+      [panda_joint1, panda_joint2, panda_joint3, panda_joint4,
+       panda_joint5, panda_joint6, panda_joint7]
+    self_collision: false
+    collision_as_capsule: true
+    # No collision pairs: leave collision_pairs_names out (the default is []).
+    # An explicit [""] is rejected, and rcl cannot type a YAML `[]`.
+    # At least two horizons: ceil(2 * 0.19 / 0.01) = 38 points here.
+    buffer_capacity: 1000
+    feedback_gains: true
+    # The same value as LFC's joint_velocity_filter_coefficient.
+    joint_velocity_filter_coefficient: 0.9
+
+# Chained mode: LFC reads the control through reference interfaces, no
+# `control` topic. Needs LFC with `chained_control` (see README.md).
+#
+# controller_manager:
+#   ros__parameters:
+#     agimus_controller:
+#       type: agimus_ros2_control/AgimusController
+#       # Synchronous update: no is_async (Jazzy rejects it at configure).
+#
+# linear_feedback_controller:
+#   ros__parameters:
+#     chained_control: true
+#     chainable_controller:
+#       reference_prefix: ""   # must be empty
+#
+# agimus_controller:
+#   ros__parameters:
+#     lfc_chained: true
+#     lfc_name: linear_feedback_controller
+#     # ... and the same agimus parameters as above.

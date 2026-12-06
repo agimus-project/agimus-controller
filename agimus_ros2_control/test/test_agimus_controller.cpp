@@ -39,6 +39,7 @@
 #include "hardware_interface/loaned_state_interface.hpp"
 #include "lifecycle_msgs/msg/state.hpp"
 #include "panda_fixtures.hpp"
+#include "rclcpp/parameter_map.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
 
@@ -394,6 +395,23 @@ bool log_has(const std::string& text) {
 TEST_F(AgimusControllerTest, ConfiguresOnPanda) {
   Descriptions descriptions(true, true);
   auto controller = make_controller(panda_parameters(kGoalReaching));
+  ASSERT_NE(controller, nullptr);
+  EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_INACTIVE)
+      << log_text();
+}
+
+// The example configuration (config/agimus_controller.yaml) configures: it
+// cannot rot. Only the OCP file path differs (package:// needs an install).
+TEST_F(AgimusControllerTest, ConfiguresFromExampleConfig) {
+  Descriptions descriptions(true, true);
+  auto parameters = rclcpp::parameter_map_from_yaml_file(EXAMPLE_CONFIG)
+                        .at("/agimus_controller");
+  for (auto& p : parameters) {
+    if (p.get_name() == "ocp.definition_file") {
+      p = rclcpp::Parameter(p.get_name(), kGoalReaching);
+    }
+  }
+  auto controller = make_controller(parameters);
   ASSERT_NE(controller, nullptr);
   EXPECT_EQ(controller->configure().id(), State::PRIMARY_STATE_INACTIVE)
       << log_text();
