@@ -132,6 +132,7 @@ add_library(
     src/ocp_definition.cpp
     src/ocp_params.cpp
     src/robot_models.cpp
+    src/rt_residual_state.cpp
     src/status.cpp
     src/trajectory_buffer.cpp
     src/trajectory_point.cpp
@@ -172,6 +173,7 @@ jrl_target_headers(
         include/agimus_controller/ocp_definition.hpp
         include/agimus_controller/ocp_params.hpp
         include/agimus_controller/robot_models.hpp
+        include/agimus_controller/rt_residual_state.hpp
         include/agimus_controller/status.hpp
         include/agimus_controller/trajectory_buffer.hpp
         include/agimus_controller/trajectory_point.hpp

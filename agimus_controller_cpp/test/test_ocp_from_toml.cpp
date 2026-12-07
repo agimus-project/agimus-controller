@@ -21,6 +21,7 @@
 
 #include "agimus_controller/ocp_builders.hpp"
 #include "agimus_controller/ocp_definition.hpp"
+#include "agimus_controller/rt_residual_state.hpp"
 #include "check_throws.hpp"
 #include "goal_reaching_ocp.hpp"
 #include "mpc_fixtures.hpp"
@@ -326,6 +327,11 @@ TEST_CASE("build_models_from_toml: goal_reaching.toml structure") {
     CHECK(models.running[i] != models.terminal);
     CHECK(step(*models.running[i]) == params.timesteps[i]);
     CHECK(dynamics(*models.running[i]).get_armature() == panda().armature());
+    // rt_residual_state.hpp, until crocoddyl releases #1553.
+    CHECK(
+        dynamic_cast<const agimus_controller::RtResidualModelState*>(
+            item(*models.running[i], "state_reg").cost->get_residual().get()) !=
+        nullptr);
     CHECK(rules(models.running_updaters[i]) ==
           std::vector<Rule>{
               {UpdateRule::kControl, "control_reg", false},
