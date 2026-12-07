@@ -1,22 +1,27 @@
 # Cascaded MPC: a short-horizon MPC in place of LFC
 
-Status: design, for the user's rulings (C1-C5 below). Nothing is built yet.
+Status: design, for the user's rulings (C2, C3, C5 below). Nothing is built
+yet. C1 and C4 are settled: one controller (user, 2026-12-07).
 
 ## Layers
 
 1. **Global planner**: sends `MpcInput` points, unchanged.
-2. **Outer MPC**: the existing `AgimusController`, with a horizon of 1 to 2 s.
-   It runs on its own solver thread, as today.
-3. **Inner MPC**: a new controller in `agimus_ros2_control` that claims the
-   effort command interfaces, as LFC does.
-   - It uses the outer's OCP: same dynamics, costs and constraints.
-   - Its horizon is 2 or 3 nodes at the controller manager's period.
-   - It is solved in `update` every cycle, from the measured state, and
-     writes the first control as torques.
-   - Its role is to re-solve the constraints in real time, so the state is
-     projected back onto the feasible set between two outer solves.
+2. **One controller, two MPCs**, both built from the same TOML OCP file:
+   - **Outer MPC** on the controller's solver thread, as today, with a
+     horizon of 1 to 2 s.
+   - **Inner MPC** in `update`, every cycle, on the controller manager's
+     thread. It has the outer's dynamics, costs and constraints, but only 2
+     or 3 nodes with `dt` equal to the controller manager's period. It
+     starts from the measured state, uses the outer's latest solution, and
+     writes its first control to the effort command interfaces. Its role is
+     to re-solve the constraints in real time, so the state is projected
+     back onto the feasible set between two outer solves.
+3. **Robot**: torques, with no LFC in between.
 
 User decisions (2026-12-07):
+
+- One controller: the outer MPC on the solver thread, the inner MPC in
+  `update`, sharing memory (replaces the two-controller proposal).
 
 - The inner has the outer's cost, dynamics and constraints.
 - The solver is crocoddyl + CSQP.
@@ -28,29 +33,9 @@ User decisions (2026-12-07):
 
 ## Hand-off from the outer to the inner
 
-**Can it be a serialized message through ros2_control?** Feasible, but costly:
-
-- An interface holds one `double`, so the bytes would be packed eight per
-  interface.
-- One second at 10 ms for the panda is about 33,000 doubles: 100 nodes of
-  state, control, gain, value gradient and Hessian.
-- Each interface has a name, a handle and a lookup, and on Jazzy a mutex.
-  That is the boilerplate to avoid.
-
-**Proposal (C1):** an in-process, lock-free hand-off.
-
-- Both controllers come from the same plugin library and run in the same
-  controller manager.
-- The outer registers a `TripleBuffer<OuterSolution>` under its controller
-  name in a process-wide registry of that library.
-- The inner looks it up by name at configure.
-- The outer writes one preallocated copy per solve, about 260 KB for the
-  example above. There is no serialization and no ROS type.
-- Latest-wins semantics are enough: the inner aligns by time stamps, so it
-  needs no ordering from the controller manager.
-- A debug topic can still publish it for inspection.
-
-`OuterSolution` holds, for every outer node:
+The controller already hands the solver thread's result to `update` through a
+lock-free `TripleBuffer`. In this mode the slot carries an `OuterSolution`
+instead of the `Control`:
 
 - the time stamp of the outer's x0 and each node's time;
 - the predicted states `xs` and controls `us`;
@@ -59,10 +44,14 @@ User decisions (2026-12-07):
   derives from `SolverDDP`);
 - the weighted reference points the outer used at each node.
 
-It also points to the outer's configuration: robot descriptions, OCP file and
-OCP parameters. The inner builds the same OCP from it, so "same cost and
-dynamics" holds by construction. The inner fails to configure until the
-outer is configured.
+There is no serialization, no ROS type and no registry. The slot is
+preallocated at configure: about 260 KB for 1 s at 10 ms on the panda, three
+slots. The outer writes one copy per solve; `update` takes the latest.
+
+The two MPCs are built separately from the same file and parameters (only
+`dt` and the horizon differ). Crocoddyl's models hold the cost references, and
+the two solve at the same time on different threads, so they cannot share
+models or datas.
 
 ## The inner OCP at time t
 
@@ -132,18 +121,22 @@ median of 2062 µs.
   must be understood first: an infeasible re-projection in 3 ms is exactly
   the case this layer exists for (C5).
 
-## Packaging (C4)
+## Packaging (settled)
 
-- A separate controller, `agimus_ros2_control/AgimusInnerMpc`, chained after
-  the outer through the hand-off. Each can be replaced on its own, and LFC
-  stays usable with the outer in topic mode.
-- With an inner present, the outer publishes no `Control` (parameter
-  `cascade: true`).
+- One controller: the existing `AgimusController` with a new output mode,
+  `output: torque` (beside today's topic and `lfc_chained` modes). It claims
+  the effort command interfaces of the actuated joints.
+- In this mode it publishes no `Control`. LFC stays usable with the other two
+  modes.
+- The inner solve runs on the controller manager's thread and delays the
+  other controllers of the same manager by its duration. On Jazzy,
+  `is_async: true` moves `update` to its own thread at the manager's rate;
+  Humble has no async controllers.
 
 ## Tasks (one stack branch each, after part 21)
 
 1. **Value function.** `OcpResults` gains `Vx`, `Vxx` per node, copied from
-   the solver when `cascade` is on. Test: they match a finite-difference
+   the solver when `output: torque`. Test: they match a finite-difference
    cost-to-go on a linear-quadratic OCP.
 2. **Terminal cost type.** The full-matrix quadratic on the state difference,
    registered in crocoddyl-toml. Test: derivatives against finite
@@ -154,9 +147,10 @@ median of 2062 µs.
    - Test: the linear-quadratic consistency above.
    - Real-time accounting.
    - `bench_mpc --inner`.
-4. **Registry and the outer's hand-off** (`cascade: true`).
-5. **`AgimusInnerMpc` controller.** State, force sensor, effort output and
-   the failure policy. Tests on a controller manager with mock hardware, like
+4. **The outer's hand-off**: `OuterSolution` in the triple buffer when
+   `output: torque`.
+5. **`output: torque` in `AgimusController`.** The inner in `update`: state,
+   force sensor, effort output and the failure policy. Tests on a controller manager with mock hardware, like
    `chain_rig`: the torques equal an `InnerMpc` solve on the same data; RT
    check; fallback cases.
 6. **Example configuration, README, docs.**
@@ -165,10 +159,8 @@ Before task 1: the collision `step_error` (C5).
 
 ## Rulings needed
 
-- **C1:** the in-process hand-off instead of a serialized message.
 - **C2:** the terminal as the outer's cost-to-go, or the file's terminal costs.
 - **C3:** the failure policy.
-- **C4:** separate controllers, and `cascade: true` on the outer.
 - **C5:** what to do when the inner OCP is infeasible from the measured state
   (collision case): CSQP's constraint relaxation, slack penalties, or the
   outer's law.
