@@ -54,7 +54,7 @@ target_link_libraries(
     agimus_controller_cpp
     PUBLIC Eigen3::Eigen pinocchio::pinocchio
 )
-target_compile_options(agimus_controller_cpp PRIVATE -Wall -Wextra -Wpedantic)
+jrl_target_set_default_compile_options(agimus_controller_cpp PRIVATE)
 jrl_target_headers(
     agimus_controller_cpp
     PUBLIC
@@ -88,7 +88,7 @@ if(AGIMUS_CONTROLLER_RT_CHECKS)
 endif()
 
 if(BUILD_TESTING)
-    enable_testing()
+    jrl_include_ctest()
     add_subdirectory(test)
 endif()
 

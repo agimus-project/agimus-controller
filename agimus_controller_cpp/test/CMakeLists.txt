@@ -27,7 +27,7 @@ set(AGIMUS_TESTS
 foreach(test_name ${AGIMUS_TESTS})
     add_executable(${test_name} ${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE agimus_rt_test_support)
-    target_compile_options(${test_name} PRIVATE -Wall -Wextra)
+    jrl_target_set_default_compile_options(${test_name} PRIVATE)
     doctest_discover_tests(${test_name})
 endforeach()
 
