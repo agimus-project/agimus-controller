@@ -7,10 +7,6 @@ set(CMAKE_POLICY_DEFAULT_CMP0167 NEW)
 find_package(jrl-cmakemodules REQUIRED CONFIG)
 jrl_configure_defaults()
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
 jrl_option(BUILD_SHARED_LIBS "Build shared libraries" ON)
 jrl_option(BUILD_TESTING "Build unit tests" ON)
 jrl_option(
