@@ -35,25 +35,16 @@ foreach(test_name ${AGIMUS_TESTS})
     doctest_discover_tests(${test_name})
 endforeach()
 
-# example-robot-data's config only provides its include directory: the models
-# are in <prefix>/share/example-robot-data.
-get_filename_component(
-    AGIMUS_EXAMPLE_ROBOT_DATA_DIR
-    "${example-robot-data_INCLUDE_DIRS}/../share/example-robot-data"
-    ABSOLUTE
-)
 # Fixtures of test_robot_models(_more): their own translation unit, to keep
 # each test file under the compile-RAM limit.
 add_library(agimus_robot_models_fixtures STATIC robot_models_fixtures.cpp)
 target_link_libraries(
     agimus_robot_models_fixtures
     PUBLIC agimus_controller_cpp doctest::doctest
+    # Defines EXAMPLE_ROBOT_DATA_MODEL_DIR.
+    PRIVATE example-robot-data::example-robot-data
 )
-target_compile_definitions(
-    agimus_robot_models_fixtures
-    PRIVATE AGIMUS_EXAMPLE_ROBOT_DATA_DIR="${AGIMUS_EXAMPLE_ROBOT_DATA_DIR}"
-)
-target_compile_options(agimus_robot_models_fixtures PRIVATE -Wall -Wextra)
+jrl_target_set_default_compile_options(agimus_robot_models_fixtures PRIVATE)
 foreach(test_name test_robot_models test_robot_models_more)
     target_link_libraries(${test_name} PRIVATE agimus_robot_models_fixtures)
 endforeach()
@@ -61,12 +52,13 @@ endforeach()
 # Panda fixtures of test_ocp and test_cost_updater: their own translation
 # unit, to keep each test file under the compile-RAM limit.
 add_library(agimus_panda_ocp_fixtures STATIC panda_ocp.cpp)
-target_link_libraries(agimus_panda_ocp_fixtures PUBLIC agimus_controller_cpp)
-target_compile_definitions(
+target_link_libraries(
     agimus_panda_ocp_fixtures
-    PRIVATE AGIMUS_EXAMPLE_ROBOT_DATA_DIR="${AGIMUS_EXAMPLE_ROBOT_DATA_DIR}"
+    PUBLIC agimus_controller_cpp
+    # Defines EXAMPLE_ROBOT_DATA_MODEL_DIR.
+    PRIVATE example-robot-data::example-robot-data
 )
-target_compile_options(agimus_panda_ocp_fixtures PRIVATE -Wall -Wextra)
+jrl_target_set_default_compile_options(agimus_panda_ocp_fixtures PRIVATE)
 foreach(test_name test_cost_updater test_ocp)
     target_link_libraries(${test_name} PRIVATE agimus_panda_ocp_fixtures)
 endforeach()
