@@ -77,9 +77,13 @@ add_library(agimus_panda_ocp_fixtures STATIC panda_ocp.cpp)
 set_source_files_properties(panda_ocp.cpp PROPERTIES COMPILE_OPTIONS -DNDEBUG)
 target_link_libraries(
     agimus_panda_ocp_fixtures
-    PRIVATE
-        AGIMUS_EXAMPLE_ROBOT_DATA_DIR="${AGIMUS_EXAMPLE_ROBOT_DATA_DIR}"
-        AGIMUS_TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources"
+    PUBLIC agimus_controller_cpp
+    # Defines EXAMPLE_ROBOT_DATA_MODEL_DIR.
+    PRIVATE example-robot-data::example-robot-data
+)
+target_compile_definitions(
+    agimus_panda_ocp_fixtures
+    PRIVATE AGIMUS_TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/resources"
 )
 jrl_target_set_default_compile_options(agimus_panda_ocp_fixtures PRIVATE)
 foreach(
@@ -106,7 +110,7 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         agimus_colmpc_fixtures
         PUBLIC agimus_panda_ocp_fixtures doctest::doctest
     )
-    target_compile_options(agimus_colmpc_fixtures PRIVATE -Wall -Wextra)
+    jrl_target_set_default_compile_options(agimus_colmpc_fixtures PRIVATE)
     foreach(test_name test_colmpc_activations test_colmpc_residuals)
         target_link_libraries(
             ${test_name}
