@@ -1,7 +1,8 @@
 # Cascaded MPC: a short-horizon MPC in place of LFC
 
-Status: design, for the user's rulings (C2, C3, C5 below). Nothing is built
-yet. C1 and C4 are settled: one controller (user, 2026-12-07).
+Status: design, for the user's ruling C5 below. Nothing is built
+yet. Settled (user, 2026-12-07): C1 and C4 (one controller), C2 (try the
+outer's cost-to-go as the terminal), C3 (failure policy).
 
 ## Layers
 
@@ -58,7 +59,7 @@ models or datas.
 - **Nodes** at `t + k dt_inner`, for k = 0..N with N = 2 or 3.
 - **Running costs and constraints**: the OCP file's, with the outer's
   reference points at those times.
-- **Terminal (C2):** the outer's cost-to-go at `t + N dt_inner`:
+- **Terminal (C2, user: try it):** the outer's cost-to-go at `t + N dt_inner`:
   `0.5 dx' Vxx dx + Vx' dx`, where `dx = x ⊖ x̄` and `x̄` is the outer's
   predicted state at that time. The constraints apply there too.
   - This is the Bellman truncation of the outer problem. With equal periods
@@ -78,14 +79,15 @@ models or datas.
 - **Output**: the first control goes to the effort interfaces of the
   actuated joints.
 
-## Failure policy (C3)
+## Failure policy (C3, user ruling 2026-12-07)
 
 - **No outer solution yet:** gravity compensation plus a PD hold on the
   measured configuration, as LFC's start-up.
-- **Inner solve fails or runs over budget:** the outer's law from the
+- **Inner solve fails or runs over budget:** the outer's Riccati law from the
   hand-off, `u = ū(t) + K(t) (x̄(t) ⊖ x)`, which is LFC's control without a
   topic. The failure is counted.
-- **Outer stale beyond its horizon:** the PD hold.
+- **Outer stale beyond its horizon:** gravity compensation plus a PD hold
+  that brings the velocity down to zero.
 
 ## Real time
 
@@ -187,8 +189,6 @@ Before task 1: the collision `step_error` (C5).
 
 ## Rulings needed
 
-- **C2:** the terminal as the outer's cost-to-go, or the file's terminal costs.
-- **C3:** the failure policy.
 - **C5:** what to do when the inner OCP is infeasible from the measured state
   (collision case): CSQP's constraint relaxation, slack penalties, or the
   outer's law.
