@@ -32,8 +32,11 @@ add_library(
     agimus_ros2_control
     SHARED
     src/agimus_controller.cpp
+    src/agimus_controller_configure.cpp
     src/conversions.cpp
     src/input_slots.cpp
+    src/inputs.cpp
+    src/mpc_core.cpp
     src/state_reader.cpp
 )
 target_include_directories(

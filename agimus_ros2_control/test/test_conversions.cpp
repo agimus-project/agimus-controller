@@ -6,7 +6,8 @@
 #include "agimus_ros2_control/conversions.hpp"
 
 using agimus_controller::Status;
-using namespace agimus_ros2_control;
+
+namespace agimus_ros2_control {
 
 constexpr int kNq = 3;
 
@@ -260,3 +261,5 @@ TEST(Conversions, MpcDebugMatchesPython) {
   EXPECT_EQ(fill_mpc_debug(d, msg), Status::kSizeMismatch);
   EXPECT_EQ(msg, before);
 }
+
+}  // namespace agimus_ros2_control

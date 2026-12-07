@@ -12,6 +12,8 @@
 
 using agimus_ros2_control::StateReader;
 
+namespace agimus_ros2_control {
+
 // Owns the doubles and interfaces behind the loans.
 struct Bench {
   std::map<std::string, double> values;
@@ -152,3 +154,5 @@ TEST(StateReader, FreeFlyerFirst) {
     EXPECT_FALSE(reader.read(bench.loans, nullptr, state, effort));
   }
 }
+
+}  // namespace agimus_ros2_control

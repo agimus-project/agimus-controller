@@ -3,9 +3,12 @@
 #include <tf2_ros/static_transform_broadcaster.h>
 #include <tf2_ros/transform_broadcaster.h>
 
+#include <agimus_controller/mpc.hpp>
 #include <agimus_controller/ocp_builders.hpp>
 #include <agimus_controller/ocp_definition.hpp>
+#include <agimus_controller/robot_models.hpp>
 #include <agimus_controller/testing/rt_check.hpp>
+#include <agimus_controller/warm_start.hpp>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -58,9 +61,7 @@ struct AgimusControllerTestAccess {
     c.solver_.wait_for_trigger_cycle_to_finish();
   }
   static bool before_solve(AgimusController& c) { return c.before_solve(); }
-  static Status solve(AgimusController& c) {
-    return c.mpc_->run(c.state_, c.state_.time);
-  }
+  static Status solve(AgimusController& c) { return c.core_->run(c.state_); }
   static void after_solve(AgimusController& c, Status solved) {
     c.after_solve(solved);
   }
@@ -82,12 +83,14 @@ struct AgimusControllerTestAccess {
   static bool solving(const AgimusController& c) {
     return c.solver_.is_trigger_cycle_in_progress();
   }
-  static void set_contact_force(AgimusController& c) { c.set_contact_force(); }
+  static void set_contact_force(AgimusController& c) {
+    c.core_->set_contact_force(c.state_, c.measured_force_);
+  }
   static Eigen::Vector3d contact_force(const AgimusController& c) {
     return c.state_.contact_force;
   }
   static const pinocchio::Model& model(const AgimusController& c) {
-    return c.robot_models_->robot_model();
+    return c.core_->robot_models().robot_model();
   }
   /// Sets the OCP's reference to `horizon` (n_controls + 1 points).
   static Status set_reference(
@@ -95,22 +98,22 @@ struct AgimusControllerTestAccess {
       const std::vector<agimus_controller::WeightedTrajectoryPoint>& horizon) {
     std::vector<const agimus_controller::WeightedTrajectoryPoint*> pointers;
     for (const auto& p : horizon) pointers.push_back(&p);
-    return c.mpc_->ocp().set_reference_weighted_trajectory(pointers);
+    return c.core_->mpc().ocp().set_reference_weighted_trajectory(pointers);
   }
   /// The placement of a collision geometry as configured (not as moved).
   static pinocchio::SE3 configured_placement(AgimusController& c,
                                              const std::string& name) {
-    const auto& model = c.robot_models_->collision_model();
+    const auto& model = c.core_->robot_models().collision_model();
     return model.geometryObjects[model.getGeometryId(name)].placement;
   }
   /// The first collision constraint's residual at node 0, for the state `x`
   /// held at every node: it follows the geometry's placement.
   static double collision_value(AgimusController& c, const Eigen::VectorXd& x) {
-    const auto& problem = c.mpc_->ocp().problem();
+    const auto& problem = c.core_->mpc().ocp().problem();
     const std::size_t n = problem->get_runningModels().size();
     problem->calc(std::vector<Eigen::VectorXd>(n + 1, x),
                   std::vector<Eigen::VectorXd>(
-                      n, Eigen::VectorXd::Zero(c.mpc_->ocp().nu())));
+                      n, Eigen::VectorXd::Zero(c.core_->mpc().ocp().nu())));
     const auto& euler =
         dynamic_cast<const crocoddyl::IntegratedActionDataEuler&>(
             *problem->get_runningDatas()[0]);
@@ -120,8 +123,6 @@ struct AgimusControllerTestAccess {
     return dam.constraints->constraints.at("collision")->residual->r[0];
   }
 };
-
-}  // namespace agimus_ros2_control
 
 using agimus_ros2_control::AgimusControllerTestAccess;
 
@@ -1163,3 +1164,5 @@ TEST_F(AgimusControllerTest, NanSensorValueIsUnread) {
   EXPECT_EQ(AgimusControllerTestAccess::contact_force(c),
             Eigen::Vector3d::Zero());
 }
+
+}  // namespace agimus_ros2_control

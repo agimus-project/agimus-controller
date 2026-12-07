@@ -27,6 +27,8 @@
 #include "rclcpp/rclcpp.hpp"
 #include "std_msgs/msg/string.hpp"
 
+namespace agimus_ros2_control {
+
 namespace fs = std::filesystem;
 
 // ---- Log capture: the error messages of on_configure ------------------------
@@ -240,3 +242,4 @@ ReferenceMpc make_reference_mpc() {
 std::vector<double> as_vector(const std::array<double, kJoints>& a) {
   return {a.begin(), a.end()};
 }
+}  // namespace agimus_ros2_control
