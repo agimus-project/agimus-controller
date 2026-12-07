@@ -1,12 +1,6 @@
 #pragma once
 
-#include <tf2_ros/buffer.h>
-#include <tf2_ros/transform_listener.h>
-
 #include <Eigen/Core>
-#include <agimus_controller/mpc.hpp>
-#include <agimus_controller/robot_models.hpp>
-#include <agimus_controller/warm_start.hpp>
 #include <agimus_msgs/msg/mpc_debug.hpp>
 #include <agimus_msgs/msg/mpc_input.hpp>
 #include <atomic>
@@ -14,14 +8,10 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <geometry_msgs/msg/pose.hpp>
 #include <linear_feedback_controller_msgs/msg/control.hpp>
 #include <linear_feedback_controller_msgs/msg/sensor.hpp>
 #include <memory>
 #include <optional>
-#include <pinocchio/multibody/data.hpp>
-#include <pinocchio/multibody/fwd.hpp>
-#include <pinocchio/spatial/se3.hpp>
 #include <realtime_tools/async_function_handler.hpp>
 #include <realtime_tools/realtime_buffer.hpp>
 #include <realtime_tools/realtime_publisher.hpp>
@@ -30,6 +20,8 @@
 
 #include "agimus_ros2_control/agimus_ros2_control_parameters.hpp"
 #include "agimus_ros2_control/input_slots.hpp"
+#include "agimus_ros2_control/inputs.hpp"
+#include "agimus_ros2_control/mpc_core.hpp"
 #include "agimus_ros2_control/ros_versions.hpp"
 #include "agimus_ros2_control/state_reader.hpp"
 #include "agimus_ros2_control/triple_buffer.hpp"
@@ -37,37 +29,6 @@
 #include "controller_interface/controller_interface.hpp"
 
 namespace agimus_ros2_control {
-
-/// Poses from non-real-time callbacks to the solver thread: one slot per
-/// Ocp::input_transforms() entry (empty: none) and one per moving geometry
-/// (empty: nothing received yet).
-struct PoseSlots {
-  using Slot = realtime_tools::RealtimeBuffer<std::optional<pinocchio::SE3>>;
-  PoseSlots(std::size_t n_transforms, std::vector<pinocchio::GeomIndex> indexes)
-      : transforms(n_transforms),
-        geometries(indexes.size()),
-        geometry_indexes(std::move(indexes)) {}
-  std::vector<Slot> transforms;
-  std::vector<Slot> geometries;
-  std::vector<pinocchio::GeomIndex> geometry_indexes;  // of geometries
-};
-
-/// A soft-contact OCP's force feedback: the force-torque sensor, and how its
-/// force becomes RobotState::contact_force.
-struct ForceFeedback {
-  ForceFeedback(const std::string& sensor_name, const pinocchio::Model& model)
-      : sensor(sensor_name), data(model) {}
-  ForceSensor sensor;
-  pinocchio::FrameIndex sensor_frame = 0;   // force_torque_sensor.frame
-  pinocchio::FrameIndex contact_frame = 0;  // the soft contact's frame
-  /// The OCP's force is in the contact frame's axes (ref = local), else in
-  /// the world's (local_world_aligned, world).
-  bool local = true;
-  Eigen::Index axis = -1;  // 1D: the contact's axis; 3D: -1
-  pinocchio::Data data;    // the reduced model's, for the solver thread
-  /// The force in the sensor frame: staging, as the state.
-  Eigen::Vector3d measured = Eigen::Vector3d::Zero();
-};
 
 /// lfc_chained: LFC's control references in their order (LFC's
 /// chained_control parameter): feedforward, feedback gain (row-major),
@@ -137,9 +98,6 @@ class AgimusController : public AgimusControllerBase {
   /// Stages the sensor's force; true without force feedback. False if a
   /// component is unavailable or NaN.
   bool read_force() noexcept;
-  /// The staged force into state_.contact_force, in the OCP's frame and
-  /// axes (forward kinematics at state_.q).
-  void set_contact_force() noexcept;
   /// Hands the transforms and geometry placements received since the last
   /// cycle to the OCP.
   void apply_poses() noexcept;
@@ -147,8 +105,6 @@ class AgimusController : public AgimusControllerBase {
   void publish_buffer_size() noexcept;
   /// ocp_solve_time, ocp_x0 and mpc_debug (publish_debug_data).
   void publish_debug() noexcept;
-  /// Python buffer_has_enough_data: buffer length * dt >= ratio * total_time.
-  bool has_horizons(double ratio) const noexcept;
   /// The 1 Hz timer: logs what the real-time path counted.
   void log_diagnostics(const InputSlots& slots, std::size_t& dropped);
 
@@ -156,14 +112,13 @@ class AgimusController : public AgimusControllerBase {
 
   // Built by on_configure, committed together at its end.
   Params params_;
-  std::unique_ptr<agimus_controller::RobotModels> robot_models_;
-  std::shared_ptr<agimus_controller::WarmStartShiftPreviousSolution>
-      warm_start_;
-  std::unique_ptr<agimus_controller::Mpc> mpc_;
+  std::unique_ptr<MpcCore> core_;
   // Shared with the mpc_input callback, which may outlive a cleanup.
   std::shared_ptr<InputSlots> input_slots_;
   std::unique_ptr<StateReader> state_reader_;
-  std::unique_ptr<ForceFeedback> force_feedback_;  // null: no soft contact
+  std::unique_ptr<ForceSensor> force_sensor_;  // null: no soft contact
+  // The force in the sensor frame: staging, as state_.
+  Eigen::Vector3d measured_force_ = Eigen::Vector3d::Zero();
   rclcpp::Subscription<agimus_msgs::msg::MpcInput>::SharedPtr
       mpc_input_subscription_;
   // Null with lfc_chained.
@@ -180,9 +135,7 @@ class AgimusController : public AgimusControllerBase {
   std::shared_ptr<PoseSlots> pose_slots_;
   std::vector<rclcpp::Subscription<geometry_msgs::msg::Pose>::SharedPtr>
       geometry_subscriptions_;
-  std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
-  std::unique_ptr<tf2_ros::TransformListener> tf_listener_;
-  rclcpp::TimerBase::SharedPtr tf_timer_;
+  std::unique_ptr<TransformInputs> transform_inputs_;  // null: no transforms
   // Debug topics, null when not published.
   std::unique_ptr<
       realtime_tools::RealtimePublisher<builtin_interfaces::msg::Duration>>

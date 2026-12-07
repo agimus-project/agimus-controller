@@ -51,15 +51,11 @@ struct AgimusControllerTestAccess {
     return values;
   }
   static bool before_solve(AgimusController& c) { return c.before_solve(); }
-  static Status solve(AgimusController& c) {
-    return c.mpc_->run(c.state_, c.state_.time);
-  }
+  static Status solve(AgimusController& c) { return c.core_->run(c.state_); }
   static void after_solve(AgimusController& c, Status solved) {
     c.after_solve(solved);
   }
 };
-
-}  // namespace agimus_ros2_control
 
 using agimus_ros2_control::AgimusControllerTestAccess;
 
@@ -479,3 +475,5 @@ TEST_F(ChainedLfcTest, UpdateIsRtSafe) {
     CHECK_RT_SAFE(AgimusControllerTestAccess::after_solve(c, solved));
   }
 }
+
+}  // namespace agimus_ros2_control

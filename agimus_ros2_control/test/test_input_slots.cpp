@@ -9,6 +9,8 @@ using agimus_controller::make_trajectory_point;
 using agimus_controller::WeightedTrajectoryPoint;
 using agimus_ros2_control::InputSlots;
 
+namespace agimus_ros2_control {
+
 bool publish_id(InputSlots& slots, int id) {
   WeightedTrajectoryPoint* p = slots.acquire();
   if (p == nullptr) return false;
@@ -84,3 +86,5 @@ static int* volatile g_sink = nullptr;
 TEST(InputSlots, AllocationCheckSeesAnAllocation) {
   CHECK_ALLOCATES(g_sink = new int(1); delete g_sink);
 }
+
+}  // namespace agimus_ros2_control
