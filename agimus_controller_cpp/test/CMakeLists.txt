@@ -30,6 +30,7 @@ set(AGIMUS_TESTS
     test_robot_models
     test_robot_models_more
     test_rt_harness
+    test_rt_residual_state
     test_toml_parity
     test_trajectory_buffer
     test_trajectory_point
