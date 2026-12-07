@@ -28,6 +28,20 @@ TEST_F(AgimusControllerTest, SoftContactNeedsSensor) {
   EXPECT_THAT(log_text(), ::testing::HasSubstr("no_such_frame"));
 }
 
+// LFC's state has no force rows: refused at configure, not at the switch.
+TEST_F(AgimusControllerTest, ChainedRejectsSoftContact) {
+  Descriptions descriptions(true, true);
+  auto controller = make_controller(panda_parameters(
+      kForceFeedback3d,
+      {rclcpp::Parameter("lfc_chained", true),
+       rclcpp::Parameter("force_torque_sensor.name", kSensor),
+       rclcpp::Parameter("force_torque_sensor.frame", kSensorFrame)}));
+  ASSERT_NE(controller, nullptr);
+  EXPECT_NE(controller->configure().id(), State::PRIMARY_STATE_INACTIVE);
+  EXPECT_THAT(log_text(), ::testing::HasSubstr("lfc_chained"));
+  EXPECT_THAT(log_text(), ::testing::HasSubstr("soft contact"));
+}
+
 TEST_F(AgimusControllerTest, ContactForceInContactFrame) {
   using agimus_controller::test::ScopedRtGuard;
   const std::vector<rclcpp::Parameter> sensor = {

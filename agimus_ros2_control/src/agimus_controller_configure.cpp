@@ -120,6 +120,11 @@ CallbackReturn AgimusController::on_configure(
     if (params.lfc_chained) {
       // LFC's names (linear_feedback_controller_ros.cpp,
       // setup_reference_interface), its joints in the model's order as ours.
+      if (core->soft_contact()) {
+        throw std::invalid_argument(
+            "lfc_chained: an OCP with a soft contact is not supported (LFC's "
+            "state has no force rows): use topic mode");
+      }
       if (core->nu() != joint_names.size()) {
         throw std::invalid_argument(
             "lfc_chained: LFC needs one control per joint, the OCP has " +
