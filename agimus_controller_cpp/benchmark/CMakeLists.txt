@@ -29,7 +29,7 @@ endif()
 add_executable(bench_mpc bench_mpc.cpp)
 target_link_libraries(bench_mpc PRIVATE agimus_mpc_fixtures)
 target_include_directories(bench_mpc PRIVATE ${PROJECT_SOURCE_DIR}/test)
-target_compile_options(bench_mpc PRIVATE -Wall -Wextra)
+jrl_target_set_default_compile_options(bench_mpc PRIVATE)
 target_compile_definitions(
     bench_mpc
     PRIVATE
