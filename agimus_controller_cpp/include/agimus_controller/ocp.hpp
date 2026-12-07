@@ -91,9 +91,9 @@ class Ocp {
       const std::vector<const WeightedTrajectoryPoint*>& horizon) noexcept;
 
   /// Solves from x0 with the warm start (xs, us), with solver_iters
-  /// iterations and max_solve_time. Copies xs, us and K into results() and,
-  /// with use_debug_data, fills debug_data(). Returns the solver's
-  /// convergence flag; false without solving if a size is wrong.
+  /// iterations and max_solve_time. Copies xs, us, K and the value function
+  /// into results() and, with use_debug_data, fills debug_data(). Returns the
+  /// solver's convergence flag; false without solving if a size is wrong.
   /// @rt Ocp::solve
   bool solve(const Eigen::VectorXd& x0, const std::vector<Eigen::VectorXd>& xs,
              const std::vector<Eigen::VectorXd>& us) noexcept;

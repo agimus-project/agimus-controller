@@ -359,12 +359,18 @@ bool Ocp::solve_impl(const Eigen::VectorXd& x0,
   const auto& sxs = solver_->get_xs();
   const auto& sus = solver_->get_us();
   const auto& gains = *gains_;
+  const auto& vx = csqp_->get_Vx();
+  const auto& vxx = csqp_->get_Vxx();
   for (std::size_t i = 0; i < n; ++i) {
     results_.states[i] = sxs[i];
     results_.feed_forward_terms[i] = sus[i];
     results_.riccati_gains[i] = gains[i];
   }
   results_.states[n] = sxs[n];
+  for (std::size_t i = 0; i <= n; ++i) {
+    results_.value_gradients[i] = vx[i];
+    results_.value_hessians[i] = vxx[i];
+  }
 
   if (params_.use_debug_data) {
     fill_debug_data(solved);
