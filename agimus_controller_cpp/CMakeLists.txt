@@ -135,6 +135,7 @@ add_library(
     src/status.cpp
     src/trajectory_buffer.cpp
     src/trajectory_point.cpp
+    src/value_function_cost.cpp
     src/warm_start.cpp
 )
 add_library(
@@ -174,6 +175,7 @@ jrl_target_headers(
         include/agimus_controller/status.hpp
         include/agimus_controller/trajectory_buffer.hpp
         include/agimus_controller/trajectory_point.hpp
+        include/agimus_controller/value_function_cost.hpp
         include/agimus_controller/warm_start.hpp
     BASE_DIRS include
 )
