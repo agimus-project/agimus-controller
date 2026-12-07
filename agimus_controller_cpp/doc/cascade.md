@@ -121,6 +121,34 @@ median of 2062 µs.
   must be understood first: an infeasible re-projection in 3 ms is exactly
   the case this layer exists for (C5).
 
+## The collision failure, diagnosed (2026-12-07)
+
+The `step_error` is not an infeasible constraint. It is a 3-node, 1 ms MPC
+that drives itself unstable:
+
+- In bench_mpc the MPC runs closed loop on its own model, integrating its
+  first control each tick.
+- With the TOML's terminal costs (the terminal `state_reg` weight is 0 in
+  `collision_avoidance.toml`), the joint velocity norm grows from 5 to
+  100-400 rad/s over the first 1.3 s. Then it diverges (10^6, 10^9, 10^15,
+  10^27 rad/s) and CSQP's trial step gives a NaN cost.
+- The QP often hits its 200-iteration cap on the way.
+- Without the collision constraint it stays bounded but is aggressive:
+
+| OCP | 3 nodes at 1 ms | 3 nodes at 10 ms | 20 nodes at 10 ms |
+|---|---|---|---|
+| goal_reaching (TOML) | 6.4 | 1.24 | 1.22 |
+| visual_servoing | 1.08 | 0.26 | — |
+
+  The values are the velocity norm in rad/s after 1.5 s.
+- 2 ms, 5 ms and 10 ms steps, and 10 or 20 nodes at 1 ms, all run.
+
+So the inner OCP built from the TOML alone is not a valid controller: a few
+milliseconds of horizon do not see the cost of the velocity they build up.
+This is what C2 decides. The outer's cost-to-go (`Vxx`, `Vx`) as the
+terminal cost puts the rest of the horizon into those 3 nodes. The file's
+terminal costs do not.
+
 ## Packaging (settled)
 
 - One controller: the existing `AgimusController` with a new output mode,
