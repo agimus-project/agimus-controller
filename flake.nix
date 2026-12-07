@@ -31,7 +31,7 @@
           };
         };
         perSystem =
-          { pkgs, self', ... }:
+          { pkgs, ... }:
           {
             # `nix develop .#py-dev-agimus-controller`: a shell with the Python
             # agimus_controller package from source and its Python

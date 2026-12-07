@@ -14,7 +14,7 @@
   <depend>eigen</depend>
   <depend>pinocchio</depend>
 
-  <test_depend>doctest</test_depend>
+  <test_depend>doctest-dev</test_depend>
   <test_depend>python3</test_depend>
 
   <export>
