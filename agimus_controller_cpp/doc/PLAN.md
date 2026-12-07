@@ -449,6 +449,12 @@ numbers, are in ros2_control.md; the example configuration and the README are
 `agimus_ros2_control/README.md` in the code repository; the ledger entry is
 [P11 ros2_control](ledger.md).
 
+### P12 Cascaded MPC
+
+A short-horizon MPC (2-3 nodes at the control period) in place of LFC, fed by
+this MPC: design, first timings and the rulings it needs (C1-C5) in
+[cascade.md](cascade.md).
+
 ### P10 Optimization
 
 Every task here starts from a profile and ends with before/after benchmark
