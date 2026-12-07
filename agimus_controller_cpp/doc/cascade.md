@@ -165,6 +165,18 @@ terminal costs do not.
 
 ## Tasks (one stack branch each, after part 21)
 
+Done: task 1 (part 22, with `bench_mpc --nodes --dt --iters`) and task 2
+(part 23). Part 24 is `RtResidualModelState` (rt_safety.md).
+
+- **Task 1 finding:** `Vx` equals the optimal cost's gradient in x0. `Vxx`
+  is crocoddyl's Gauss-Newton Hessian. It is close on velocities, but on
+  positions it is far stiffer when the tracking residuals are large (3.9
+  against a finite-difference 0.23 on the panda). As a terminal it holds the
+  inner MPC closer to the outer's predicted positions than the true
+  cost-to-go would.
+- **Task 2:** the cost cannot carry a soft-contact OCP's `Vxx`. That state is
+  augmented with the force, so a follow-up is needed.
+
 1. **Value function.** `OcpResults` gains `Vx`, `Vxx` per node, copied from
    the solver when `output: torque`. Test: they match a finite-difference
    cost-to-go on a linear-quadratic OCP.
