@@ -1,10 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(agimus_ros2_control LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-
 find_package(ament_cmake REQUIRED)
 find_package(agimus_controller_cpp REQUIRED)
 find_package(agimus_msgs REQUIRED)
