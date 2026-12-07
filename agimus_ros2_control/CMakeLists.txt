@@ -130,9 +130,17 @@ if(BUILD_TESTING)
         "${example-robot-data_INCLUDE_DIRS}/../share/example-robot-data"
         ABSOLUTE
     )
+    # One executable in several sources: each under 2 GB of compile memory.
     ament_add_gmock(
         test_agimus_controller
-        test/test_agimus_controller.cpp
+        test/controller_access.cpp
+        test/controller_rig.cpp
+        test/reference_mpc.cpp
+        test/test_configure.cpp
+        test/test_force_feedback.cpp
+        test/test_debug_topics.cpp
+        test/test_poses.cpp
+        test/test_realtime_loop.cpp
         TIMEOUT 300
     )
     target_compile_definitions(
@@ -154,7 +162,13 @@ if(BUILD_TESTING)
     # A controller manager with LFC (chained_control) and its
     # JointStateEstimator, loaded by pluginlib: run after install, as
     # test_load_agimus_controller.
-    ament_add_gmock(test_chained_lfc test/test_chained_lfc.cpp TIMEOUT 300)
+    ament_add_gmock(
+        test_chained_lfc
+        test/chain_rig.cpp
+        test/reference_mpc.cpp
+        test/test_chained_lfc.cpp
+        TIMEOUT 300
+    )
     target_compile_definitions(
         test_chained_lfc
         PRIVATE
