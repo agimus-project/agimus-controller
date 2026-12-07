@@ -1,23 +1,40 @@
 cmake_minimum_required(VERSION 3.22)
 project(agimus_ros2_control LANGUAGES CXX)
 
+# ament_cmake first: its uninstall target, which jrl_configure_defaults then
+# keeps. jrl-cmakemodules v2 for the defaults, options and dependencies;
+# ament for the tests, pluginlib and the package index (ament_package).
 find_package(ament_cmake REQUIRED)
-find_package(agimus_controller_cpp REQUIRED)
-find_package(agimus_msgs REQUIRED)
-find_package(ament_index_cpp REQUIRED)
-find_package(builtin_interfaces REQUIRED)
-find_package(linear_feedback_controller_msgs REQUIRED)
-find_package(control_toolbox REQUIRED)
-find_package(controller_interface REQUIRED)
-find_package(force_feedback_mpc REQUIRED)
-find_package(generate_parameter_library REQUIRED)
-find_package(geometry_msgs REQUIRED)
-find_package(pluginlib REQUIRED)
-find_package(rclcpp_lifecycle REQUIRED)
-find_package(realtime_tools REQUIRED)
-find_package(std_msgs REQUIRED)
-find_package(tf2 REQUIRED)
-find_package(tf2_ros REQUIRED)
+# pinocchio and coal, through agimus_controller_cpp, look Boost up through its
+# own CMake config (as agimus_controller_cpp/CMakeLists.txt).
+set(CMAKE_POLICY_DEFAULT_CMP0167 NEW)
+find_package(jrl-cmakemodules REQUIRED CONFIG)
+jrl_configure_defaults()
+
+jrl_option(BUILD_TESTING "Build unit tests" ON)
+
+# No versions here (review of #360).
+jrl_find_package(
+    agimus_controller_cpp
+    CONFIG
+    REQUIRED
+    EXPECTED_TARGETS agimus_controller_cpp::agimus_controller_cpp
+)
+jrl_find_package(agimus_msgs REQUIRED)
+jrl_find_package(ament_index_cpp REQUIRED)
+jrl_find_package(builtin_interfaces REQUIRED)
+jrl_find_package(linear_feedback_controller_msgs REQUIRED)
+jrl_find_package(control_toolbox REQUIRED)
+jrl_find_package(controller_interface REQUIRED)
+jrl_find_package(force_feedback_mpc REQUIRED)
+jrl_find_package(generate_parameter_library REQUIRED)
+jrl_find_package(geometry_msgs REQUIRED)
+jrl_find_package(pluginlib REQUIRED)
+jrl_find_package(rclcpp_lifecycle REQUIRED)
+jrl_find_package(realtime_tools REQUIRED)
+jrl_find_package(std_msgs REQUIRED)
+jrl_find_package(tf2 REQUIRED)
+jrl_find_package(tf2_ros REQUIRED)
 
 generate_parameter_library(
     agimus_ros2_control_parameters
@@ -84,9 +101,9 @@ install(
 )
 
 if(BUILD_TESTING)
-    find_package(ament_cmake_gmock REQUIRED)
-    find_package(controller_manager REQUIRED)
-    find_package(tf2_eigen REQUIRED)
+    jrl_find_package(ament_cmake_gmock REQUIRED)
+    jrl_find_package(controller_manager REQUIRED)
+    jrl_find_package(tf2_eigen REQUIRED)
 
     # pluginlib finds the controller in the install prefix: run after install.
     ament_add_gmock(
@@ -120,7 +137,7 @@ if(BUILD_TESTING)
 
     # example-robot-data's config only provides its include directory: the
     # models are in <prefix>/share/example-robot-data.
-    find_package(example-robot-data REQUIRED)
+    jrl_find_package(example-robot-data REQUIRED)
     get_filename_component(
         EXAMPLE_ROBOT_DATA_DIR
         "${example-robot-data_INCLUDE_DIRS}/../share/example-robot-data"
