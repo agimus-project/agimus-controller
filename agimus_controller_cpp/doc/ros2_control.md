@@ -331,7 +331,8 @@ As built:
   control. Known limit: LFC applies no staleness limit, so it holds that
   control indefinitely.
 - A soft-contact OCP (the state has `2 nv + force_dim` rows) is not supported
-  in chained mode; it fails only at the switch with a generic error.
+  in chained mode: configure returns ERROR and says so (test
+  `ChainedRejectsSoftContact`).
 - LFC 4.1.0 on Jazzy never reads its reference interfaces (a regression from
   0186b70). The fix is on the fork branch `topic/jazzy-reference-handles`,
   which the chained branch includes.

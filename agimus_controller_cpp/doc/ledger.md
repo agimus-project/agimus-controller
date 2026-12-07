@@ -821,5 +821,21 @@ Consequences for the port:
 - Also: a `constant_delay` test, a `catch (...)` in the solver cycle
   (counted), `on_cleanup` resets the LFC names and the state reader.
 - 2 GB per translation unit: agimus_controller.cpp peaks at about 3.6 GiB
-  (Jazzy, g++ 15.3, -O3), above the rule. Open: split the crocoddyl and
-  force_feedback_mpc includes into their own translation unit.
+  (Jazzy, g++ 15.3, -O3), above the rule. Fixed below.
+
+## ros2_control compile memory and soft contact in chained mode (stack part 21), 2026-12-07
+- The library is split by dependency, so no translation unit includes both
+  the solver headers and the ROS headers: `mpc_core.cpp` (the solver side,
+  behind `MpcCore`), `inputs.cpp` (subscriptions, tf2),
+  `agimus_controller_configure.cpp` (`on_configure`) and
+  `agimus_controller.cpp` (the real-time path). Peaks (Jazzy, -O3): at most
+  1.83 GiB (`mpc_core.cpp`), was 3.64 GiB.
+- The tests are split the same way: one file per test group, the rigs in
+  `controller_rig.cpp` and `chain_rig.cpp`, the solver headers only in
+  `reference_mpc.cpp` (the reference MPC behind a pimpl) and
+  `controller_access.cpp`. Peaks: at most 1.98 GiB (`test_debug_topics.cpp`,
+  four typed subscriptions), was 2.85 GiB. That file,
+  `controller_access.cpp` (1.93 GiB) and `reference_mpc.cpp` (1.88 GiB) sit
+  slightly above 2 GB (decimal); the user accepted reaching the limit.
+- A soft-contact OCP with `lfc_chained` now fails at configure with a clear
+  message instead of at the switch (`ChainedRejectsSoftContact`).
