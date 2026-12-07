@@ -22,6 +22,8 @@ OcpResults make_random_results() {
   for (auto& x : r.states) x.setRandom();
   for (auto& k : r.riccati_gains) k.setRandom();
   for (auto& u : r.feed_forward_terms) u.setRandom();
+  for (auto& g : r.value_gradients) g.setRandom();
+  for (auto& h : r.value_hessians) h.setRandom();
   return r;
 }
 
@@ -36,6 +38,11 @@ TEST_CASE("OcpResults: resize sizes every entry (test_ocp_results)") {
   CHECK(r.riccati_gains[0].cols() == kNx);
   CHECK(r.feed_forward_terms[0].size() == kNu);
   CHECK(r.states[kN].isZero());
+  REQUIRE(r.value_gradients.size() == kN + 1);
+  REQUIRE(r.value_hessians.size() == kN + 1);
+  CHECK(r.value_gradients[kN].size() == kNx);
+  CHECK(r.value_hessians[kN].rows() == kNx);
+  CHECK(r.value_hessians[kN].cols() == kNx);
 
   // Resizing again to other sizes (setup) works.
   r.resize(3, 5, 4, 2);
@@ -74,6 +81,8 @@ TEST_CASE("RtFree.copy_results: copies values of equal sizes") {
   CHECK(dst.states == src.states);
   CHECK(dst.riccati_gains == src.riccati_gains);
   CHECK(dst.feed_forward_terms == src.feed_forward_terms);
+  CHECK(dst.value_gradients == src.value_gradients);
+  CHECK(dst.value_hessians == src.value_hessians);
 }
 
 TEST_CASE("RtFree.copy_results: size mismatch leaves dst unchanged") {

@@ -14,6 +14,11 @@ struct OcpResults {
   std::vector<Eigen::VectorXd> states;              // n_controls + 1, size nx
   std::vector<Eigen::MatrixXd> riccati_gains;       // n_controls, nu x ndx
   std::vector<Eigen::VectorXd> feed_forward_terms;  // n_controls, size nu
+  /// The solver's value function at each node (n_controls + 1), from its last
+  /// backward pass: V(x̄ ⊕ dx) ≈ V + Vx' dx + dx' Vxx dx / 2. With constraints
+  /// it is CSQP's augmented Lagrangian (penalty and dual terms included).
+  std::vector<Eigen::VectorXd> value_gradients;  // size ndx
+  std::vector<Eigen::MatrixXd> value_hessians;   // ndx x ndx
 
   /// Setup: sizes every entry (zeros).
   void resize(std::size_t n_controls, Eigen::Index nx, Eigen::Index ndx,
