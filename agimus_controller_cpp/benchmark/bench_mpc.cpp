@@ -458,7 +458,9 @@ std::vector<Tick> run_croco(const OcpParams& params, int n_ticks, int warmup) {
 }
 
 int main(int argc, char** argv) {
-  int n_threads = 1, n_ticks = 1000, warmup = 50, rolling = 0;
+  int n_threads = 1, n_ticks = 1000, warmup = 50, rolling = 0, nodes = kN,
+      iters = 10;
+  double dt = 0.01;
   std::string mode = "agimus", ocp = "goal_reaching";
   for (int i = 1; i + 1 < argc; i += 2) {
     const std::string a = argv[i];
@@ -474,14 +476,22 @@ int main(int argc, char** argv) {
       ocp = argv[i + 1];
     else if (a == "--rolling")
       rolling = std::atoi(argv[i + 1]);
+    else if (a == "--nodes")
+      nodes = std::atoi(argv[i + 1]);
+    else if (a == "--iters")
+      iters = std::atoi(argv[i + 1]);
+    else if (a == "--dt")
+      dt = std::atof(argv[i + 1]);
     else {
       std::fprintf(stderr, "unknown option %s\n", a.c_str());
       return 2;
     }
   }
-  // The parameters of mpc_goal_reaching.toml (make_params: dt 0.01, 20 nodes,
-  // 10 SQP iterations, debug data on, as in that file).
-  OcpParams params = make_params(kN);
+  // The parameters of mpc_goal_reaching.toml by default (make_params: dt 0.01,
+  // 20 nodes, 10 SQP iterations, debug data on, as in that file).
+  OcpParams params = make_params(nodes, iters);
+  params.dt = dt;
+  params.finalize();
   params.n_threads = n_threads;
   if (omp_get_thread_limit() < n_threads) {
     std::fprintf(stderr, "OMP_THREAD_LIMIT caps the threads below %d\n",
