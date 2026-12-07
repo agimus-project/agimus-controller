@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import numpy as np
 import pinocchio as pin
+import threading
 import time
 import os
 import resource_retriever
@@ -8,13 +9,15 @@ import yaml
 from functools import partial
 
 import rclpy
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.duration import Duration
+from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 
 import rclpy.time
 from std_msgs.msg import Int32, String
-from geometry_msgs.msg import Pose
+from geometry_msgs.msg import Pose, WrenchStamped
 from agimus_msgs.msg import MpcInput, MpcDebug
 import builtin_interfaces
 
@@ -27,10 +30,10 @@ from linear_feedback_controller_msgs_py.numpy_conversions import (
     sensor_msg_to_numpy,
     control_numpy_to_msg,
 )
-from linear_feedback_controller_msgs.msg import Control, Sensor
+from linear_feedback_controller_msgs.msg import Contact, Control, Sensor
 from sensor_msgs.msg import JointState
 
-from agimus_controller.mpc import MPC
+from agimus_controller.mpc import MPC, clamp_torques
 from agimus_controller.mpc_data import OCPResults
 from agimus_controller.ocp.ocp_croco_generic import OCPCrocoGeneric, add_modules
 from agimus_controller.ocp.ocp_croco_generic_force_feedback import (
@@ -59,6 +62,7 @@ from agimus_controller_ros.ros_utils import (
 
 from agimus_controller.trajectory import (
     ConstantTrajectoryBuffer,
+    RollingTrajectoryBuffer,
     TrajectoryBuffer,
     TrajectoryPoint,
 )
@@ -66,21 +70,18 @@ from agimus_controller_ros.agimus_controller_parameters import agimus_controller
 
 # TODO(tiago-pro-force-feedback): promote to a declared ROS parameter (would
 # require regenerating agimus_controller_parameters.py/.yaml via
-# generate_parameter_library). Must match the `contact_name` param of
-# agimus_demo_07_fixed_tiago_pro_deburring/scripts/force_sensor_filter.py.
+# generate_parameter_library). Name of the contact entry added to the
+# published /ocp_x0, the frame of the measured wrench (`wrench` topic).
 _FORCE_CONTACT_NAME = "wrist_right_ft_sensor_link"
 # Hard clamp on the measured contact force before it is fed as the augmented
 # state's x0.f. Bounds the OCP's reaction to a sensor glitch or a hard slam.
 _CONTACT_FORCE_CLAMP_N = 200.0
-# Sign applied to the measured contact force before it enters x0.f. +1 (raw
-# sensor-frame convention) so x0.f == Control.initial_state.contacts[k].wrench.z
-# exactly -- the LFC's augmented force channel (linear-feedback-controller
-# contact_force_feedback) reads f0 straight from that same field, and needs
-# it in the same sign as the live measured force it compares against. The
-# MuJoCo testbed's -1 (closed_loop_mujoco.py's read_force_z()) was only ever
-# validated for the OCP's own open-loop convergence, before the LFC carried
-# any force feedback -- doesn't apply here.
+# Sign applied to the measured force (`wrench` topic, filtered and gravity
+# compensated by force_sensor_filter) before it enters x0.f.
 _CONTACT_FORCE_SIGN = 1.0
+# A wrench older than this (time since its reception) is not used: x0.f
+# falls back to zero.
+_FORCE_TIMEOUT_S = 0.1
 
 
 class RobotModelsMixin:
@@ -204,12 +205,17 @@ class AgimusController(Node, RobotModelsMixin):
         self.param_listener = agimus_controller_params.ParamListener(self)
         self.params = self.param_listener.get_params()
         self.params.ocp.armature = np.array(self.params.ocp.armature)
-        buffer_cls = (
-            ConstantTrajectoryBuffer
-            if self.params.trajectory_buffer == "constant"
-            else TrajectoryBuffer
-        )
+        buffer_cls = {
+            "standard": TrajectoryBuffer,
+            "constant": ConstantTrajectoryBuffer,
+            "rolling": RollingTrajectoryBuffer,
+        }[self.params.trajectory_buffer]
         self.traj_buffer = buffer_cls(self.params.ocp.dt_factor_n_seq)
+        # Guards traj_buffer: it is filled by mpc_input_callback (own callback
+        # group/thread) while the MPC timer reads and trims it. Shared with the
+        # MPC object (see setup_mpc), which holds it only around buffer
+        # accesses, never during the solve.
+        self._buffer_lock = threading.RLock()
         self.params.collision_pairs = [
             (
                 self.params.get_entry(collision_pair_name).first,
@@ -239,6 +245,8 @@ class AgimusController(Node, RobotModelsMixin):
         self.first_run_done = False
         self._collision_viser = None
         self.rmodel = None
+        # Per-joint torque bounds (see _compute_torque_limits()), set in setup_mpc().
+        self._torque_limits: np.ndarray | None = None
         self.mpc = None
         self.np_sensor_msg = None
         # Highest MpcInput.id seen so far — a non-increasing id marks a fresh
@@ -257,18 +265,50 @@ class AgimusController(Node, RobotModelsMixin):
         """Initialize ROS related attributes such as Publishers, Subscribers and Timers"""
         self.sensor_msg = None
         self.control_msg = None
+        # Latest wrench (`wrench` topic) and its reception time
+        # (time.monotonic()), see _latest_force().
+        self._wrench_msg: WrenchStamped | None = None
+        self._wrench_rx_time: float | None = None
+        # Sensor message the current MPC cycle was solved from (snapshot of
+        # sensor_msg taken at the start of run_callback).
+        self._cycle_sensor_msg: Sensor | None = None
 
         self.init_ros_robot_creation()
 
+        # The measurements are received in their own callback group, served
+        # by a second thread of the executor (see main()): they keep being
+        # updated while the OCP is solved, and each cycle picks up the latest
+        # robot state and force. Depth 1: older samples are dropped.
+        self._measurements_cb_group = MutuallyExclusiveCallbackGroup()
+        latest_only = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
+            reliability=ReliabilityPolicy.BEST_EFFORT,
+        )
+        # Robot state, directly from the LFC.
         self.sensor_subscriber = self.create_subscription(
             Sensor,
             "sensor",
             self.sensor_callback,
-            qos_profile=QoSProfile(
-                depth=10,
-                reliability=ReliabilityPolicy.BEST_EFFORT,
-            ),
+            qos_profile=latest_only,
+            callback_group=self._measurements_cb_group,
         )
+        # Contact force, filtered and gravity compensated (force_sensor_filter
+        # ~/wrench), in the frame _FORCE_CONTACT_NAME.
+        self.wrench_subscriber = self.create_subscription(
+            WrenchStamped,
+            "wrench",
+            self.wrench_callback,
+            qos_profile=latest_only,
+            callback_group=self._measurements_cb_group,
+        )
+        # The references get their own callback group, served by a third
+        # executor thread (see main()). In the default group they shared a
+        # mutually exclusive group with the MPC timer: once a solve took longer
+        # than the timer period, the timer was always ready again and starved
+        # this subscription, draining the buffer although the planner kept
+        # publishing.
+        self._mpc_input_cb_group = MutuallyExclusiveCallbackGroup()
         self.subscriber_mpc_input = self.create_subscription(
             MpcInput,
             "mpc_input",
@@ -277,6 +317,7 @@ class AgimusController(Node, RobotModelsMixin):
                 depth=1000,
                 reliability=ReliabilityPolicy.BEST_EFFORT,
             ),
+            callback_group=self._mpc_input_cb_group,
         )
 
         # Create topic subscribers for MPC geometries
@@ -411,10 +452,28 @@ class AgimusController(Node, RobotModelsMixin):
         if use_force_feedback:
             add_modules(get_globals())
             self.ocp = OCPCrocoForceFeedbackGeneric(
-                self.robot_models, self.ocp_params, yaml_file
+                self.robot_models,
+                self.ocp_params,
+                yaml_file,
+                expect_rolling_buffer=self.traj_buffer.is_rolling,
             )
+            release = self.params.contact_release
+            self.ocp.configure_contact_release(
+                release.enabled, release.force_threshold, release.hold_time
+            )
+            if release.enabled:
+                self.get_logger().info(
+                    "Contact release: when the contact is expected to break, its "
+                    "model is switched off once the measured force stays below "
+                    f"{release.force_threshold:.2f} N for {release.hold_time:.3f} s."
+                )
         else:
-            self.ocp = OCPCrocoGeneric(self.robot_models, self.ocp_params, yaml_file)
+            self.ocp = OCPCrocoGeneric(
+                self.robot_models,
+                self.ocp_params,
+                yaml_file,
+                expect_rolling_buffer=self.traj_buffer.is_rolling,
+            )
 
         if len(self.ocp.input_transforms) > 0:
             self.initialize_tf_listener()
@@ -427,7 +486,49 @@ class AgimusController(Node, RobotModelsMixin):
             self._ws_shift.setup(self.robot_models, self.ocp_params)
 
         self.mpc = MPC()
+        self.mpc.buffer_lock = self._buffer_lock
+        gating = self.params.warm_start_gating
+        self.mpc.set_warm_start_gating(gating.enabled, gating.max_kkt)
         self.mpc.setup(ocp=self.ocp, warm_start=self._ws_shift, buffer=self.traj_buffer)
+        self._torque_limits = self._compute_torque_limits()
+        self.mpc.set_torque_limits(self._torque_limits)
+
+    def _compute_torque_limits(self) -> np.ndarray | None:
+        """Per-joint torque bounds of the MPC controls (torque_limits.*
+        parameters): the explicit values, or scale * URDF effort limits.
+        None when disabled."""
+        params = self.params.torque_limits
+        if not params.enabled:
+            self.get_logger().warn(
+                "Torque clamping is DISABLED (torque_limits.enabled is false)."
+            )
+            return None
+        nv = self.rmodel.nv
+        # [0.0] is the "not set" default (see the parameter description).
+        if list(params.values) != [0.0]:
+            if len(params.values) != nv:
+                raise ValueError(
+                    f"torque_limits.values has {len(params.values)} elements, "
+                    f"the MPC model has {nv} joints."
+                )
+            limits = np.asarray(params.values, dtype=np.float64)
+            source = "torque_limits.values"
+        else:
+            limits = params.scale * np.asarray(
+                self.rmodel.effortLimit, dtype=np.float64
+            )
+            source = f"{params.scale} * URDF effort limits"
+        if np.any(~np.isfinite(limits)) or np.any(limits <= 0.0):
+            raise ValueError(
+                f"Invalid torque limits from {source}: {limits}. Every joint "
+                "needs a positive, finite limit (set torque_limits.values if "
+                "the URDF lacks effort limits)."
+            )
+        self.get_logger().info(
+            f"Clamping the MPC torques (output and warm start) to {source}: "
+            f"{np.array2string(limits, precision=1)} Nm"
+        )
+        return limits
 
     def setup_collision_viser(self) -> None:
         """Opens a Viser window of the collision model and pairs of the OCP.
@@ -521,10 +622,11 @@ class AgimusController(Node, RobotModelsMixin):
 
     def collision_viser_callback(self) -> None:
         """Feeds the collision window with the measured state and prediction."""
-        if self._collision_viser is None or self.sensor_msg is None:
+        sensor_msg = self.sensor_msg
+        if self._collision_viser is None or sensor_msg is None:
             return
         nq = self.robot_models.robot_model.nq
-        q = np.asarray(self.sensor_msg.joint_state.position)
+        q = np.asarray(sensor_msg.joint_state.position)
         if q.shape == (nq,):
             self._collision_viser.set_configuration(q)
         rate = self.params.collision_viser.prediction_rate
@@ -547,15 +649,18 @@ class AgimusController(Node, RobotModelsMixin):
         ws_ref = WarmStartReference()
         ws_ref.setup(self.robot_models._robot_model)
 
-        np_sensor_msg: lfc_py_types.Sensor = sensor_msg_to_numpy(self.sensor_msg)
+        sensor_msg = self.sensor_msg
+        self._cycle_sensor_msg = sensor_msg
+        np_sensor_msg: lfc_py_types.Sensor = sensor_msg_to_numpy(sensor_msg)
         initial_state = TrajectoryPoint(
             time_ns=self.get_clock().now().nanoseconds,
             robot_configuration=np_sensor_msg.joint_state.position,
             robot_velocity=np_sensor_msg.joint_state.velocity,
             robot_acceleration=np.zeros_like(np_sensor_msg.joint_state.velocity),
-            forces=self._contact_force(np_sensor_msg),
+            forces=self._latest_force(),
         )
-        reference_trajectory = self.traj_buffer.horizon
+        with self._buffer_lock:
+            reference_trajectory = self.traj_buffer.horizon
         if len(self.ocp.input_transforms) > 0:
             # We assume that TF buffer has been given enough time between setup_mpc and setup_mpc_initial_guess
             # for the transforms to be available.
@@ -576,8 +681,8 @@ class AgimusController(Node, RobotModelsMixin):
             force = initial_state.forces
             if force is None:
                 self.get_logger().warn(
-                    f"No '{_FORCE_CONTACT_NAME}' contact in the first Sensor "
-                    "message — using zero force for the initial guess."
+                    f"No wrench on '{self.wrench_subscriber.topic_name}' — "
+                    "using zero force for the initial guess."
                 )
                 force = pin.Force.Zero()
             force_component = (
@@ -586,52 +691,90 @@ class AgimusController(Node, RobotModelsMixin):
             x0 = np.concatenate([x0, force_component])
             x_init = [np.concatenate([x, force_component]) for x in x_init]
 
+        u_init, clamped = self.mpc.clamp_controls(u_init)
+        if clamped:
+            self.get_logger().warn(
+                "Initial guess torques clamped to the torque limits."
+            )
         self.ocp.solve(x0, x_init, u_init, use_iteration_limits_and_timeout=False)
         self._ws_shift.update_previous_solution(self.ocp.ocp_results)
 
     def sensor_callback(self, sensor_msg: Sensor) -> None:
-        """Update the sensor_msg attribute of the class."""
+        """Keep the latest robot state (measurements callback group)."""
         self.sensor_msg = sensor_msg
 
-    def _contact_force(self, np_sensor_msg: lfc_py_types.Sensor) -> pin.Force | None:
-        """Extract the F/T sensor reading from Sensor.contacts as a pin.Force.
+    def wrench_callback(self, wrench_msg: WrenchStamped) -> None:
+        """Keep the latest measured wrench (measurements callback group)."""
+        # Reception time first: a reader that sees the new message also sees
+        # a reception time at least as recent as its own.
+        self._wrench_rx_time = time.monotonic()
+        self._wrench_msg = wrench_msg
 
-        Looks up the contact named `_FORCE_CONTACT_NAME` (populated upstream
-        by force_sensor_filter.py, not by the LFC itself). Returns None if
-        absent — e.g. running without the force filter node, or on a robot
-        with no F/T sensor wired up. Note this is a bare pin.Force, not a
-        dict — TrajectoryPoint.forces takes different shapes depending on
-        whether the point is x0 (bare Force, see
-        warm_start_shift_previous_solution_force_feedback.py) or a reference
-        point (dict[frame_id, Force], see ocp_croco_generic_force_feedback.py).
+    def _latest_force(self) -> pin.Force | None:
+        """Latest measured force (`wrench` topic) as a pin.Force, or None if
+        no wrench was received for _FORCE_TIMEOUT_S.
+
+        Note this is a bare pin.Force, not a dict — TrajectoryPoint.forces
+        takes different shapes depending on whether the point is x0 (bare
+        Force, see warm_start_shift_previous_solution_force_feedback.py) or a
+        reference point (dict[frame_id, Force], see
+        ocp_croco_generic_force_feedback.py).
         """
-        for contact in np_sensor_msg.contacts:
-            if contact.name == _FORCE_CONTACT_NAME:
-                f = pin.Force(contact.wrench)
-                # Match the testbed's sign convention, then hard-clamp — a
-                # sensor glitch or a hard slam must not inject a wild x0.f the
-                # OCP then has to (and cannot) reconcile.
-                f.linear = np.clip(
-                    _CONTACT_FORCE_SIGN * np.asarray(f.linear),
-                    -_CONTACT_FORCE_CLAMP_N,
-                    _CONTACT_FORCE_CLAMP_N,
-                )
-                return f
-        return None
-
-    def _contact_is_active(self, np_sensor_msg: lfc_py_types.Sensor) -> bool:
-        """Whether force_sensor_filter.py currently reports contact on the F/T
-        frame (Contact.active — hysteresis detector + a quasi-static gate on
-        joint speed, so no motion false positives). Drives the OCP's contact
-        regime. False (no gating) if the contact entry is absent."""
-        for contact in np_sensor_msg.contacts:
-            if contact.name == _FORCE_CONTACT_NAME:
-                return bool(contact.active)
-        self.get_logger().warn(
-            f"No '{_FORCE_CONTACT_NAME}' contact on the sensor topic.",
-            throttle_duration_sec=5.0,
+        msg, rx_time = self._wrench_msg, self._wrench_rx_time
+        if msg is None or rx_time is None:
+            return None
+        if time.monotonic() - rx_time > _FORCE_TIMEOUT_S:
+            return None
+        w = msg.wrench
+        f = pin.Force(
+            np.array([w.force.x, w.force.y, w.force.z]),
+            np.array([w.torque.x, w.torque.y, w.torque.z]),
         )
-        return False
+        # Hard clamp: a sensor glitch or a hard slam must not inject a wild
+        # x0.f the OCP then has to (and cannot) reconcile.
+        f.linear = np.clip(
+            _CONTACT_FORCE_SIGN * np.asarray(f.linear),
+            -_CONTACT_FORCE_CLAMP_N,
+            _CONTACT_FORCE_CLAMP_N,
+        )
+        return f
+
+    def _force_or_zero(self) -> pin.Force | None:
+        """_latest_force(), zero (with a warning) when the OCP needs a force
+        and none is available. None when the OCP has no force state."""
+        force = self._latest_force()
+        if force is None and self.use_force_feedback:
+            self.get_logger().warn(
+                f"No wrench received for {_FORCE_TIMEOUT_S} s on "
+                f"'{self.wrench_subscriber.topic_name}' — using zero force "
+                "for x0 (is force_sensor_filter running?).",
+                throttle_duration_sec=5.0,
+            )
+            force = pin.Force.Zero()
+        return force
+
+    def _ocp_x0_msg(self, sensor_msg: Sensor, force: pin.Force | None) -> Sensor:
+        """Sensor message the cycle was solved from, with the force used for
+        x0.f as a contact entry (active: contact regime of the OCP), for
+        /ocp_x0."""
+        if force is None:
+            return sensor_msg
+        contact = Contact()
+        contact.name = _FORCE_CONTACT_NAME
+        contact.active = bool(getattr(self.ocp, "first_node_in_contact", False))
+        contact.wrench.force.x, contact.wrench.force.y, contact.wrench.force.z = (
+            float(v) for v in force.linear
+        )
+        contact.wrench.torque.x, contact.wrench.torque.y, contact.wrench.torque.z = (
+            float(v) for v in force.angular
+        )
+        msg = Sensor()
+        msg.header = sensor_msg.header
+        msg.base_pose = sensor_msg.base_pose
+        msg.base_twist = sensor_msg.base_twist
+        msg.joint_state = sensor_msg.joint_state
+        msg.contacts = list(sensor_msg.contacts) + [contact]
+        return msg
 
     def mpc_input_callback(self, msg: MpcInput) -> None:
         """Fill the new point msg in the trajectory buffer.
@@ -643,19 +786,19 @@ class AgimusController(Node, RobotModelsMixin):
         """
         dt_ns = int(round(self.ocp_params.dt * 1e9))
 
-        # Detect a restarted reference trajectory (id counter back to/near 0).
-        if msg.id <= self._last_mpc_input_id and len(self.traj_buffer) > 0:
-            self.get_logger().info(
-                f"New reference trajectory (id {msg.id} <= last "
-                f"{self._last_mpc_input_id}) — clearing the buffer."
-            )
-            self.traj_buffer.clear()
-            if self.mpc is not None:
-                self.mpc.reset_playback()
-        self._last_mpc_input_id = msg.id
-
         w_traj_point = mpc_msg_to_weighted_traj_point(msg, msg.id * dt_ns)
-        self.traj_buffer.append(w_traj_point)
+        with self._buffer_lock:
+            # Detect a restarted reference trajectory (id counter back to/near 0).
+            if msg.id <= self._last_mpc_input_id and len(self.traj_buffer) > 0:
+                self.get_logger().info(
+                    f"New reference trajectory (id {msg.id} <= last "
+                    f"{self._last_mpc_input_id}) — clearing the buffer."
+                )
+                self.traj_buffer.clear()
+                if self.mpc is not None:
+                    self.mpc.reset_playback()
+            self._last_mpc_input_id = msg.id
+            self.traj_buffer.append(w_traj_point)
         self.params.ocp.effector_frame_name = msg.ee_inputs[0].frame_id
         self.effector_frame_name = msg.ee_inputs[0].frame_id
 
@@ -676,10 +819,9 @@ class AgimusController(Node, RobotModelsMixin):
         Return True if buffer size is more than `ratio` times
         the horizon size and False otherwise.
         """
-        return (
-            len(self.traj_buffer) * self.ocp_params.dt
-            >= ratio * self.ocp_params.total_time
-        )
+        with self._buffer_lock:
+            n = len(self.traj_buffer)
+        return n * self.ocp_params.dt >= ratio * self.ocp_params.total_time
 
     def send_control_msg(self, ocp_res: OCPResults) -> None:
         """Get OCP control output and publish it."""
@@ -708,7 +850,9 @@ class AgimusController(Node, RobotModelsMixin):
             # (paper's u2 without u1). Stamped one OCP period after this
             # cycle's initial_state: the LFC derives the actual interpolation
             # period from the two stamps, it does not assume a fixed one.
-            x_next = sensor_msg_to_numpy(self.sensor_msg)
+            # Same message as np_sensor_msg (the one this solve started from),
+            # not self.sensor_msg which the measurements thread keeps updating.
+            x_next = sensor_msg_to_numpy(self._cycle_sensor_msg)
             x_next.stamp = self.np_sensor_msg.stamp + Duration(
                 nanoseconds=round(self.ocp_params.dt * 1e9)
             )
@@ -716,9 +860,25 @@ class AgimusController(Node, RobotModelsMixin):
             x_next.joint_state.position = np.asarray(xkn[:nq])
             x_next.joint_state.velocity = np.asarray(xkn[nq : nq + nv])
             next_states = [x_next]
+        u_ff = np.asarray(ocp_res.feed_forward_terms[k]).reshape(nv)
+        if not np.all(np.isfinite(u_ff)):
+            # Keep the LFC on its last control rather than sending garbage.
+            self.get_logger().error(
+                f"Non-finite feedforward {u_ff}, control not published.",
+                throttle_duration_sec=1.0,
+            )
+            return
+        u_ff_clamped, clamped = clamp_torques(u_ff, self._torque_limits)
+        if clamped:
+            self.get_logger().warn(
+                f"Feedforward clamped to the torque limits: requested "
+                f"{np.array2string(u_ff, precision=1)} Nm, sent "
+                f"{np.array2string(u_ff_clamped, precision=1)} Nm.",
+                throttle_duration_sec=1.0,
+            )
         ctrl_msg = lfc_py_types.Control(
-            feedback_gain=ocp_res.ricatti_gains[k],
-            feedforward=ocp_res.feed_forward_terms[k].reshape(nv, 1),
+            feedback_gain=np.zeros_like(ocp_res.ricatti_gains[k]),
+            feedforward=u_ff_clamped.reshape(nv, 1),
             initial_state=self.np_sensor_msg,
             next_states=next_states,
         )
@@ -781,7 +941,10 @@ class AgimusController(Node, RobotModelsMixin):
             if self._ocp_res is not None:
                 # Publish the result from previous OCP.
                 self.send_control_msg(self._ocp_res)
-                control = self._ocp_res.feed_forward_terms[0].copy()
+                # The torque the robot actually receives (clamped).
+                control, _ = clamp_torques(
+                    self._ocp_res.feed_forward_terms[0], self._torque_limits
+                )
                 self._ocp_res = None
             else:
                 control = None
@@ -790,8 +953,9 @@ class AgimusController(Node, RobotModelsMixin):
         # If size is inferior to `1.5 * required size`, send a warning message. Note that the
         # ratio here must be strictly inferior to the ratio that triggers starting.
         # If size is inferior to the required size, send an error message and return.
-        _mpc_holding = self.mpc is not None and getattr(
-            self.mpc, "_underrun_logged", False
+        _mpc_holding = self.mpc is not None and (
+            getattr(self.mpc, "_underrun_logged", False)
+            or getattr(self.mpc, "playback_frozen", False)
         )
         if not self.buffer_has_enough_data(1.5) and not _mpc_holding:
             if self.buffer_has_enough_data(1):
@@ -804,37 +968,26 @@ class AgimusController(Node, RobotModelsMixin):
                     f"MPC is running but the buffer does not have enough data. Current size {len(self.traj_buffer)}",
                     throttle_duration_sec=1.0,
                 )
-                self.traj_buffer.append(self.traj_buffer[-1])
+                with self._buffer_lock:
+                    self.traj_buffer.append(self.traj_buffer[-1])
         if self.params.publish_debug_data:
             # Do not use ROS time here because we want to measure the real computation time
             start_compute_time = time.perf_counter()
-        self.np_sensor_msg: lfc_py_types.Sensor = sensor_msg_to_numpy(self.sensor_msg)
+        # Latest robot state and force, taken together at the start of the
+        # cycle (the measurements thread keeps replacing them during the solve).
+        self._cycle_sensor_msg = self.sensor_msg
+        force = self._force_or_zero()
+        self.np_sensor_msg: lfc_py_types.Sensor = sensor_msg_to_numpy(
+            self._cycle_sensor_msg
+        )
 
-        # Contact regime: on only while the sensor actually reports contact
-        # (force_sensor_filter.py's hysteresis + quasi-static gate). Off ->
-        # the soft-contact force is inert and the |f| box constraint is
-        # disabled, so a no-contact run is plain position control.
-        if self.use_force_feedback:
-            self.ocp.force_active = self._contact_is_active(self.np_sensor_msg)
+        # Contact and force tracking are set per node from the force weights
+        # of its reference point (DAMSoftContactAugmentedFwdDynamics.update(),
+        # as upstream), not from a contact detection.
 
         # Update the input transforms required by the OCP, if any.
         self.update_transforms()
 
-        force = self._contact_force(self.np_sensor_msg)
-        if force is None and self.use_force_feedback:
-            # See _contact_force's docstring: absent e.g. when running
-            # without force_sensor_filter.py (bringup's use_force_feedback
-            # launch arg off), independent of self.use_force_feedback (which
-            # is auto-detected from the OCP yaml and always True for an
-            # augmented OCP). Degrade to zero force rather than let the
-            # warm-start's `force.linear` crash on None -- same fallback
-            # setup_mpc_initial_guess() already uses.
-            self.get_logger().warn(
-                f"No '{_FORCE_CONTACT_NAME}' contact — using zero force for "
-                "x0 (is force_sensor_filter.py / sensor_with_force running?).",
-                throttle_duration_sec=5.0,
-            )
-            force = pin.Force.Zero()
         x0_traj_point = TrajectoryPoint(
             time_ns=self.get_clock().now().nanoseconds,
             robot_configuration=self.np_sensor_msg.joint_state.position,
@@ -871,6 +1024,15 @@ class AgimusController(Node, RobotModelsMixin):
             # Update np_sensor_msg so that the published message contains the correct initial state
             self.np_sensor_msg.joint_state.position = x0_traj_point.robot_configuration
             self.np_sensor_msg.joint_state.velocity = x0_traj_point.robot_velocity
+        if self.use_force_feedback:
+            # Measured force for the contact release (None if no recent
+            # measurement: never taken as a broken contact).
+            measured = self._latest_force()
+            self.ocp.set_measured_force(
+                None if measured is None else measured.linear,
+                self.get_clock().now().nanoseconds,
+            )
+            was_released = self.ocp.contact_released
         ocp_res = self.mpc.run(
             initial_state=x0_traj_point,
             # Use x0_traj_point time so that this corresponds to time in the future
@@ -881,8 +1043,33 @@ class AgimusController(Node, RobotModelsMixin):
         if self.params.publish_buffer_size:
             self.ocp_buffer_size_pub.publish(Int32(data=len(self.traj_buffer)))
 
+        if self.use_force_feedback and self.ocp.contact_released != was_released:
+            if self.ocp.contact_released:
+                self.get_logger().info(
+                    "Contact release: contact broken (measured force "
+                    f"{np.linalg.norm(measured.linear):.2f} N), contact model "
+                    "switched off for the nodes releasing the contact."
+                )
+            else:
+                self.get_logger().info("Contact release: latch cleared.")
+
         if ocp_res is None:
             return
+        if self.mpc.warm_start_rejected:
+            kkt = getattr(self.ocp, "last_kkt", None)
+            kkt = "n/a" if kkt is None else f"{kkt:.2e}"
+            self.get_logger().warn(
+                f"Solve rejected as warm start (KKT {kkt} > "
+                f"{self.params.warm_start_gating.max_kkt:.2e} or non-finite), "
+                f"{self.mpc.warm_start_rejections} in a row: the last accepted "
+                "solution is shifted again.",
+                throttle_duration_sec=0.5,
+            )
+        if self.mpc.warm_start_clamped:
+            self.get_logger().warn(
+                "Warm start torques clamped to the torque limits.",
+                throttle_duration_sec=1.0,
+            )
 
         if self.params.constant_delay:
             self._ocp_res = ocp_res
@@ -892,7 +1079,8 @@ class AgimusController(Node, RobotModelsMixin):
         if self.params.publish_debug_data:
             compute_time = time.perf_counter() - start_compute_time
             self.ocp_solve_time_pub.publish(Duration(seconds=compute_time).to_msg())
-            self.ocp_x0_pub.publish(self.sensor_msg)
+            # The measurements this solve started from (robot state and force).
+            self.ocp_x0_pub.publish(self._ocp_x0_msg(self._cycle_sensor_msg, force))
             mpc_debug_msg = mpc_debug_data_to_msg(self.mpc.mpc_debug_data)
             self.mpc_debug_pub.publish(mpc_debug_msg)
 
@@ -901,8 +1089,15 @@ def main(args=None) -> None:
     """Creates the Agimus controller ROS node object and spins it."""
     rclpy.init(args=args)
     agimus_controller_node = AgimusController()
+    # Three threads: the default (mutually exclusive) callback group runs the
+    # MPC timers; the measurements group (robot state, wrench) and the
+    # reference group (mpc_input) each run in parallel, so that the latest
+    # samples are stored and the reference buffer keeps filling during the
+    # solve, even when a solve overruns the timer period.
+    executor = MultiThreadedExecutor(num_threads=3)
+    executor.add_node(agimus_controller_node)
     try:
-        rclpy.spin(agimus_controller_node)
+        executor.spin()
     except KeyboardInterrupt:
         pass
     agimus_controller_node.destroy_node()

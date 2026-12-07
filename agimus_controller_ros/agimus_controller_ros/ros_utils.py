@@ -321,24 +321,45 @@ def mpc_debug_data_to_msg(mpc_debug_data: MPCDebugData) -> MpcDebug:
 
 
 def get_params_from_node(
-    requester_node: Node, target_node_name: str, target_params_name: list[str]
+    requester_node: Node,
+    target_node_name: str,
+    target_params_name: list[str],
+    request_timeout_sec: float = 2.0,
 ) -> list[ParameterValue]:
-    """Returns parameters from a node"""
+    """Returns parameters from a node.
+
+    A request that is not answered within `request_timeout_sec` is dropped and
+    sent again. A single request can be lost forever, e.g. when it is sent to a
+    node that was just unloaded (a controller from a previous run still listed
+    by the DDS discovery) or to a server whose reader is not matched yet.
+    """
     service_name = f"/{target_node_name}/get_parameters"
     param_client = requester_node.create_client(GetParameters, service_name)
-    while not param_client.wait_for_service(timeout_sec=1.0):
-        requester_node.get_logger().info(
-            f"Service {service_name} not available, waiting again..."
-        )
     request = GetParameters.Request()
     request.names = target_params_name
 
-    future = param_client.call_async(request)
-    while not future.done():
-        rclpy.spin_until_future_complete(requester_node, future, timeout_sec=1.0)
-        requester_node.get_logger().info(
-            f"Waiting for reply from service {service_name}..."
-        )
+    try:
+        while True:
+            while not param_client.wait_for_service(timeout_sec=1.0):
+                requester_node.get_logger().info(
+                    f"Service {service_name} not available, waiting again..."
+                )
+
+            future = param_client.call_async(request)
+            rclpy.spin_until_future_complete(
+                requester_node, future, timeout_sec=request_timeout_sec
+            )
+            if future.done():
+                break
+
+            param_client.remove_pending_request(future)
+            future.cancel()
+            requester_node.get_logger().info(
+                f"No reply from service {service_name} after "
+                f"{request_timeout_sec:.1f} s, sending the request again..."
+            )
+    finally:
+        requester_node.destroy_client(param_client)
 
     if future.result() is not None:
         # Ideally, values should be wrapped in rclpy.Parameter

@@ -8,6 +8,7 @@ import mim_solvers
 import numpy as np
 import numpy.typing as npt
 import pinocchio
+from agimus_controller.contact_release import ContactReleaseGate
 from agimus_controller.factory.robot_model import RobotModels
 from agimus_controller.mpc_data import OCPDebugData, OCPResults
 from agimus_controller.ocp.ocp_croco_generic import (
@@ -26,6 +27,17 @@ from agimus_controller.trajectory import (
     WeightedTrajectoryPoint,
 )
 
+# A node is in contact (soft contact dynamics and force tracking cost) when
+# the sum of the absolute linear force weights of its reference point is above
+# this value, as in agimus_controller upstream (used by the Panda demo 07).
+FORCE_WEIGHT_EPS = 1e-9
+
+
+def node_requests_contact(pt: WeightedTrajectoryPoint, frame_id: str) -> bool:
+    """Whether the reference point `pt` puts its node in contact."""
+    f_weight = pt.weights.w_forces[frame_id][:3]
+    return bool(np.sum(np.abs(f_weight)) > FORCE_WEIGHT_EPS)
+
 
 @dataclasses.dataclass
 class DAMSoftContactAugmentedFwdDynamics(DifferentialActionModel):
@@ -40,14 +52,6 @@ class DAMSoftContactAugmentedFwdDynamics(DifferentialActionModel):
     enabled_directions: tuple[bool, bool, bool] = (True, True, True)
     ref: str = "LOCAL"
     cost_ref: str = "LOCAL"
-    # Runtime flag (NOT yaml). Set live each MPC cycle by agimus_controller
-    # from the sensor's contact.active. While False: dam.active_contact stays
-    # False -> the soft-contact force is frozen and decoupled (as during any
-    # free motion). While True: the soft-contact dynamics run and the IAM's
-    # |f| box constraint is enabled (see IAMSoftContactAugmented). Default
-    # False = inert, so a run without contact behaves like plain position
-    # control.
-    _force_active: bool = False
 
     def __post_init__(self):
         assert force_feedback_mpc is not None, "Module force_feedback_mpc not found"
@@ -146,19 +150,24 @@ class DAMSoftContactAugmentedFwdDynamics(DifferentialActionModel):
                 else:
                     cost.cost.update(data, dam.costs.costs[cost.name].cost, pt)
 
+        # Update the desired force, per node, as in agimus_controller upstream
+        # (Panda demo 07): a node whose reference has a non-zero force weight
+        # is in contact and tracks the reference force with that weight.
         assert self.frame_id in pt.point.forces, (
             f"forces should contains key {self.frame_id}"
         )
-        # Contact regime is driven by the LIVE _force_active flag (set from
-        # the sensor's contact.active by agimus_controller), NOT by the
-        # reference. Applied uniformly to every node, so it never creates a
-        # boundary mid-horizon. No force-tracking cost: f_des stays 0 and the
-        # push is bounded by the IAM's |f| box constraint (active only while
-        # _force_active — see IAMSoftContactAugmented.update()).
-        dam.with_force_cost = False
-        dam.f_des = np.zeros(dam.nc)
-        dam.f_weight = np.zeros(dam.nc)
-        dam.active_contact = bool(self._force_active)
+        if node_requests_contact(pt, self.frame_id):
+            f_weight = pt.weights.w_forces[self.frame_id][:3]
+            dam.active_contact = True
+            dam.with_force_cost = True
+            mask = np.asarray(self.enabled_directions, dtype=bool)
+            dam.f_des = pt.point.forces[self.frame_id].linear[mask]
+            dam.f_weight = f_weight[mask]
+        else:
+            dam.active_contact = False
+            dam.with_force_cost = False
+            dam.f_des = np.zeros(dam.nc)
+            dam.f_weight = np.zeros(dam.nc)
 
         if dam.with_gravity_torque_reg:
             dam.tau_grav_weight = pt.weights.w_robot_effort[0]
@@ -169,13 +178,6 @@ class IAMSoftContactAugmented(IntegratedActionModelAbstract):
     class_: T.ClassVar[str] = "IAMSoftContactAugmented"
     force_ub: T.Optional[npt.NDArray[np.float64]] = None
     force_lb: T.Optional[npt.NDArray[np.float64]] = None
-    # Runtime flag (NOT yaml), set live by agimus_controller from the sensor's
-    # contact.active. Gates the |f| box constraint: ON only while a contact is
-    # actually detected — because then f is controllable (fdot != 0) and the
-    # bound is satisfiable. With the constraint always on and f frozen
-    # (active_contact False), a noisy x0.f > f_max is an unfixable
-    # infeasibility — that is what diverged (bag 20260827_151542).
-    _force_active: bool = False
 
     def __post_init__(self):
         assert force_feedback_mpc is not None, "Module force_feedback_mpc not found"
@@ -197,9 +199,14 @@ class IAMSoftContactAugmented(IntegratedActionModelAbstract):
     def update(self, data, obj, pt: WeightedTrajectoryPoint):
         self.differential.update(data, obj.differential, pt)
 
-        # Gate the native |f| box constraint on the live contact flag.
+        # The |f| box constraint (only if force_lb/force_ub are given) is on
+        # for the nodes in contact only: f is then controllable (fdot != 0)
+        # and the bound satisfiable. With f frozen (no contact) a noisy
+        # x0.f > f_max is an unfixable infeasibility (bag 20260827_151542).
         if self._user_force_box:
-            obj.with_force_constraint = bool(self._force_active)
+            obj.with_force_constraint = node_requests_contact(
+                pt, self.differential.frame_id
+            )
 
         if len(obj.differential.constraints.constraints) > 0:
             obj.g_lb = np.concatenate((obj.differential.g_lb, self.force_lb))
@@ -239,7 +246,7 @@ class IAMSoftContactAugmented(IntegratedActionModelAbstract):
 
         if self._user_force_box:
             # Bounds wired in now; the constraint itself is toggled per-cycle
-            # in update() via _force_active (starts off).
+            # in update() for the nodes in contact (starts off).
             iam.with_force_constraint = False
             iam.force_lb = self.force_lb
             iam.force_ub = self.force_ub
@@ -312,8 +319,41 @@ class OCPCrocoForceFeedbackGeneric(OCPCrocoGeneric):
                 [mim_solvers.CallbackVerbose(), mim_solvers.CallbackLogger()]
             )
 
-        self.init_debug_data_attributes()
         self._first_call = True
+        self._check_rolling_horizon()
+        self.init_debug_data_attributes()
+
+        # Switches the contact model off from the measured force when the
+        # contact is expected to break, see contact_release.py. Disabled until
+        # configure_contact_release() is called.
+        self._contact_release = ContactReleaseGate(self.frame_id, enabled=False)
+        self._measured_force: np.ndarray | None = None
+        self._measured_force_time_ns = 0
+
+    def configure_contact_release(
+        self, enabled: bool, force_threshold: float, hold_time: float
+    ) -> None:
+        """Enables switching the contact model off once the measured force
+        stays below `force_threshold` [N] for `hold_time` [s] while the
+        reference expects the contact to break (see contact_release.py)."""
+        self._contact_release = ContactReleaseGate(
+            self.frame_id,
+            force_threshold=force_threshold,
+            hold_time_ns=int(round(hold_time * 1e9)),
+            enabled=enabled,
+        )
+
+    def set_measured_force(self, force: npt.ArrayLike | None, time_ns: int) -> None:
+        """Measured contact force (linear part, in the frame of the force
+        state) of the cycle, None if unknown. Used by the contact release,
+        call before set_reference_weighted_trajectory()."""
+        self._measured_force = None if force is None else np.asarray(force, dtype=float)
+        self._measured_force_time_ns = time_ns
+
+    @property
+    def contact_released(self) -> bool:
+        """Whether the contact release latched the break of the contact."""
+        return self._contact_release.released
 
     @property
     def enabled_directions(self) -> int:
@@ -328,18 +368,28 @@ class OCPCrocoForceFeedbackGeneric(OCPCrocoGeneric):
         return np.asarray(self._data.running_model.differential.oPc)
 
     @property
-    def force_active(self) -> bool:
-        return self._data.running_model.differential._force_active
+    def first_node_in_contact(self) -> bool:
+        """Whether the first node of the last reference set is in contact
+        (see node_requests_contact). Informative (published on /ocp_x0): each
+        node switches on its own reference point in
+        DAMSoftContactAugmentedFwdDynamics.update()."""
+        return getattr(self, "_first_node_in_contact", False)
 
-    @force_active.setter
-    def force_active(self, value: bool) -> None:
-        """Set live each MPC cycle from the sensor's contact.active. True ->
-        soft-contact dynamics run + |f| box constraint enabled on every node;
-        False -> f frozen/decoupled, no constraint (plain position control)."""
-        v = bool(value)
-        for m in (self._data.running_model, self._data.terminal_model):
-            m._force_active = v
-            m.differential._force_active = v
+    def set_reference_weighted_trajectory(
+        self, reference_weighted_trajectory: list[WeightedTrajectoryPoint]
+    ):
+        self._contact_release.update(
+            reference_weighted_trajectory[0],
+            self._measured_force,
+            self._measured_force_time_ns,
+        )
+        reference_weighted_trajectory = self._contact_release.apply(
+            reference_weighted_trajectory
+        )
+        self._first_node_in_contact = node_requests_contact(
+            reference_weighted_trajectory[0], self.frame_id
+        )
+        super().set_reference_weighted_trajectory(reference_weighted_trajectory)
 
 
 def get_globals():

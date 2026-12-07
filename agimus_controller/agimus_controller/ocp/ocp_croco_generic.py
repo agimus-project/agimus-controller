@@ -17,6 +17,7 @@ from agimus_controller.ocp_base_croco import (
 )
 from agimus_controller.trajectory import (
     WeightedTrajectoryPoint,
+    rolling_terminal_factor,
 )
 
 
@@ -886,7 +887,22 @@ class OCPCrocoGeneric(OCPBaseCroco):
         )
         self._expect_rolling_buffer = expect_rolling_buffer
         self._first_call = True
+        self._check_rolling_horizon()
         self.init_debug_data_attributes()
+
+    def _check_rolling_horizon(self) -> None:
+        """With expect_rolling_buffer, check that the horizon can be rolled:
+        every interval has a factor of 1 except the last one (ending on the
+        terminal node), which may be larger. See RollingTrajectoryBuffer."""
+        if self._expect_rolling_buffer:
+            rolling_terminal_factor(self._ocp_params.dt_factor_n_seq)
+
+    def reset_rolling(self) -> None:
+        """Make the next set_reference_weighted_trajectory() call set the
+        reference of every node instead of rolling them. Call it whenever the
+        buffer stops being the continuation of the previous horizon (e.g. a
+        new reference trajectory replaced the buffered one)."""
+        self._first_call = True
 
     @property
     def _build_data(self) -> BuildData:
@@ -984,13 +1000,24 @@ class OCPCrocoGeneric(OCPBaseCroco):
                     )
                 self._first_call = False
             else:
+                # The buffer advanced by one slot: running node k now needs the
+                # reference node k+1 had, so move the first running model to
+                # the end instead of re-setting every reference.
                 problem.circularAppend(problem.runningModels[0])
-
-            self._data.running_model.update(
-                self._build_data,
-                problem.runningModels[-1],
-                reference_weighted_trajectory[-2],
-            )
+                # circularAppend moves the model together with its dt. When the
+                # last interval (to the terminal node) is longer than the
+                # others, put the dts back: the model that held the long
+                # interval is now second to last, the recycled one is last.
+                timesteps = self._ocp_params.timesteps
+                if self.n_controls > 1 and timesteps[-1] != timesteps[-2]:
+                    problem.runningModels[-2].dt = timesteps[-2]
+                    problem.runningModels[-1].dt = timesteps[-1]
+                # Only the recycled model needs a new reference.
+                self._data.running_model.update(
+                    self._build_data,
+                    problem.runningModels[-1],
+                    reference_weighted_trajectory[-2],
+                )
         else:
             for running_model, ref_weighted_pt in zip(
                 problem.runningModels, reference_weighted_trajectory[:-1]

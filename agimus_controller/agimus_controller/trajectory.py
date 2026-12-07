@@ -202,8 +202,47 @@ class WeightedTrajectoryPoint:
         return True
 
 
+def rolling_terminal_factor(dt_factor_n_seq: DTFactorsNSeq) -> int:
+    """Validate a horizon layout for rolling reference updates and return the
+    factor of its last interval (the one ending on the terminal node).
+
+    Rolling (see :class:`RollingTrajectoryBuffer`) shifts every running node
+    by exactly one buffer slot per MPC iteration, which is only consistent if
+    consecutive running nodes are one slot apart: every interval must have a
+    factor of 1, except the last one, which may be larger. The horizon
+    indexes are then ``[0, 1, ..., N-1, N-1+F]``.
+
+    Raises:
+        ValueError: if the layout cannot be rolled.
+    """
+    expanded = [
+        factor
+        for factor, n_steps in zip(dt_factor_n_seq.factors, dt_factor_n_seq.n_steps)
+        for _ in range(n_steps)
+    ]
+    if len(expanded) == 0:
+        raise ValueError("Rolling buffer: the horizon has no interval.")
+    if any(factor != 1 for factor in expanded[:-1]):
+        raise ValueError(
+            "Rolling buffer: every interval of dt_factor_n_seq but the last one "
+            f"must have a factor of 1, got factors={dt_factor_n_seq.factors} "
+            f"n_steps={dt_factor_n_seq.n_steps}. Only the interval ending on the "
+            "terminal node may have a larger factor, "
+            "e.g. factors=[1, 5], n_steps=[N - 1, 1]."
+        )
+    if expanded[-1] < 1:
+        raise ValueError(
+            f"Rolling buffer: the terminal factor must be >= 1, got {expanded[-1]}."
+        )
+    return expanded[-1]
+
+
 class TrajectoryBuffer(object):
     """List of variable size in which the HPP trajectory nodes will be."""
+
+    # Whether the OCP may roll its running nodes instead of re-setting every
+    # reference (see RollingTrajectoryBuffer).
+    is_rolling = False
 
     def __init__(self, dt_factor_n_seq: DTFactorsNSeq):
         self._buffer = []
@@ -291,6 +330,36 @@ class TrajectoryBuffer(object):
 
     def __setitem__(self, index, value):
         self._buffer[index] = value
+
+
+class RollingTrajectoryBuffer(TrajectoryBuffer):
+    """Sliding FIFO buffer whose horizon the OCP updates by rolling.
+
+    It stores points like :class:`TrajectoryBuffer` and is consumed by index:
+    one slot is dropped per MPC iteration (``clear_past``), never by wall time.
+    That one-slot-per-solve contract lets the OCP (built with
+    ``expect_rolling_buffer=True``) skip re-setting most references each cycle:
+
+    * the running nodes are rolled (``circularAppend``): the reference node
+      ``k+1`` had in the previous cycle is exactly the one node ``k`` needs now,
+      so it is kept as is;
+    * only the new last running node (index ``N-1``) and the terminal node
+      (index ``N-1+F``) get their reference from the buffer.
+
+    That is 2 model updates per cycle instead of N+1 for the standard buffer.
+
+    The terminal node can sit further ahead than the others: the last interval
+    may have a larger factor ``F`` (e.g. ``factors=[1, 5], n_steps=[N-1, 1]``),
+    every other interval must have a factor of 1. The OCP restores the dts of
+    its last two running models after each roll, so the long interval stays
+    at the end of the horizon.
+    """
+
+    is_rolling = True
+
+    def __init__(self, dt_factor_n_seq: DTFactorsNSeq):
+        self.terminal_factor = rolling_terminal_factor(dt_factor_n_seq)
+        super().__init__(dt_factor_n_seq)
 
 
 class ConstantTrajectoryBuffer(TrajectoryBuffer):
