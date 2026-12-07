@@ -12,6 +12,7 @@
   force-feedback-mpc,
   generate-parameter-library,
   geometry-msgs,
+  jrl-cmakemodules,
   linear-feedback-controller-msgs,
   pluginlib,
   rclcpp-lifecycle,
@@ -54,6 +55,7 @@ buildRosPackage rec {
     ament-cmake
     generate-parameter-library
   ];
+  buildInputs = [ jrl-cmakemodules ];
   propagatedBuildInputs = [
     agimus-controller-cpp
     agimus-msgs
