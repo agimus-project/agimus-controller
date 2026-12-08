@@ -199,7 +199,7 @@ Benchmark and production builds: `-DCMAKE_BUILD_TYPE=Release
 `nix develop .#py-judge` from the repository root: Python with the gepetto/nix
 packages (all from the binary cache) and the `agimus_controller` package
 imported from source (`PYTHONPATH`). It runs the Python tests and will run
-the golden generator (T4.1; `tomli-w` writes the TOML fixtures).
+the Python data generator (T4.1; `tomli-w` writes the TOML fixtures).
 
 ```bash
 nix develop .#py-judge --command bash -c 'cd agimus_controller && python -m pytest -q tests'
@@ -221,7 +221,7 @@ skipped tests are the `agimus_franka_description` ones in `test_robot_models.py`
 | force-feedback-mpc | not in the shell yet (not cached; needed in P8) | — |
 
 Both sides come from the same gepetto/nix revision, so no minor version
-differs and the golden tolerances in design.md apply as written. The
+differs and the Python data tolerances in design.md apply as written. The
 container differs only in patch versions (crocoddyl 3.2.0, coal 3.0.3).
 
 ## Notes on dependencies

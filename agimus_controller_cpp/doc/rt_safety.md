@@ -276,11 +276,11 @@ solves; besides the sites above, coal's distance computation and colmpc's
 `ResidualDistanceCollision(2)::calcDiff` temporaries, and a missing `break`
 in colmpc's `ActivationModelExp` (N = 2).
 
-Force-feedback OCP (part 18, G9's 3D OCP): 53,120 calls (6.1 MB) per 5
-solves; besides the sites above, force_feedback_mpc's
+Force-feedback OCP (part 18, the 3D OCP of `ocp_force_feedback.toml`): 53,120
+calls (6.1 MB) per 5 solves; besides the sites above, force_feedback_mpc's
 `DAMSoftContact3DAugmentedFwdDynamics::calcDiff`: 64 calls (7.2 kB) per call
-and node, measured on the DAM alone (its `calc` is allocation-free). Chains
-of products of dynamic-size matrices in `src/softcontact/dam3d-augmented.cpp`
+and node, measured on the DAM alone (its `calc` is allocation-free). Chains of
+products of dynamic-size matrices in `src/softcontact/dam3d-augmented.cpp`
 (e.g. `Fx.leftCols(nv) += aba_dtau * lJ.topRows(3).transpose() * ...`) make
 temporaries. Proposed patch: `noalias()` with buffers in the data.
 

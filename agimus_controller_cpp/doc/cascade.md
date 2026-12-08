@@ -111,7 +111,7 @@ First timings (bench_mpc `--nodes 3 --dt 0.001`):
 | visual_servoing | 3 | 228 | 524 | 716 |
 | force_feedback 3D | 1 | 198 | 441 | 681 |
 | force_feedback 3D | 3 | 364 | 719 | 914 |
-| collision (demo 08) | 1 | CSQP `step_error` from G7's x0 | | |
+| collision (demo 08) | 1 | CSQP `step_error` from the x0 of `ocp_collision_avoidance.toml` | | |
 
 For scale, the outer (20 nodes at 10 ms, up to 10 SQP iterations) has a
 median of 2062 µs.
@@ -119,9 +119,9 @@ median of 2062 µs.
 - **At 1 kHz:** one iteration fits with margin at the median, but the tail
   (p99 to max) eats half the period or more. Real-time priority, the
   governor and pinning should cut it (T10 session).
-- **Collision:** the collision OCP fails at 3 × 1 ms from G7's start. This
-  must be understood first: an infeasible re-projection in 3 ms is exactly
-  the case this layer exists for (C5).
+- **Collision:** the collision OCP fails at 3 × 1 ms from the start of
+  `ocp_collision_avoidance.toml`. This must be understood first: an infeasible
+  re-projection in 3 ms is exactly the case this layer exists for (C5).
 
 ## The collision failure, diagnosed (2026-12-07)
 

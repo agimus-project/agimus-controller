@@ -9,8 +9,8 @@ robot's controller manager, in place of the Python node
 Run the agimus MPC on board the robot, in its real-time process. The Python
 node runs as a separate process with Python-speed solves and no real-time
 guarantees. The C++ port (`agimus_controller_cpp`) gives the same solutions
-(golden sets G1–G10) with an allocation-free real-time path, except inside
-the solver (rt_safety.md, Known violations). This package makes it a
+(the Python data of design.md) with an allocation-free real-time path, except
+inside the solver (rt_safety.md, Known violations). This package makes it a
 controller.
 
 ## Goals
@@ -31,7 +31,7 @@ controller.
   controller sends zero gains, and LFC then applies the MPC's feedforward
   alone, which gives that pattern.
 - A comparison harness against the running Python node: parity is proven by
-  the chain golden sets (C++ equals Python) plus the unit test (the
+  the chain Python data (C++ equals Python) plus the unit test (the
   published `Control` equals `Mpc::run` on the same inputs).
 - Removing the Python node.
 

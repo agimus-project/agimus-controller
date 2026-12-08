@@ -178,8 +178,8 @@ T7.2, `build_models_from_toml`:
 The test robot is example-robot-data's panda, which does not have these
 geometry names. The test version uses a capsule from panda's collision model
 (after `collision_as_capsule`) and an obstacle capsule from a small
-environment URDF in `CPP/test/resources/`. The golden generator uses the
-same files.
+environment URDF in `CPP/test/resources/`. The Python data generator uses
+the same files.
 
 The Python originals of the other test OCPs are in this repo
 (`PY/ocp/ocp_goal_reaching.yaml`, and

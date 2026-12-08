@@ -848,5 +848,26 @@ Consequences for the port:
   `ocp.dt` early. With `update_rate` = `1 / ocp.dt`, a cycle a few
   microseconds early started no solve, and the next was counted late.
 - Tests `ClockSteppedBackRestartsSchedule` and `JitterAtOneOverDtLosesNoSolve`.
-- Commit fa5f8de on part 21, merged into 22 (42bf148), 23 (ee4cfa7), 24 (4404546).
+- Commit efec62e on part 21 (after the linear rebase of the stack, 2026-12-08; it was fa5f8de, merged up, before).
 - Compile memory: already done on 2026-12-07 (entry above).
+
+## Python data renamed, 2026-12-08
+- User: no "golden", no G-numbers. `test/golden/` is now `test/python_data/`
+  (`generate_golden.py` -> `generate.py`, `AGIMUS_GOLDEN_DIR` ->
+  `AGIMUS_PYTHON_DATA_DIR`), rewritten through the whole stack from part 03.
+  Files: G1 `ocp_params.toml`, G2 `warm_start_reference.toml`, G3
+  `warm_start_shift.toml`, G4 `ocp_croco_base.toml`, G5
+  `ocp_goal_reaching.toml`, G6 `ocp_goal_reaching_generic.toml`, G7
+  `ocp_collision_avoidance.toml`, G8 `ocp_visual_servoing.toml`, G9
+  `ocp_force_feedback.toml`, G10a `mpc_goal_reaching.toml`, G10b
+  `mpc_goal_reaching_generic.toml`; `[meta] set` is the file stem.
+- C++ fixtures: `GoldenSolution` -> `PythonSolution`, `G5Inputs` ->
+  `GoalReachingData`, `G7` -> `CollisionAvoidanceData`, `G8` ->
+  `VisualServoingData`, `G9`/`G9Case` -> `ForceFeedbackData`/
+  `ForceFeedbackCase`, `G10a`/`G10aTick` -> `MpcGoalReachingData`/
+  `MpcGoalReachingTick`, `g5_inputs()`, `g6()` .. `g10b()` ->
+  `goal_reaching_data()`, `goal_reaching_generic_data()`,
+  `collision_avoidance_data()`, `visual_servoing_data()`,
+  `force_feedback_data()`, `mpc_goal_reaching_data()`,
+  `mpc_goal_reaching_generic_data()`. design.md's "Golden files" section is
+  now "Python data". Older entries above keep the old names.

@@ -146,7 +146,7 @@ P5–P6 (crocoddyl-toml and the colmpc types) can run in parallel with P2–P4.
   **Done when** `doc/environment.md` lists every dependency with a version, or
   marks it MISSING. A MISSING entry is escalated to the user before P1.
 - **T0.2 (H) Python judge.** The parity tests compare C++ results with
-  "golden" files produced by the Python package. Enter the repo's Nix dev
+  data produced by the Python package. Enter the repo's Nix dev
   shell (`nix develop` at the repo root; `flake.nix` uses gepetto/nix) and run
   `pytest agimus_controller/tests`. Record the Python-side versions of
   crocoddyl, pinocchio, mim_solvers, colmpc and force_feedback_mpc.
@@ -259,12 +259,16 @@ Read [doc/design.md#data-types](design.md#data-types) first.
 
 Read [doc/design.md#ocp](design.md#ocp) and the warm-start and MPC sections.
 
-- **T4.1 (H) Golden files.** `CPP/test/golden/generate_golden.py` (runs in
-  the Python judge environment from T0.2) writes TOML fixtures for golden
-  sets G1–G5 and G10a ([doc/design.md#golden-files](design.md#golden-files)),
-  plus `CPP/test/golden/README.md` on how to regenerate them. T2.3's tests
-  gain a comparison with G1: T4.1 also edits `CPP/test/test_ocp_params.cpp`. Later tasks extend the same generator: T7.4
-  (G6–G8), T7.5 (G10b) and T8.4 (G9).
+- **T4.1 (H) Python data.** `CPP/test/python_data/generate.py` (runs in the
+  Python judge environment from T0.2) writes TOML files of what the Python
+  implementation computes: `ocp_params`, `warm_start_reference`,
+  `warm_start_shift`, `ocp_croco_base`, `ocp_goal_reaching` and
+  `mpc_goal_reaching` ([doc/design.md#python-data](design.md#python-data)),
+  plus `CPP/test/python_data/README.md` on how to regenerate them. T2.3's
+  tests gain a comparison with `ocp_params.toml`: T4.1 also edits
+  `CPP/test/test_ocp_params.cpp`. Later tasks extend the same generator:
+  T7.4 (generic goal reaching, collision avoidance, visual servoing), T7.5
+  (generic goal-reaching MPC) and T8.4 (force feedback).
   **Done when** the fixtures are committed and regenerating them reproduces
   identical files.
 - **T4.2 (H) `Ocp` and cost updaters.** `ocp.hpp/.cpp` and
@@ -274,26 +278,27 @@ Read [doc/design.md#ocp](design.md#ocp) and the warm-start and MPC sections.
   placement/translation/rotation/velocity residuals (fixed frame and frame
   from the trajectory). Sources: `PY/ocp_base_croco.py`,
   `PY/ocp/ocp_croco_generic.py:153-433,713-892`. Port
-  `PYT/test_ocp_croco_base.py` (its `.pkl` becomes golden set G4). Includes
-  the zero-weight rule (B10, design.md Cost updaters) with its two tests:
-  toggling `CostItem::active` every tick is RT-safe, and gives the same
+  `PYT/test_ocp_croco_base.py` (its `.pkl` becomes `ocp_croco_base.toml`).
+  Includes the zero-weight rule (B10, design.md Cost updaters) with its two
+  tests: toggling `CostItem::active` every tick is RT-safe, and gives the same
   solution as disabling the cost at setup.
 - **T4.3 (M) Goal-reaching builder.** `build_goal_reaching_models` in
   `ocp_builders.hpp/.cpp`, port of `PY/ocp/ocp_croco_goal_reaching.py`. Port
-  `PYT/test_ocp_croco_goal_reaching.py` against golden set G5.
+  `PYT/test_ocp_croco_goal_reaching.py` against `ocp_goal_reaching.toml`.
 - **T4.4 (M) Warm starts.** `warm_start.hpp/.cpp`: the `WarmStart` interface,
   `WarmStartReference`, `WarmStartShiftPreviousSolution`. Sources
   `PY/warm_start_*.py` (except force feedback). Port
   `PYT/test_warm_start_reference.py` and
-  `PYT/test_warm_start_shift_previous_reference.py` against golden sets G2 and
-  G3.
+  `PYT/test_warm_start_shift_previous_reference.py` against
+  `warm_start_reference.toml` and `warm_start_shift.toml`.
 - **T4.5 (H) `Mpc`.** `mpc.hpp/.cpp`, source `PY/mpc.py`. Port
   `PYT/test_mpc_unicycle.py`: build an `OcpModels` by hand from crocoddyl's
   `ActionModelUnicycle` (its `StateVector` fits, because `OcpModels::state`
   is a `StateAbstract`; no updaters), with a test-only warm start like
-  Python's `WarmStartUnicycle`. Add the closed-loop golden test G10a: goal-reaching OCP, 20 ticks,
-  with the state advanced by `Mpc::integrate`. Add `RtMpc.run`: warm up, then
-  100 ticks under `CHECK_RT_SAFE`, with `n_threads = 1`.
+  Python's `WarmStartUnicycle`. Add the closed-loop test against
+  `mpc_goal_reaching.toml`: goal-reaching OCP, 20 ticks, with the state
+  advanced by `Mpc::integrate`. Add `RtMpc.run`: warm up, then 100 ticks under
+  `CHECK_RT_SAFE`, with `n_threads = 1`.
   **This is where third-party allocations show up (R3).** If the test goes
   red inside crocoddyl or mim_solvers code, stop and follow
   [doc/rt_safety.md#third-party-violations](rt_safety.md#third-party-violations).
@@ -393,13 +398,15 @@ functions in `CPP/src/toml_types/`, tested with doctest. See
 
   Write the mapping decisions to `CPP/test/resources/ocp/CONVERSION.md`; it
   becomes the input spec for the future translator.
-- **T7.4 (M) TOML parity.** Extend `generate_golden.py` with golden sets
-  G6–G8 and compare against them (Python `OCPCrocoGeneric` on the same
-  problems). Port `PYT/test_ocp_croco_generic.py` on the TOML files. Add `Rt*` tests of
-  `set_reference_weighted_trajectory` and `solve` with collision and visual
-  servoing.
-- **T7.5 (M) Closed loop on TOML.** Generate and compare golden set G10b:
-  the G10a loop on the TOML goal-reaching OCP.
+- **T7.4 (M) TOML parity.** Extend `generate.py` with
+  `ocp_goal_reaching_generic`, `ocp_collision_avoidance` and
+  `ocp_visual_servoing` and compare against them (Python `OCPCrocoGeneric` on
+  the same problems). Port `PYT/test_ocp_croco_generic.py` on the TOML files.
+  Add `Rt*` tests of `set_reference_weighted_trajectory` and `solve` with
+  collision and visual servoing.
+- **T7.5 (M) Closed loop on TOML.** Generate and compare
+  `mpc_goal_reaching_generic.toml`: the `mpc_goal_reaching.toml` loop on the
+  TOML goal-reaching OCP.
 
 ### P8 Force feedback
 
@@ -422,8 +429,8 @@ functions in `CPP/src/toml_types/`, tested with doctest. See
   Sources
   `PY/warm_start_shift_previous_solution_force_feedback.py` and
   `PY/ocp/ocp_croco_generic.py:865-882`.
-- **T8.4 (M) Parity.** Generate and compare golden set G9, plus `Rt*`
-  tests.
+- **T8.4 (M) Parity.** Generate and compare `ocp_force_feedback.toml`, plus
+  `Rt*` tests.
 
 ### P9 Hardening and handover
 
@@ -459,7 +466,7 @@ this MPC: design, first timings and the rulings it needs (C1-C5) in
 
 Every task here starts from a profile and ends with before/after benchmark
 numbers in the ledger. A change that does not meet R8's bar is reverted.
-Golden and RT tests stay green throughout.
+Python data and RT tests stay green throughout.
 
 - **T10.1 (H) Profile.** Record `perf` profiles of `bench_mpc` (Release
   build, `n_threads = 1`) for each OCP. Report where a tick goes:
@@ -497,7 +504,7 @@ Golden and RT tests stay green throughout.
   its solver through `crocoddyl::SolverAbstract` (design.md), so another
   solver fits behind the same API. The user's `SolverStagewiseSQP` (ariadne,
   branch `stagewise-solver`) is the candidate. Compare its solutions with
-  CSQP's on every golden problem, then benchmark.
+  CSQP's on every Python data problem, then benchmark.
 - **T10.7 (H) ISA-specific build: gain and deployment plan (needs the user's
   approval before anything ships).**
   1. **Measure.** Build the whole stack (Eigen users: pinocchio, crocoddyl,
@@ -522,8 +529,8 @@ Golden and RT tests stay green throughout.
        `glibc-hwcaps/x86-64-v3/` (glibc ≥ 2.33), or ship separate packages
        per robot, or check the CPU at startup and refuse a mismatched build
        with a clear error, never a SIGILL;
-     - how CI builds and tests every shipped variant, including the golden
-       and RT tests, and how a new robot CPU is handled;
+     - how CI builds and tests every shipped variant, including the Python
+       data and RT tests, and how a new robot CPU is handled;
      - rollback to the generic build.
   3. **Done when** the numbers are in the ledger and, if the gain meets
      R8, the user has approved or rejected `doc/isa_deployment.md`.
@@ -553,7 +560,7 @@ Golden and RT tests stay green throughout.
     (`630372d`); ignore that pin.
 - toml++ 3.4.0 is packaged in Ubuntu (`libtomlplusplus-dev`, not installed in
   the container yet) and in nixpkgs (`tomlplusplus`); `tomli-w` (Python
-  TOML writer, for the golden generator) is in nixpkgs.
+  TOML writer, for the Python data generator) is in nixpkgs.
 - crocoddyl 3.2's `CostModelSum::changeCostStatus` allocates (a
   `std::set<std::string>`), and `ConstraintModelManager::changeConstraintStatus`
   changes `ng` (design.md, B10).
