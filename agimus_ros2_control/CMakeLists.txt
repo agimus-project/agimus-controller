@@ -135,14 +135,8 @@ if(BUILD_TESTING)
         agimus_controller_cpp::rt_check
     )
 
-    # example-robot-data's config only provides its include directory: the
-    # models are in <prefix>/share/example-robot-data.
+    # Its target defines EXAMPLE_ROBOT_DATA_MODEL_DIR.
     jrl_find_package(example-robot-data REQUIRED)
-    get_filename_component(
-        EXAMPLE_ROBOT_DATA_DIR
-        "${example-robot-data_INCLUDE_DIRS}/../share/example-robot-data"
-        ABSOLUTE
-    )
     # One executable in several sources: each under 2 GB of compile memory.
     ament_add_gmock(
         test_agimus_controller
@@ -159,7 +153,6 @@ if(BUILD_TESTING)
     target_compile_definitions(
         test_agimus_controller
         PRIVATE
-            EXAMPLE_ROBOT_DATA_DIR="${EXAMPLE_ROBOT_DATA_DIR}"
             TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/resources"
             EXAMPLE_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/config/agimus_controller.yaml"
     )
@@ -167,6 +160,7 @@ if(BUILD_TESTING)
         test_agimus_controller
         agimus_ros2_control
         agimus_controller_cpp::rt_check
+        example-robot-data::example-robot-data
     )
 
     ament_add_gmock(test_triple_buffer test/test_triple_buffer.cpp)
@@ -184,15 +178,14 @@ if(BUILD_TESTING)
     )
     target_compile_definitions(
         test_chained_lfc
-        PRIVATE
-            EXAMPLE_ROBOT_DATA_DIR="${EXAMPLE_ROBOT_DATA_DIR}"
-            TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/resources"
+        PRIVATE TEST_RESOURCES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/test/resources"
     )
     target_link_libraries(
         test_chained_lfc
         agimus_ros2_control
         agimus_controller_cpp::rt_check
         controller_manager::controller_manager
+        example-robot-data::example-robot-data
     )
     # Its descriptions and mpc_input would reach test_agimus_controller.
     set_tests_properties(test_chained_lfc PROPERTIES RUN_SERIAL TRUE)

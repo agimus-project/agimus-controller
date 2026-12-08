@@ -1,8 +1,8 @@
 #pragma once
 
 // The panda rig shared by the controller's tests, without the solver's
-// headers (reference_mpc.hpp has the MPC). Needs EXAMPLE_ROBOT_DATA_DIR and
-// TEST_RESOURCES_DIR.
+// headers (reference_mpc.hpp has the MPC). Needs EXAMPLE_ROBOT_DATA_MODEL_DIR
+// (example-robot-data's target) and TEST_RESOURCES_DIR.
 
 #include <gmock/gmock.h>
 #include <rcutils/logging.h>
@@ -66,7 +66,7 @@ inline std::string read_file(const fs::path& path) {
 }
 
 inline const fs::path kPanda =
-    fs::path(EXAMPLE_ROBOT_DATA_DIR) / "robots" / "panda_description";
+    fs::path(EXAMPLE_ROBOT_DATA_MODEL_DIR) / "panda_description";
 
 // The force-torque sensor's frame: the soft contact's frame (panda_hand_tcp)
 // turned 90 degrees about z.
