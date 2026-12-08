@@ -871,3 +871,6 @@ Consequences for the port:
   `force_feedback_data()`, `mpc_goal_reaching_data()`,
   `mpc_goal_reaching_generic_data()`. design.md's "Golden files" section is
   now "Python data". Older entries above keep the old names.
+- Same day, stack parts 01-24 rewritten again (tip db3b3fe): the
+  `py-judge` devShell is now `py-dev-agimus-controller`, and "judge" in
+  comments is now "Python". Older entries keep `py-judge`.

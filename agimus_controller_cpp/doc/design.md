@@ -188,7 +188,7 @@ struct RobotState {                  // measured state given to Mpc::run
   `void finalize()` computes `n_controls`, `timesteps` and `total_time`, and
   throws if `horizon_size != n_controls`. `total_time` is summed as
   CPython >= 3.12's `sum()` does (Neumaier compensation), so it equals the
-  judge's value exactly; Python 3.10 (Humble) sums left to right and may
+  Python's value exactly; Python 3.10 (Humble) sums left to right and may
   differ by an ulp.
 - `OcpResults`: `std::vector<Eigen::VectorXd> states, feed_forward_terms;
   std::vector<Eigen::MatrixXd> riccati_gains;`. Python's typo `ricatti` is
@@ -661,7 +661,7 @@ fails on time.
 - **Build and run.** `-DAGIMUS_CONTROLLER_BUILD_BENCHMARKS=ON
   -DCMAKE_BUILD_TYPE=Release -DAGIMUS_CONTROLLER_RT_CHECKS=OFF`, with
   `BUILD_TESTING=ON` (it reuses the test fixtures); options `--threads`,
-  `--mode`. `bench_mpc.py` runs in `nix develop .#py-judge`.
+  `--mode`. `bench_mpc.py` runs in `nix develop .#py-dev-agimus-controller`.
   `mpc_goal_reaching.toml` has 40 points, so after point 40 the target bounces
   back (triangle wave, period 80 points) to stay reachable over 1050 ticks.
   Both programs print the conditions, including the load average at start.
@@ -758,8 +758,8 @@ C++:
 
 The C++ parity tests compare against what the Python implementation
 (`agimus_controller`) computes for fixed inputs. The data are TOML files in
-`CPP/test/python_data/`, written by `generate.py` in the Python judge
-environment (with `tomli-w`, read with toml++; TOML floats round-trip exactly)
+`CPP/test/python_data/`, written by `generate.py` in the py-dev-agimus-controller
+shell (with `tomli-w`, read with toml++; TOML floats round-trip exactly)
 and described in the README there. The robot is example-robot-data's `panda`,
 with `moving_joint_names` = the 7 arm joints and armature 0.1, unless stated.
 

@@ -260,7 +260,7 @@ Read [doc/design.md#data-types](design.md#data-types) first.
 Read [doc/design.md#ocp](design.md#ocp) and the warm-start and MPC sections.
 
 - **T4.1 (H) Python data.** `CPP/test/python_data/generate.py` (runs in the
-  Python judge environment from T0.2) writes TOML files of what the Python
+  py-dev-agimus-controller shell from T0.2) writes TOML files of what the Python
   implementation computes: `ocp_params`, `warm_start_reference`,
   `warm_start_shift`, `ocp_croco_base`, `ocp_goal_reaching` and
   `mpc_goal_reaching` ([doc/design.md#python-data](design.md#python-data)),

@@ -194,15 +194,15 @@ with `-DBUILD_TESTING=OFF`.
 Benchmark and production builds: `-DCMAKE_BUILD_TYPE=Release
 -DAGIMUS_CONTROLLER_RT_CHECKS=OFF` (see design.md, Performance).
 
-## Python judge environment (T0.2)
+## Python development shell (T0.2)
 
-`nix develop .#py-judge` from the repository root: Python with the gepetto/nix
+`nix develop .#py-dev-agimus-controller` from the repository root: Python with the gepetto/nix
 packages (all from the binary cache) and the `agimus_controller` package
 imported from source (`PYTHONPATH`). It runs the Python tests and will run
 the Python data generator (T4.1; `tomli-w` writes the TOML fixtures).
 
 ```bash
-nix develop .#py-judge --command bash -c 'cd agimus_controller && python -m pytest -q tests'
+nix develop .#py-dev-agimus-controller --command bash -c 'cd agimus_controller && python -m pytest -q tests'
 ```
 
 Result on 2026-11-25 (gepetto/nix `a2acb49`): **58 passed, 8 skipped**. The 8
