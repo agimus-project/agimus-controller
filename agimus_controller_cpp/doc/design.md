@@ -210,8 +210,13 @@ struct RobotState {                  // measured state given to Mpc::run
 
 `RobotModels` is setup-only and ports `PY/factory/robot_model.py`. Python
 accepts a `Path` or an XML `str` for the URDF, environment URDF and SRDF. In
-C++ each becomes two `std::string` fields, `*_xml` and `*_path`; at most one
-is set, and setting both throws. Validation is that of `__post_init__`.
+C++ each is one `std::string` field, `robot_urdf`, `env_urdf` and `srdf`, a
+file path or the XML text, told apart by content: a string whose first
+non-whitespace character is `<` is XML text, parsed as is (pinocchio's parser
+reports invalid XML, at construction); any other non-empty string is a file
+path, which `finalize()` checks exists. An empty `robot_urdf` throws; an empty
+`env_urdf` or `srdf` is not set. Validation is that of `__post_init__`; the
+armature size is checked against `moving_joint_names` with a free flyer too.
 Accessors: `full_robot_model()`, `robot_model()`, `collision_model()`,
 `visual_model()`, `armature()`, `params()`. The models are owned by value and
 handed out as const references; the shared pointers that crocoddyl needs are

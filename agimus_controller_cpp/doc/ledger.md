@@ -877,3 +877,35 @@ Consequences for the port:
 - Review of the stack (2026-12-08): `total_time` is now `std::accumulate`
   (commit ff69da8 on part 03), compared with Python's value at a 1e-12
   relative tolerance; the bit-exact copy of CPython's compensated sum is gone.
+
+## Review of #361 (part 02, RobotModels), 2026-12-08
+- `RobotModelParameters` has three fields, `robot_urdf`, `env_urdf`, `srdf`,
+  each a file path or the XML text; the six `*_xml`/`*_path` fields and
+  `check_xml_or_path` are gone. Ruling (maintainer, refining the review's
+  "check if it is a path, else XML"): classify by content, not by probing the
+  filesystem. First non-whitespace character `<`: XML text, parsed as is;
+  invalid XML is the parser's error at construction ("Failed to load robot
+  URDF models from XML string: ...", "Failed to load SRDF from XML string:
+  ..."). Anything else: a path, checked in `finalize()` with the old message
+  ("<what> must be a valid file path. File: '<path>' doesn't exist!",
+  std::runtime_error). So a mistyped path is reported as a missing file, not
+  as a parse error.
+- The `contains` helper is gone: `std::find` at its call sites.
+- The armature size check applies with a free flyer too (a free flyer is the
+  `free_flyer` flag: each moving joint has one armature value); the TODO is
+  gone. The A6 test (part 05) gave 8 values (nv) for 3 moving joints and
+  relied on the exemption: it now gives 3; the armature it builds is the same.
+- ros2_control (part 21, "free flyer as LFC", carried through the split into
+  `mpc_core.cpp`): the `root_joint` the controller appends to
+  `moving_joint_names` gets an armature value of 0, so the user's `armature`
+  still lists their own joints (`FreeFlyerStateFromBase` failed without it).
+  Same armature as before (the zip left the free flyer at 0).
+- One commit on part 02, then parts 03-24 rebased with the fields renamed in
+  every later commit. Older entries keep the old names.
+- Same review: `BufferCapacityOfTwoHorizonsConfigures` failed at part 24
+  after `total_time` became `std::accumulate` (19 x 0.01 s sums to
+  0.19000000000000003, so 39 points were asked for instead of 38). Commit
+  819be0d on part 21: the buffer capacity and level count steps of dt,
+  sum(factors[i] * n_steps[i]), instead of comparing seconds. Parts 02-24
+  rebased onto main (e43cd04) after #360's merge, as GitHub had done for
+  02-10.
