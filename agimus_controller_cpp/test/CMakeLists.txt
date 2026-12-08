@@ -1,0 +1,40 @@
+# The test dependencies are found in the top-level CMakeLists.txt.
+include(${doctest_DIR}/doctest.cmake) # doctest_discover_tests
+
+# Allocation hook, RT guard and the single doctest main. An OBJECT library, so
+# that the replaced malloc/new are always linked into every test executable.
+add_library(
+    agimus_rt_test_support
+    OBJECT
+    rt/allocation_hook.cpp
+    rt/doctest_main.cpp
+    rt/rt_guard.cpp
+)
+target_include_directories(agimus_rt_test_support PUBLIC rt)
+target_link_libraries(
+    agimus_rt_test_support
+    PUBLIC agimus_controller_cpp doctest::doctest
+)
+
+set(AGIMUS_TESTS
+    test_fixed_capacity
+    test_mpc_data
+    test_ocp_params
+    test_rt_harness
+    test_trajectory_buffer
+    test_trajectory_point
+)
+foreach(test_name ${AGIMUS_TESTS})
+    add_executable(${test_name} ${test_name}.cpp)
+    target_link_libraries(${test_name} PRIVATE agimus_rt_test_support)
+    jrl_target_set_default_compile_options(${test_name} PRIVATE)
+    doctest_discover_tests(${test_name})
+endforeach()
+
+add_test(
+    NAME check_rt_coverage
+    COMMAND
+        Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/check_rt_coverage.py
+        --include ${PROJECT_SOURCE_DIR}/include --tests
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)

@@ -1,0 +1,101 @@
+cmake_minimum_required(VERSION 3.22)
+project(agimus_controller_cpp VERSION 0.0.0 LANGUAGES CXX)
+
+# pinocchio and coal look Boost up through its own CMake config. A default,
+# not cmake_policy(): jrl_find_package runs under the policies of jrl.cmake.
+set(CMAKE_POLICY_DEFAULT_CMP0167 NEW)
+find_package(jrl-cmakemodules REQUIRED CONFIG)
+jrl_configure_defaults()
+
+jrl_option(BUILD_SHARED_LIBS "Build shared libraries" ON)
+jrl_option(BUILD_TESTING "Build unit tests" ON)
+jrl_option(
+    AGIMUS_CONTROLLER_RT_CHECKS
+    "Real-time checks: EIGEN_RUNTIME_NO_MALLOC, NaN-initialized Eigen objects and assertions on. Not for production or benchmarks."
+    ${BUILD_TESTING}
+)
+
+jrl_find_package(Eigen3 CONFIG REQUIRED EXPECTED_TARGETS Eigen3::Eigen)
+jrl_find_package(
+    pinocchio
+    CONFIG
+    REQUIRED
+    EXPECTED_TARGETS pinocchio::pinocchio
+)
+if(BUILD_TESTING)
+    jrl_find_package(
+        doctest
+        CONFIG
+        REQUIRED
+        EXPECTED_TARGETS doctest::doctest
+    )
+    jrl_find_package(Python3 REQUIRED COMPONENTS Interpreter)
+endif()
+
+add_library(
+    agimus_controller_cpp
+    src/mpc_data.cpp
+    src/ocp_params.cpp
+    src/status.cpp
+    src/trajectory_buffer.cpp
+    src/trajectory_point.cpp
+)
+add_library(
+    agimus_controller_cpp::agimus_controller_cpp
+    ALIAS agimus_controller_cpp
+)
+target_include_directories(
+    agimus_controller_cpp
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(
+    agimus_controller_cpp
+    PUBLIC Eigen3::Eigen pinocchio::pinocchio
+)
+jrl_target_set_default_compile_options(agimus_controller_cpp PRIVATE)
+jrl_target_headers(
+    agimus_controller_cpp
+    PUBLIC
+    HEADERS
+        include/agimus_controller/fixed_capacity.hpp
+        include/agimus_controller/mpc_data.hpp
+        include/agimus_controller/ocp_params.hpp
+        include/agimus_controller/status.hpp
+        include/agimus_controller/trajectory_buffer.hpp
+        include/agimus_controller/trajectory_point.hpp
+    BASE_DIRS include
+)
+if(AGIMUS_CONTROLLER_RT_CHECKS)
+    # PUBLIC so that tests and library agree on the Eigen configuration, but
+    # build-tree only: installed consumers never inherit the checks.
+    # EIGEN_NO_AUTOMATIC_RESIZING is not used: Eigen 3.4 ignores it on plain
+    # assignment; a resize under the RT guard is caught as an allocation.
+    # EIGEN_INITIALIZE_MATRICES_BY_NAN turns reads of never-written values
+    # into NaN, so they fail the tests.
+    target_compile_definitions(
+        agimus_controller_cpp
+        PUBLIC
+            $<BUILD_INTERFACE:EIGEN_RUNTIME_NO_MALLOC>
+            $<BUILD_INTERFACE:EIGEN_INITIALIZE_MATRICES_BY_NAN>
+    )
+    # Eigen's checks are eigen_assert: keep assertions on.
+    target_compile_options(
+        agimus_controller_cpp
+        PUBLIC $<BUILD_INTERFACE:-UNDEBUG>
+    )
+endif()
+
+if(BUILD_TESTING)
+    jrl_include_ctest()
+    add_subdirectory(test)
+endif()
+
+# Installation: the targets, headers and a generated package configuration
+# (find_dependency for what jrl_find_package found and the targets link).
+install(FILES package.xml DESTINATION share/${PROJECT_NAME})
+jrl_add_export_component(NAME ${PROJECT_NAME} TARGETS agimus_controller_cpp)
+jrl_export_package(
+    CMAKE_FILES_INSTALL_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}
+)
