@@ -81,7 +81,8 @@ std::string run_xacro(const std::string& args) {
 
 // --- Example robot data's panda -------------------------------------------
 
-const fs::path kModelDir = AGIMUS_EXAMPLE_ROBOT_DATA_DIR;
+// <prefix>/share/example-robot-data (the macro is its robots/ subdirectory).
+const fs::path kModelDir = fs::path(EXAMPLE_ROBOT_DATA_MODEL_DIR).parent_path();
 const fs::path kPandaUrdf =
     kModelDir / "robots" / "panda_description" / "urdf" / "panda.urdf";
 const fs::path kPandaSrdf =

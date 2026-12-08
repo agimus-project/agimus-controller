@@ -32,16 +32,10 @@ foreach(test_name ${AGIMUS_TESTS})
     doctest_discover_tests(${test_name})
 endforeach()
 
-# example-robot-data's config only provides its include directory: the models
-# are in <prefix>/share/example-robot-data.
-get_filename_component(
-    AGIMUS_EXAMPLE_ROBOT_DATA_DIR
-    "${example-robot-data_INCLUDE_DIRS}/../share/example-robot-data"
-    ABSOLUTE
-)
-target_compile_definitions(
+# Defines EXAMPLE_ROBOT_DATA_MODEL_DIR.
+target_link_libraries(
     test_robot_models
-    PRIVATE AGIMUS_EXAMPLE_ROBOT_DATA_DIR="${AGIMUS_EXAMPLE_ROBOT_DATA_DIR}"
+    PRIVATE example-robot-data::example-robot-data
 )
 
 add_test(
