@@ -874,3 +874,6 @@ Consequences for the port:
 - Same day, stack parts 01-24 rewritten again (tip db3b3fe): the
   `py-judge` devShell is now `py-dev-agimus-controller`, and "judge" in
   comments is now "Python". Older entries keep `py-judge`.
+- Review of the stack (2026-12-08): `total_time` is now `std::accumulate`
+  (commit ff69da8 on part 03), compared with Python's value at a 1e-12
+  relative tolerance; the bit-exact copy of CPython's compensated sum is gone.

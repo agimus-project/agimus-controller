@@ -186,10 +186,10 @@ struct RobotState {                  // measured state given to Mpc::run
   seconds, and `max_solve_time` is `std::optional<double>`, as in Python
   (solver side; see Conventions, Time).
   `void finalize()` computes `n_controls`, `timesteps` and `total_time`, and
-  throws if `horizon_size != n_controls`. `total_time` is summed as
-  CPython >= 3.12's `sum()` does (Neumaier compensation), so it equals the
-  Python's value exactly; Python 3.10 (Humble) sums left to right and may
-  differ by an ulp.
+  throws if `horizon_size != n_controls`. `total_time` is
+  `std::accumulate` (left to right); Python >= 3.12's `sum()` is
+  compensated and may differ by 1-2 ulp, so tests compare it with a
+  tolerance.
 - `OcpResults`: `std::vector<Eigen::VectorXd> states, feed_forward_terms;
   std::vector<Eigen::MatrixXd> riccati_gains;`. Python's typo `ricatti` is
   fixed. `resize(n_controls, nx, ndx, nu)` sizes it at setup, and
