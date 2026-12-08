@@ -234,8 +234,11 @@ these changes:
    copies the state into the solver's staging state, and wakes the solver
    thread (`AsyncFunctionHandler::trigger_async_callback`). While a solve
    runs, a due solve waits for the next cycle; one that starts a whole
-   `ocp.dt` late is counted and the schedule restarts from it. The staging
-   state is only written while the solver thread is idle.
+   `ocp.dt` late is counted and the schedule restarts from it. A solve is
+   due 5% of `ocp.dt` early, for the loop's jitter (R28, user 2026-12-08: a
+   small margin, not half a period). A clock stepped back past the last
+   solve (NTP, a simulation reset) restarts the schedule and is counted
+   (R27). The staging state is only written while the solver thread is idle.
 
 The solver thread then does the steps below.
 
@@ -353,7 +356,8 @@ with `initial_state` the state given to the solver), and with
   `agimus_controller_cpp`'s tests (`CHECK_RT_SAFE`, the solve as a known
   violation), in topic and chained mode.
 - Schedule (R21): at 1 kHz, 100 solves in 1000 cycles; a late solve is
-  counted; in chained mode the result reaches LFC in the first cycle after
+  counted; at `update_rate` = `1 / ocp.dt` with ±5 µs of jitter, no solve is
+  lost (R28); a clock stepped back restarts the schedule (R27); in chained mode the result reaches LFC in the first cycle after
   its solve. Deactivation during a solve returns at once and nothing is
   published after it (R22). `constant_delay`: the first control comes one
   solver cycle late, the next one from the integrated state.

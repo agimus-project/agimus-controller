@@ -839,3 +839,14 @@ Consequences for the port:
   slightly above 2 GB (decimal); the user accepted reaching the limit.
 - A soft-contact OCP with `lfc_chained` now fails at configure with a clear
   message instead of at the switch (`ChainedRejectsSoftContact`).
+
+## ros2_control schedule: clock steps and jitter (stack part 21), 2026-12-08
+- R27 (user: "fix it"): a clock stepped back past the last solve (NTP, a
+  simulation reset) restarts the solve schedule at once and is counted
+  (logged once a second). Before, no solve ran until the clock caught up.
+- R28 (user: a small margin, not half a period): a solve is due 5% of
+  `ocp.dt` early. With `update_rate` = `1 / ocp.dt`, a cycle a few
+  microseconds early started no solve, and the next was counted late.
+- Tests `ClockSteppedBackRestartsSchedule` and `JitterAtOneOverDtLosesNoSolve`.
+- Commit fa5f8de on part 21, merged into 22 (42bf148), 23 (ee4cfa7), 24 (4404546).
+- Compile memory: already done on 2026-12-07 (entry above).
