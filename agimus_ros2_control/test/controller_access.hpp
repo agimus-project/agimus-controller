@@ -36,6 +36,9 @@ struct AgimusControllerTestAccess {
   static std::size_t solve_missed(const AgimusController& c) {
     return c.solve_missed_.load();
   }
+  static std::size_t clock_stepped_back(const AgimusController& c) {
+    return c.clock_stepped_back_.load();
+  }
   static bool started(const AgimusController& c) { return c.started_.load(); }
   static bool solving(const AgimusController& c) {
     return c.solver_.is_trigger_cycle_in_progress();

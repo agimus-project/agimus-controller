@@ -109,6 +109,9 @@ class Rig {
   /// One controller-manager cycle of `period`: update only.
   controller_interface::return_type update();
 
+  /// Sets the time of the next update (a clock step, jitter).
+  void set_clock(const rclcpp::Time& t) { now_ = t; }
+
   /// Runs cycles until `done` or `timeout`.
   bool cycle_until(const std::function<bool()>& done,
                    std::chrono::seconds timeout);

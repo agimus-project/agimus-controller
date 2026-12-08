@@ -181,6 +181,7 @@ class AgimusController : public AgimusControllerBase {
   std::atomic<std::size_t> debug_failed_{0};
   std::atomic<std::size_t> lfc_write_failed_{0};
   std::atomic<std::size_t> solve_missed_{0};
+  std::atomic<std::size_t> clock_stepped_back_{0};
   std::atomic<std::size_t> solver_exceptions_{0};
 
   // Last: destroyed first, so that its thread stops before what it uses.
