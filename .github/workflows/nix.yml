@@ -6,10 +6,6 @@ on:
       - master
       - main
   pull_request:
-    branches:
-      - devel
-      - master
-      - main
 jobs:
   distros:
     name: "${{ matrix.build }} on ${{ matrix.os }}"
