@@ -59,8 +59,9 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
 - `timesteps[i] = dt * factor` (one IEEE multiplication) matches C++ exactly.
 - `total_time` is Python's built-in `sum`, which since Python 3.12 is a
   compensated (Neumaier) sum for floats: it is NOT the left-to-right sum, and
-  it differs from it by 1-2 ulp in all three cases (Python 3.14 here). The C++
-  comparison of `total_time` is skipped pending a ruling (T4.1 report).
+  it differs from it by 1-2 ulp in all three cases (Python 3.14 here). C++
+  sums left to right (`std::accumulate`); the test compares with a 1e-12
+  relative tolerance.
 
 ### `warm_start_reference.toml`: `WarmStartReference.generate`
 

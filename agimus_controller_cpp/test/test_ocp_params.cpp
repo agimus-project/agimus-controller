@@ -196,12 +196,12 @@ TEST_CASE("OcpParams: ocp_params.toml, n_controls and timesteps") {
   }
 }
 
-// finalize() reproduces CPython >= 3.12's compensated float sum, so the
-// comparison is exact (ledger, T4.1 ruling).
+// Python >= 3.12's sum() is compensated, C++ sums left to right: 1-2 ulp apart.
 TEST_CASE("OcpParams: ocp_params.toml, total_time") {
   for (const OcpParamsCase& g : load_ocp_params_cases()) {
     INFO("number of factors: " << g.params.dt_factor_n_seq.factors.size());
     CHECK(g.params.total_time ==
-          *(*g.python_data)["total_time"].value<double>());
+          doctest::Approx(*(*g.python_data)["total_time"].value<double>())
+              .epsilon(1e-12));
   }
 }
