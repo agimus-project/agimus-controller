@@ -7,10 +7,10 @@
 #include <agimus_controller/warm_start.hpp>
 #include <algorithm>
 #include <ament_index_cpp/get_package_share_directory.hpp>
-#include <cmath>
 #include <crocoddyl/core/optctrl/shooting.hpp>
 #include <force_feedback_mpc/softcontact/dam-augmented.hpp>
 #include <iterator>
+#include <numeric>
 #include <pinocchio/algorithm/frames.hpp>
 #include <pinocchio/algorithm/kinematics.hpp>
 #include <pinocchio/multibody/data.hpp>
@@ -21,6 +21,13 @@
 namespace agimus_ros2_control {
 
 using namespace agimus_controller;
+
+// The horizon's length in steps of dt: sum of factors[i] * n_steps[i].
+int horizon_in_dt(const OcpParams& p) noexcept {
+  const auto& seq = p.dt_factor_n_seq;
+  return std::inner_product(seq.factors.begin(), seq.factors.end(),
+                            seq.n_steps.begin(), 0);
+}
 
 /// `package://<pkg>/<path>` through ament_index (throws if <pkg> is not
 /// found), anything else as a plain path.
@@ -164,19 +171,9 @@ MpcCore::MpcCore(const Params& params, std::string robot_urdf, std::string srdf,
                [](const std::string& n) { return n != "root_joint"; });
   const auto capacity = static_cast<std::size_t>(params.buffer_capacity);
   if (params.trajectory_buffer == "standard") {
-    // The smallest n with n * dt >= 2 * total_time: has_horizons(2.0) must
-    // hold once the buffer is full.
-    auto min_capacity = static_cast<std::size_t>(
-        std::ceil(2.0 * ocp_params.total_time / ocp_params.dt));
-    while (static_cast<double>(min_capacity) * ocp_params.dt <
-           2.0 * ocp_params.total_time) {
-      ++min_capacity;
-    }
-    while (min_capacity > 1 &&
-           static_cast<double>(min_capacity - 1) * ocp_params.dt >=
-               2.0 * ocp_params.total_time) {
-      --min_capacity;
-    }
+    // Two horizons, counted in steps of dt (integers: no rounding edge).
+    const auto min_capacity =
+        static_cast<std::size_t>(2 * horizon_in_dt(ocp_params));
     if (capacity < min_capacity) {
       throw std::invalid_argument(
           "buffer_capacity " + std::to_string(capacity) +
@@ -231,9 +228,8 @@ std::size_t MpcCore::buffer_size() const noexcept {
 }
 
 bool MpcCore::has_horizons(double ratio) const noexcept {
-  const OcpParams& p = mpc_->ocp().params();
-  return static_cast<double>(mpc_->buffer().size()) * p.dt >=
-         ratio * p.total_time;
+  return static_cast<double>(mpc_->buffer().size()) >=
+         ratio * horizon_in_dt(mpc_->ocp().params());
 }
 
 bool MpcCore::start_up(const RobotState& state) {
