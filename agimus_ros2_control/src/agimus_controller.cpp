@@ -189,9 +189,18 @@ controller_interface::return_type AgimusController::update_and_write_commands(
   // R21: one solve per ocp.dt, as each consumes one reference point.
   const std::int64_t now = time.nanoseconds();
   if (next_solve_ns_ < 0) next_solve_ns_ = now;
+  // R27: the clock stepped back past the last solve (NTP, a simulation
+  // reset): restart the schedule, or no solve would run until it catches up.
+  if (now < next_solve_ns_ - solve_period_ns_) {
+    clock_stepped_back_.fetch_add(1, std::memory_order_relaxed);
+    next_solve_ns_ = now;
+  }
+  // R28: due 5% of ocp.dt early, for the loop's jitter: with update_rate =
+  // 1/ocp.dt, a cycle a few microseconds early would otherwise skip a solve.
   // The staging state belongs to the solver thread while a solve runs: retry
   // next cycle.
-  if (now < next_solve_ns_ || solver_.is_trigger_cycle_in_progress()) {
+  if (now + solve_period_ns_ / 20 < next_solve_ns_ ||
+      solver_.is_trigger_cycle_in_progress()) {
     return controller_interface::return_type::OK;
   }
   if (!read_force()) {
@@ -480,6 +489,11 @@ void AgimusController::log_diagnostics(const InputSlots& slots,
     RCLCPP_WARN(logger,
                 "%zu MPC solves started a whole ocp.dt late: the reference "
                 "fell behind",
+                n);
+  }
+  if (const std::size_t n = load(clock_stepped_back_)) {
+    RCLCPP_WARN(logger,
+                "%zu times the clock stepped back: the MPC schedule restarted",
                 n);
   }
   if (const std::size_t n = load(solver_exceptions_)) {

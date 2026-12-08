@@ -67,6 +67,12 @@ The same file ends with the chained mode as a commented block.
     cycle. One that starts a whole `ocp.dt` late is counted (logged once a
     second) and the schedule restarts from it: the reference then falls
     behind by one point.
+  - A solve is due 5% of `ocp.dt` early, for the loop's jitter (R28): with
+    `update_rate` = `1 / ocp.dt`, a cycle a few microseconds early still
+    starts its solve.
+  - A clock stepped back past the last solve (NTP, a simulation reset)
+    restarts the schedule at once; it is counted and logged once a second
+    (R27).
   - Leave the controller's `update_rate` unset (0: the controller manager's
     rate). A non-zero `update_rate` below `1 / ocp.dt` fails at configure,
     with an error naming both. Configure also fails if `ocp.dt` is not

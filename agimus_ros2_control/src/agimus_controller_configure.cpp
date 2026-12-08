@@ -266,6 +266,7 @@ CallbackReturn AgimusController::on_configure(
     debug_failed_ = 0;
     lfc_write_failed_ = 0;
     solve_missed_ = 0;
+    clock_stepped_back_ = 0;
     solver_exceptions_ = 0;
     RCLCPP_INFO(logger, "Configured. Horizon total time is %f s.",
                 core->total_time());

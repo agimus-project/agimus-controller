@@ -134,6 +134,70 @@ TEST_F(AgimusControllerTest, LateSolveIsCounted) {
   EXPECT_LT(solves, 100u);
 }
 
+// R27: a clock stepped back past the last solve (NTP, a simulation reset)
+// restarts the schedule: the solves go on at once, the step is counted.
+TEST_F(AgimusControllerTest, ClockSteppedBackRestartsSchedule) {
+  Rig rig;
+  ASSERT_TRUE(rig.ready) << log_text();
+  rig.feed(0, 3 * kHorizonPoints);
+  ASSERT_TRUE(rig.cycle_until([&] { return !rig.controls.empty(); }, 30s))
+      << log_text();
+  AgimusController& c = *rig.controller;
+  rig.set_clock(rclcpp::Time(100, 0));
+  for (int i = 0; i < 5; ++i) {
+    AgimusControllerTestAccess::wait_idle(c);
+    rig.update();
+  }
+  AgimusControllerTestAccess::wait_idle(c);
+  rig.spin_for(200ms);
+  const std::size_t published = rig.controls.size();
+  // Read without spinning: the 1 Hz timer resets the count when it logs.
+  const std::size_t stepped = AgimusControllerTestAccess::clock_stepped_back(c);
+
+  rig.set_clock(rclcpp::Time(50, 0));
+  rig.update();
+  EXPECT_EQ(AgimusControllerTestAccess::clock_stepped_back(c), stepped + 1);
+  for (int i = 0; i < 9; ++i) {
+    AgimusControllerTestAccess::wait_idle(c);
+    rig.update();
+  }
+  AgimusControllerTestAccess::wait_idle(c);
+  rig.spin_for(300ms);
+  EXPECT_EQ(rig.controls.size() - published, 10u);
+}
+
+// R28: update_rate = 1/ocp.dt with a few microseconds of jitter either way:
+// no solve is lost, none is counted late.
+TEST_F(AgimusControllerTest, JitterAtOneOverDtLosesNoSolve) {
+  Rig rig;  // period = ocp.dt: update_rate = 1/ocp.dt
+  ASSERT_TRUE(rig.ready) << log_text();
+  rig.feed(0, 3 * kHorizonPoints);
+  ASSERT_TRUE(rig.cycle_until([&] { return !rig.controls.empty(); }, 30s))
+      << log_text();
+  AgimusController& c = *rig.controller;
+  // Anchor the schedule at t = 100 s (a forward jump: one late start).
+  rig.set_clock(rclcpp::Time(100, 0));
+  AgimusControllerTestAccess::wait_idle(c);
+  rig.update();
+  AgimusControllerTestAccess::wait_idle(c);
+  rig.spin_for(200ms);
+  const std::size_t published = rig.controls.size();
+  const std::size_t missed = AgimusControllerTestAccess::solve_missed(c);
+
+  // Cycle k at k * ocp.dt, 5 us early (k odd) or late (k even).
+  for (std::int64_t k = 1; k <= 100; ++k) {
+    rig.set_clock(rclcpp::Time(100, 0) +
+                  rclcpp::Duration::from_nanoseconds(k * 10'000'000 +
+                                                     (k % 2 ? -5'000 : 5'000)));
+    AgimusControllerTestAccess::wait_idle(c);
+    rig.update();
+  }
+  EXPECT_EQ(AgimusControllerTestAccess::solve_missed(c), missed);
+  AgimusControllerTestAccess::wait_idle(c);
+  rig.spin_for(300ms);
+  EXPECT_EQ(rig.controls.size() - published, 100u);
+}
+
 // R22: Humble deactivates in the controller manager's real-time loop, so
 // on_deactivate never waits for a running solve; that solve publishes
 // nothing. on_cleanup joins the solver thread.
