@@ -15,6 +15,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -24,20 +25,20 @@ namespace fs = std::filesystem;
 
 namespace {
 
-/// Checks that at most one of the pair is set and that the file exists.
-/// Returns true if the item is set.
-bool check_xml_or_path(const std::string& xml, const std::string& path,
-                       const std::string& what) {
-  if (!xml.empty() && !path.empty()) {
-    throw std::invalid_argument(what +
-                                ": set either the XML string or the "
-                                "file path, not both.");
-  }
-  if (!path.empty() && !fs::is_regular_file(path)) {
+/// True for XML text (first non-whitespace character '<'), false for a path.
+bool is_xml(const std::string& path_or_xml) {
+  const auto first = path_or_xml.find_first_not_of(" \t\n\r");
+  return first != std::string::npos && path_or_xml[first] == '<';
+}
+
+/// Checks that a set item that is not XML text names an existing file.
+void check_path(const std::string& path_or_xml, const std::string& what) {
+  std::error_code error;  // A too long path is reported as missing.
+  if (!path_or_xml.empty() && !is_xml(path_or_xml) &&
+      !fs::is_regular_file(path_or_xml, error)) {
     throw std::runtime_error(what + " must be a valid file path. File: '" +
-                             path + "' doesn't exist!");
+                             path_or_xml + "' doesn't exist!");
   }
-  return !xml.empty() || !path.empty();
 }
 
 std::string read_file(const std::string& path, const std::string& what) {
@@ -57,12 +58,13 @@ struct LoadedUrdf {
 };
 
 /// Builds pinocchio's model and geometry models from a URDF.
-LoadedUrdf load_urdf(const std::string& xml, const std::string& path,
-                     bool use_free_flyer, const std::string& meshes_dir,
-                     const std::string& what) {
+LoadedUrdf load_urdf(const std::string& path_or_xml, bool use_free_flyer,
+                     const std::string& meshes_dir, const std::string& what) {
   LoadedUrdf out;
+  const bool from_file = !is_xml(path_or_xml);
   try {
-    const std::string urdf = path.empty() ? xml : read_file(path, what);
+    const std::string urdf =
+        from_file ? read_file(path_or_xml, what) : path_or_xml;
     if (use_free_flyer) {
       pinocchio::urdf::buildModelFromXML(urdf, pinocchio::JointModelFreeFlyer(),
                                          out.model);
@@ -82,20 +84,20 @@ LoadedUrdf load_urdf(const std::string& xml, const std::string& path,
     }
   } catch (const std::exception& e) {
     throw std::invalid_argument("Failed to load " + what + " models from " +
-                                (path.empty() ? "XML string" : path) + ": " +
-                                e.what());
+                                (from_file ? path_or_xml : "XML string") +
+                                ": " + e.what());
   }
   return out;
-}
-
-bool contains(const std::vector<std::string>& names, const std::string& name) {
-  return std::find(names.begin(), names.end(), name) != names.end();
 }
 
 std::string generate_capsule_name(const std::string& base_name,
                                   const std::vector<std::string>& existing) {
   int i = 0;
-  while (contains(existing, base_name + "_capsule_" + std::to_string(i))) ++i;
+  while (std::find(existing.begin(), existing.end(),
+                   base_name + "_capsule_" + std::to_string(i)) !=
+         existing.end()) {
+    ++i;
+  }
   return base_name + "_capsule_" + std::to_string(i);
 }
 
@@ -162,19 +164,18 @@ void RobotModelParameters::finalize() {
     armature = Eigen::VectorXd::Zero(
         static_cast<Eigen::Index>(moving_joint_names.size()));
   }
-  // TODO in Python too: do the same check for a free flyer.
-  if (armature.size() != static_cast<Eigen::Index>(moving_joint_names.size()) &&
-      !free_flyer) {
+  if (armature.size() != static_cast<Eigen::Index>(moving_joint_names.size())) {
     throw std::invalid_argument(
         "armature must have the same size as moving_joint_names. Got " +
         std::to_string(armature.size()) + " and " +
         std::to_string(moving_joint_names.size()) + ".");
   }
-  if (!check_xml_or_path(robot_urdf_xml, robot_urdf_path, "Robot URDF")) {
+  if (robot_urdf.empty()) {
     throw std::invalid_argument("Robot URDF can not be an empty string.");
   }
-  check_xml_or_path(env_urdf_xml, env_urdf_path, "Environment URDF");
-  check_xml_or_path(srdf_xml, srdf_path, "SRDF");
+  check_path(robot_urdf, "Robot URDF");
+  check_path(env_urdf, "Environment URDF");
+  check_path(srdf, "SRDF");
   if (!urdf_meshes_dir.empty() && !fs::exists(urdf_meshes_dir)) {
     throw std::runtime_error(
         "urdf_meshes_dir must be a valid folder path. Folder: '" +
@@ -187,16 +188,14 @@ RobotModels::RobotModels(RobotModelParameters params)
   params_.finalize();
 
   // Load the full robot, the visual and the collision models.
-  auto robot =
-      load_urdf(params_.robot_urdf_xml, params_.robot_urdf_path,
-                params_.free_flyer, params_.urdf_meshes_dir, "robot URDF");
+  auto robot = load_urdf(params_.robot_urdf, params_.free_flyer,
+                         params_.urdf_meshes_dir, "robot URDF");
   full_robot_model_ = std::move(robot.model);
   collision_model_ = std::move(robot.collision);
   visual_model_ = std::move(robot.visual);
-  if (!params_.env_urdf_xml.empty() || !params_.env_urdf_path.empty()) {
-    const auto env =
-        load_urdf(params_.env_urdf_xml, params_.env_urdf_path, false,
-                  params_.urdf_meshes_dir, "environment URDF");
+  if (!params_.env_urdf.empty()) {
+    const auto env = load_urdf(params_.env_urdf, false, params_.urdf_meshes_dir,
+                               "environment URDF");
     pinocchio::FrameIndex attachment_frame = 0;
     if (!params_.robot_attachment_frame.empty()) {
       // Python takes getFrameId's "not found" value (nframes) without a check.
@@ -229,7 +228,7 @@ RobotModels::RobotModels(RobotModelParameters params)
   // Lock the joints that do not move.
   const auto& names = full_robot_model_.names;
   for (const auto& name : params_.moving_joint_names) {
-    if (!contains(names, name)) {
+    if (std::find(names.begin(), names.end(), name) == names.end()) {
       std::ostringstream message;
       message << "Moving joint '" << name
               << "' not in the model. Model is:" << full_robot_model_;
@@ -239,7 +238,9 @@ RobotModels::RobotModels(RobotModelParameters params)
   std::vector<pinocchio::JointIndex> joints_to_lock;
   for (const auto& name : names) {
     if (name == "universe") continue;
-    if (!contains(params_.moving_joint_names, name)) {
+    if (std::find(params_.moving_joint_names.begin(),
+                  params_.moving_joint_names.end(),
+                  name) == params_.moving_joint_names.end()) {
       joints_to_lock.push_back(full_robot_model_.getJointId(name));
     }
   }
@@ -264,13 +265,17 @@ RobotModels::RobotModels(RobotModelParameters params)
   }
   if (params_.self_collision) {
     collision_model_.addAllCollisionPairs();
-    if (!params_.srdf_path.empty()) {
-      pinocchio::srdf::removeCollisionPairs(
-          robot_model_, collision_model_,
-          fs::absolute(params_.srdf_path).string());
-    } else if (!params_.srdf_xml.empty()) {
-      pinocchio::srdf::removeCollisionPairsFromXML(
-          robot_model_, collision_model_, params_.srdf_xml);
+    if (!params_.srdf.empty()) {
+      const bool from_file = !is_xml(params_.srdf);
+      try {
+        pinocchio::srdf::removeCollisionPairsFromXML(
+            robot_model_, collision_model_,
+            from_file ? read_file(params_.srdf, "SRDF") : params_.srdf);
+      } catch (const std::exception& e) {
+        throw std::invalid_argument("Failed to load SRDF from " +
+                                    (from_file ? params_.srdf : "XML string") +
+                                    ": " + e.what());
+      }
     }
   }
   for (const auto& [name1, name2] : params_.collision_pairs) {

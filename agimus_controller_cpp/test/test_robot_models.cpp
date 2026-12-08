@@ -1,6 +1,6 @@
 // Port of agimus_controller/tests/test_robot_models.py, plus tests of the
-// behaviour the Python tests do not cover (capsules, collision pairs, the
-// xml/path pairs).
+// behaviour the Python tests do not cover (capsules, collision pairs, a path
+// or XML in one string).
 
 #include <coal/shape/geometric_shapes.h>
 #include <doctest/doctest.h>
@@ -133,9 +133,9 @@ RobotModelParameters panda_params() {
   p.q0 = Eigen::VectorXd::Zero(9);
   p.free_flyer = false;
   p.moving_joint_names = panda_moving_joints();
-  p.robot_urdf_path = kPandaUrdf.string();
-  p.env_urdf_path = environment_urdf_path();
-  p.srdf_path = kPandaSrdf.string();
+  p.robot_urdf = kPandaUrdf.string();
+  p.env_urdf = environment_urdf_path();
+  p.srdf = kPandaSrdf.string();
   p.urdf_meshes_dir = kMeshesDir.string();
   p.collision_as_capsule = true;
   p.self_collision = true;
@@ -207,7 +207,7 @@ const char* const kTinyUrdf = R"(<?xml version="1.0"?>
 
 RobotModelParameters tiny_params() {
   RobotModelParameters p;
-  p.robot_urdf_xml = kTinyUrdf;
+  p.robot_urdf = kTinyUrdf;
   p.moving_joint_names = {"j1", "j2"};
   return p;
 }
@@ -230,8 +230,8 @@ TEST_CASE("RobotModelParameters: valid initialization") {
   params.finalize();
   CHECK(params.free_flyer == args.free_flyer);
   CHECK(params.moving_joint_names == args.moving_joint_names);
-  CHECK(params.robot_urdf_path == args.robot_urdf_path);
-  CHECK(params.srdf_path == args.srdf_path);
+  CHECK(params.robot_urdf == args.robot_urdf);
+  CHECK(params.srdf == args.srdf);
   CHECK(params.urdf_meshes_dir == args.urdf_meshes_dir);
   CHECK(params.collision_as_capsule);
   CHECK(params.self_collision);
@@ -255,17 +255,17 @@ TEST_CASE("RobotModelParameters: mismatched armature size throws") {
 
 TEST_CASE("RobotModelParameters: invalid URDF throws") {
   auto params = valid_parameters();
-  params.robot_urdf_path = "invalid_path";
+  params.robot_urdf = "invalid_path";  // Not '<': a path, which must exist.
   CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("invalid_path"),
                        std::runtime_error);
-  params.robot_urdf_path = "";  // Neither the XML nor the path.
+  params.robot_urdf = "";
   CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("Robot URDF"),
                        std::invalid_argument);
 }
 
 TEST_CASE("RobotModelParameters: invalid SRDF path throws") {
   auto params = valid_parameters();
-  params.srdf_path = "invalid_path";
+  params.srdf = "invalid_path";
   CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("SRDF"),
                        std::runtime_error);
 }
@@ -277,19 +277,11 @@ TEST_CASE("RobotModelParameters: invalid URDF meshes directory throws") {
                        std::runtime_error);
 }
 
-TEST_CASE("RobotModelParameters: XML and path both set throws") {
+TEST_CASE("RobotModelParameters: invalid environment URDF path throws") {
   auto params = valid_parameters();
-  params.robot_urdf_xml = "<robot/>";
-  CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("Robot URDF"),
-                       std::invalid_argument);
-  params = valid_parameters();
-  params.env_urdf_xml = "<robot/>";
+  params.env_urdf = "invalid_path";
   CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("Environment URDF"),
-                       std::invalid_argument);
-  params = valid_parameters();
-  params.srdf_xml = "<robot/>";
-  CHECK_THROWS_WITH_AS(params.finalize(), doctest::Contains("SRDF"),
-                       std::invalid_argument);
+                       std::runtime_error);
 }
 
 // --- TestRobotModelsAgainstExampleRobotData -------------------------------
@@ -301,17 +293,20 @@ TEST_CASE("RobotModels (panda): no meshes") {
   CHECK_THROWS_AS(RobotModels{params}, std::invalid_argument);
 }
 
-TEST_CASE("RobotModels (panda): load URDF from string") {
+TEST_CASE("RobotModels (panda): load URDF and SRDF from string") {
   const RobotModels from_path(panda_params());
   auto params = panda_params();
-  params.robot_urdf_xml = read_file(kPandaUrdf);
-  params.robot_urdf_path = "";
+  params.robot_urdf = read_file(kPandaUrdf);
+  params.env_urdf = kEnvironmentUrdf;
+  params.srdf = read_file(kPandaSrdf);
   const RobotModels from_string(params);
   CHECK((from_string.full_robot_model() == from_path.full_robot_model()));
   CHECK((from_string.robot_model() == from_path.robot_model()));
   CHECK(from_string.collision_model().ngeoms ==
         from_path.collision_model().ngeoms);
   CHECK(from_string.visual_model().ngeoms == from_path.visual_model().ngeoms);
+  CHECK(from_string.collision_model().collisionPairs.size() ==
+        from_path.collision_model().collisionPairs.size());
 }
 
 TEST_CASE("RobotModels (panda): initial configuration") {
@@ -432,10 +427,15 @@ TEST_CASE("RobotModels (tiny): self collision filtered by the SRDF XML") {
   params.self_collision = true;
   const RobotModels all_pairs(params);
   CHECK(all_pairs.collision_model().collisionPairs.size() == 4);
-  params.srdf_xml =
+  params.srdf =
       R"(<robot name="tiny"><disable_collisions link1="link1" link2="link2" reason="Adjacent"/></robot>)";
   const RobotModels filtered(params);
   CHECK(filtered.collision_model().collisionPairs.empty());
+
+  params.srdf = "<robot>";  // Invalid XML: the parser's error.
+  CHECK_THROWS_WITH_AS(RobotModels{params},
+                       doctest::Contains("SRDF from XML string"),
+                       std::invalid_argument);
 }
 
 TEST_CASE("RobotModels (tiny): free flyer and locked joint") {
@@ -446,11 +446,16 @@ TEST_CASE("RobotModels (tiny): free flyer and locked joint") {
   const RobotModels models(params);
   CHECK(models.full_robot_model().nq == 7 + 2);
   CHECK(models.robot_model().nq == 7 + 1);
+
+  // One armature value per moving joint, free flyer or not.
+  params.armature = Eigen::Vector3d(0.1, 0.2, 0.3);
+  CHECK_THROWS_WITH_AS(RobotModels{params}, doctest::Contains("armature"),
+                       std::invalid_argument);
 }
 
 TEST_CASE("RobotModels (tiny): environment attachment frame") {
   auto params = tiny_params();
-  params.env_urdf_xml = kEnvironmentUrdf;
+  params.env_urdf = kEnvironmentUrdf;
   const RobotModels models(params);
   CHECK(models.full_robot_model().nq == 2);
   CHECK(models.visual_model().ngeoms == 1);  // The obstacle's box.
@@ -464,9 +469,21 @@ TEST_CASE("RobotModels (tiny): environment attachment frame") {
                        std::invalid_argument);
 }
 
+TEST_CASE("RobotModels (tiny): XML text after whitespace") {
+  auto params = tiny_params();
+  params.robot_urdf = std::string(" \n\t") + kTinyUrdf;
+  params.self_collision = true;
+  params.srdf =
+      R"(
+  <robot name="tiny"><disable_collisions link1="link1" link2="link2" reason="Adjacent"/></robot>)";
+  const RobotModels models(params);
+  CHECK(models.robot_model().nq == 2);
+  CHECK(models.collision_model().collisionPairs.empty());
+}
+
 TEST_CASE("RobotModels (tiny): a broken URDF throws") {
   auto params = tiny_params();
-  params.robot_urdf_xml = "<robot>";
+  params.robot_urdf = "<robot>";
   CHECK_THROWS_WITH_AS(RobotModels{params}, doctest::Contains("robot URDF"),
                        std::invalid_argument);
 }
@@ -513,13 +530,13 @@ RobotModelParameters franka_params() {
     std::ofstream(env_xacro) << kEnvironmentXacro;
 
     RobotModelParameters p;
-    p.robot_urdf_xml =
+    p.robot_urdf =
         run_xacro((fer / "fer.urdf.xacro").string() + " with_sc:=true");
-    p.env_urdf_xml = run_xacro(env_xacro.string());
-    p.srdf_xml = read_file(fer / "fer.srdf");
+    p.env_urdf = run_xacro(env_xacro.string());
+    p.srdf = read_file(fer / "fer.srdf");
     // Hack for the moving joint names: the whole robot is zeros.
     pinocchio::Model model;
-    pinocchio::urdf::buildModelFromXML(p.robot_urdf_xml, model);
+    pinocchio::urdf::buildModelFromXML(p.robot_urdf, model);
     p.q0 = Eigen::VectorXd::Zero(model.nq);
     p.free_flyer = false;
     for (int i = 1; i <= 7; ++i) {

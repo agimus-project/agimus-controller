@@ -11,9 +11,11 @@ namespace agimus_controller {
 
 /// Parameters to load the robot models (Python RobotModelParameters).
 ///
-/// Python accepts a Path or an XML str for the URDF, the environment URDF and
-/// the SRDF. Here each is a pair of strings, `*_xml` and `*_path`: at most one
-/// of the pair is set, and an empty string means "not set".
+/// The URDF, the environment URDF and the SRDF are each one string, a file
+/// path or the XML text (Python takes a Path or an XML str): a string whose
+/// first non-whitespace character is '<' is XML text, parsed as is (pinocchio's
+/// parser reports invalid XML); any other non-empty string is a file path,
+/// which must exist; an empty string means "not set".
 /// Fill the inputs, then call finalize().
 struct RobotModelParameters {
   /// Initial full configuration; empty means the neutral configuration.
@@ -21,12 +23,9 @@ struct RobotModelParameters {
   bool free_flyer = false;
   std::vector<std::string> moving_joint_names;
 
-  std::string robot_urdf_xml;
-  std::string robot_urdf_path;
-  std::string env_urdf_xml;   // Optional environment.
-  std::string env_urdf_path;  // Optional environment.
-  std::string srdf_xml;       // Optional.
-  std::string srdf_path;      // Optional.
+  std::string robot_urdf;  // Path or XML; required.
+  std::string env_urdf;    // Path or XML; optional environment.
+  std::string srdf;        // Path or XML; optional.
   /// Frame of the environment the robot is attached to; empty: the universe.
   std::string robot_attachment_frame;
   /// Directory where the URDF's package:// meshes are searched, besides the
