@@ -19,12 +19,18 @@
             agimus-controller-doc = ./agimus_controller_doc/default.nix;
           };
           rosOverrideAttrs = {
-            agimus-controller = {
-              src = lib.fileset.toSource {
-                root = ./.;
-                fileset = ./agimus_controller;
+            agimus-controller =
+              { drv-prev, ros-final, ... }:
+              {
+                src = lib.fileset.toSource {
+                  root = ./.;
+                  fileset = ./agimus_controller;
+                };
+                # The force-feedback OCP imports it; it has no rosdep key.
+                propagatedBuildInputs = drv-prev.propagatedBuildInputs ++ [
+                  ros-final.python3Packages.force-feedback-mpc
+                ];
               };
-            };
             agimus-controller-ros =
               { drv-prev, ros-final, ... }:
               {
@@ -69,6 +75,7 @@
                   ps.colmpc
                   ps.crocoddyl
                   ps.example-robot-data
+                  ps.force-feedback-mpc
                   ps.mim-solvers
                   ps.numpy
                   ps.pinocchio
