@@ -1,4 +1,4 @@
-#include "agimus_controller/ocp_builders.hpp"
+#include "goal_reaching_ocp.hpp"
 
 #include <crocoddyl/core/activations/weighted-quadratic.hpp>
 #include <crocoddyl/core/costs/cost-sum.hpp>

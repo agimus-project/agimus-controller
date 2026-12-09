@@ -64,6 +64,8 @@ foreach(test_name test_cost_updater test_ocp test_ocp_builders)
     target_link_libraries(${test_name} PRIVATE agimus_panda_ocp_fixtures)
 endforeach()
 
+target_link_libraries(test_ocp_builders PRIVATE agimus_controller_examples)
+
 # Python data written by test/python_data/generate.py.
 foreach(test_name test_ocp test_ocp_builders test_ocp_params)
     target_link_libraries(${test_name} PRIVATE tomlplusplus::tomlplusplus)

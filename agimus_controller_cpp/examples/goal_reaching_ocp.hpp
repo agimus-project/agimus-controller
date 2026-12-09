@@ -4,6 +4,12 @@
 #include "agimus_controller/ocp_params.hpp"
 #include "agimus_controller/robot_models.hpp"
 
+/// Example, not part of the library's API (not installed): an OCP built by hand
+/// with crocoddyl, the port of Python OCPCrocoGoalReaching. The official way to
+/// build an OCP is an OCP file (crocoddyl-toml), loaded with
+/// build_models_from_toml. The tests use this example as a second, independent
+/// implementation to compare the OCP files with.
+
 namespace agimus_controller {
 
 /// Setup: the models of Python OCPCrocoGoalReaching

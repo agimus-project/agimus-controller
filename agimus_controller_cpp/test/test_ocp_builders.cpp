@@ -21,7 +21,7 @@
 #include <toml++/toml.hpp>
 #include <vector>
 
-#include "agimus_controller/ocp_builders.hpp"
+#include "goal_reaching_ocp.hpp"
 #include "panda_ocp.hpp"
 #include "robot_models_fixtures.hpp"
 #include "rt_guard.hpp"

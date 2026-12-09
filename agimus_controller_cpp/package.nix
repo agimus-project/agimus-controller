@@ -22,6 +22,7 @@ stdenv.mkDerivation (finalAttrs: {
     root = ./.;
     fileset = lib.fileset.unions [
       ./CMakeLists.txt
+      ./examples
       ./include
       ./package.xml
       ./src
