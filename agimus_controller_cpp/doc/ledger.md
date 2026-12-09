@@ -909,3 +909,17 @@ Consequences for the port:
   sum(factors[i] * n_steps[i]), instead of comparing seconds. Parts 02-24
   rebased onto main (e43cd04) after #360's merge, as GitHub had done for
   02-10.
+
+## 2026-12-09: review of #363 (Ocp and cost updaters)
+
+- `CostUpdater` holds `item`, `residual`, `activation` and `model` as
+  `shared_ptr` (and `SoftContactUpdater::dynamics`, part 18):
+  `make_cost_updater` takes `std::shared_ptr<const pinocchio::Model>`;
+  `apply()` only dereferences, so no reference count changes in the RT loop.
+- `Ocp::integrate` documents its time step: node 0's (`timesteps[0]`).
+- `PACKAGE_CONFIG_EXTRA_CONTENT` on one line with `\n`.
+- No unnamed namespaces anywhere (user ruling, after being told they give
+  internal linkage): 45 removed in 36 files, part 04 commit plus a
+  `filter-branch` tree filter on 05-24 (strip + clang-format 22.1.3), then
+  re-signed. Parts 04-24 first rebased on main `aa58f87` (GitHub had done
+  04-10).
