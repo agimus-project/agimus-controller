@@ -30,6 +30,8 @@
                 root = ./.;
                 fileset = ./agimus_controller_ros;
               };
+              # gepetto/nix patches the old setup.py; ours generates into build_lib.
+              postPatch = "";
             };
           };
         };

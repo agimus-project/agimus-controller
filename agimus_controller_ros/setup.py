@@ -41,7 +41,8 @@ class build_py(_build_py):
         # `self.build_lib` and pass it to the helper with `merge_install=True`
         # so the generator only writes the merged `install/lib/.../site-packages`
         # layout and not a per-package `install/<pkg>/...` layout.
-        target = Path(self.build_lib) / package_name
+        # absolute: build_lib is relative under plain pip/nix and we chdir below.
+        target = Path(self.build_lib).absolute() / package_name
         build_lib_path = Path(self.build_lib)
         colcon_ws = None
         for p in build_lib_path.parents:
