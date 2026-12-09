@@ -48,10 +48,7 @@ class WarmStartShiftPreviousSolution(WarmStartBase):
 
         # Build the integrator — actuation model must match the OCP
         state = crocoddyl.StateMultibody(robot_models.robot_model)
-        if robot_models.params.free_flyer:
-            actuation = crocoddyl.ActuationModelFloatingBase(state)
-        else:
-            actuation = crocoddyl.ActuationModelFull(state)
+        actuation = crocoddyl.ActuationModelFull(state)
         cost_model = crocoddyl.CostModelSum(state)
         differential = crocoddyl.DifferentialActionModelFreeFwdDynamics(
             state,

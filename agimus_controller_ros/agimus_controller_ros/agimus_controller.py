@@ -453,9 +453,8 @@ class AgimusController(Node, RobotModelsMixin):
         # With a planar base (nu = 3 + n_arm), the feedforward and Ricatti gains
         # include base DoFs that the LFC does not handle.
         # Strip the base slice so the LFC receives arm-only commands (joint_nv).
-        # For free_flyer and fixed-base robots, base_nv = 0 or the actuation model
-        # already produces arm-only controls (ActuationModelFloatingBase), so no
-        # slicing is needed.
+        # Fixed-base robots: base_nv = 0, nothing to strip. Free-flyer robots
+        # are not handled here (base_nv = 0 keeps the 6 base DoFs), as before.
         base_nv = 3 if self.params.planar_base else 0
         feedforward = ocp_res.feed_forward_terms[0][base_nv:]
         ricatti_gain = ocp_res.ricatti_gains[0][base_nv:, :]
