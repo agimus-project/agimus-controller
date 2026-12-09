@@ -1,14 +1,8 @@
-from pathlib import Path
 from setuptools import find_packages, setup
-from typing import List
 
 
 PACKAGE_NAME = "agimus_controller"
 REQUIRES_PYTHON = ">=3.10.0"
-
-
-def get_files(dir: Path, pattern: str) -> List[str]:
-    return [x.as_posix() for x in (dir).glob(pattern) if x.is_file()]
 
 
 setup(

@@ -25,14 +25,25 @@
                 fileset = ./agimus_controller;
               };
             };
-            agimus-controller-ros = {
-              src = lib.fileset.toSource {
-                root = ./.;
-                fileset = ./agimus_controller_ros;
+            agimus-controller-ros =
+              { drv-prev, ros-final, ... }:
+              {
+                src = lib.fileset.toSource {
+                  root = ./.;
+                  fileset = ./agimus_controller_ros;
+                };
+                # gepetto/nix patches an older setup.py.
+                postPatch = "";
+                # Run-time dependencies missing from the released package.xml.
+                propagatedBuildInputs = drv-prev.propagatedBuildInputs ++ [
+                  ros-final.generate-parameter-library-py
+                  ros-final.python3Packages.matplotlib
+                  ros-final.resource-retriever
+                  ros-final.rosbag2-py
+                  ros-final.tf2-ros-py
+                  ros-final.visualization-msgs
+                ];
               };
-              # gepetto/nix patches the old setup.py; ours generates into build_lib.
-              postPatch = "";
-            };
           };
         };
         perSystem =
