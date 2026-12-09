@@ -39,6 +39,10 @@ class OCPBaseCroco(OCPBase):
             )
         else:
             self._state = crocoddyl.StateMultibody(self._robot_models.robot_model)
+
+        # nu = nv for every base (planar: 3 base commands + n_arm). The cost
+        # builders assume nu = nv: an unactuated free flyer needs them sized
+        # by actuation.nu first.
         self._actuation = crocoddyl.ActuationModelFull(self._state)
 
         # Setting the OCP parameters
