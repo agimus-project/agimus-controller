@@ -9,6 +9,7 @@
   jrl-cmakemodules,
   pinocchio,
   python3,
+  tomlplusplus,
 }:
 
 stdenv.mkDerivation (finalAttrs: {
@@ -36,6 +37,7 @@ stdenv.mkDerivation (finalAttrs: {
   checkInputs = [
     doctest
     example-robot-data
+    tomlplusplus # test/python_data fixtures
   ];
   nativeCheckInputs = [ python3 ]; # test/check_rt_coverage.py
 

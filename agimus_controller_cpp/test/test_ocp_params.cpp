@@ -1,9 +1,14 @@
-// Port of agimus_controller/tests/test_ocp_param_base.py, plus validation.
+// Port of agimus_controller/tests/test_ocp_param_base.py, plus validation and
+// the Python data test/python_data/ocp_params.toml.
 
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
+#include <string>
+#include <toml++/toml.hpp>
+#include <vector>
 
 #include "agimus_controller/ocp_params.hpp"
 
@@ -11,6 +16,19 @@ using agimus_controller::DtFactorsNSeq;
 using agimus_controller::OcpParams;
 
 namespace {
+
+template <typename T>
+std::vector<T> read_array(const toml::table& table, const char* key) {
+  const toml::array* array = table[key].as_array();
+  REQUIRE_MESSAGE(array != nullptr, "missing array " << key);
+  std::vector<T> out;
+  for (const toml::node& node : *array) {
+    const std::optional<T> value = node.value<T>();
+    REQUIRE_MESSAGE(value.has_value(), "bad element in " << key);
+    out.push_back(*value);
+  }
+  return out;
+}
 
 OcpParams make_params() {
   OcpParams p;
@@ -121,4 +139,69 @@ TEST_CASE("OcpParams: invalid inputs throw") {
   p = make_params();
   p.n_threads = 0;
   CHECK_THROWS_AS(p.finalize(), std::invalid_argument);
+}
+
+namespace {
+
+/// One case of ocp_params.toml, finalized like Python's OCPParamsBaseCroco.
+struct OcpParamsCase {
+  OcpParams params;
+  const toml::table* python_data;
+};
+
+std::vector<OcpParamsCase> load_ocp_params_cases() {
+  static const toml::table python_data = toml::parse_file(
+      std::string(AGIMUS_PYTHON_DATA_DIR) + "/ocp_params.toml");
+  REQUIRE(python_data["meta"]["set"].value<std::string>() == "ocp_params");
+  const std::optional<double> dt = python_data["inputs"]["dt"].value<double>();
+  REQUIRE(dt.has_value());
+  const toml::array* cases = python_data["cases"].as_array();
+  REQUIRE(cases != nullptr);
+  REQUIRE(cases->size() == 3);
+
+  std::vector<OcpParamsCase> out;
+  for (const toml::node& node : *cases) {
+    const toml::table* c = node.as_table();
+    REQUIRE(c != nullptr);
+    OcpParams p;
+    p.dt = *dt;
+    for (const std::int64_t f : read_array<std::int64_t>(*c, "factors")) {
+      p.dt_factor_n_seq.factors.push_back(static_cast<int>(f));
+    }
+    for (const std::int64_t n : read_array<std::int64_t>(*c, "n_steps")) {
+      p.dt_factor_n_seq.n_steps.push_back(static_cast<int>(n));
+    }
+    p.horizon_size =
+        static_cast<int>(*(*c)["horizon_size"].value<std::int64_t>());
+    p.finalize();
+    out.push_back({p, c});
+  }
+  return out;
+}
+
+}  // namespace
+
+TEST_CASE("OcpParams: ocp_params.toml, n_controls and timesteps") {
+  for (const OcpParamsCase& g : load_ocp_params_cases()) {
+    const OcpParams& p = g.params;
+    const toml::table& c = *g.python_data;
+    INFO("number of factors: " << p.dt_factor_n_seq.factors.size());
+    CHECK(p.n_controls == *c["n_controls"].value<std::int64_t>());
+    // Same IEEE operation as Python (dt * factor): exact comparison.
+    const std::vector<double> timesteps = read_array<double>(c, "timesteps");
+    REQUIRE(p.timesteps.size() == timesteps.size());
+    for (std::size_t i = 0; i < timesteps.size(); ++i) {
+      CHECK(p.timesteps[i] == timesteps[i]);
+    }
+  }
+}
+
+// Python >= 3.12's sum() is compensated, C++ sums left to right: 1-2 ulp apart.
+TEST_CASE("OcpParams: ocp_params.toml, total_time") {
+  for (const OcpParamsCase& g : load_ocp_params_cases()) {
+    INFO("number of factors: " << g.params.dt_factor_n_seq.factors.size());
+    CHECK(g.params.total_time ==
+          doctest::Approx(*(*g.python_data)["total_time"].value<double>())
+              .epsilon(1e-12));
+  }
 }

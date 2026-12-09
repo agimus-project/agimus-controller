@@ -38,6 +38,13 @@ if(BUILD_TESTING)
         REQUIRED
         EXPECTED_TARGETS example-robot-data::example-robot-data
     )
+    # Python data (test/python_data); tests only.
+    jrl_find_package(
+        tomlplusplus
+        CONFIG
+        REQUIRED
+        EXPECTED_TARGETS tomlplusplus::tomlplusplus
+    )
     jrl_find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
 

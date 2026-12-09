@@ -34,9 +34,9 @@
           { pkgs, ... }:
           {
             # `nix develop .#py-dev-agimus-controller`: a shell with the Python
-            # agimus_controller package from source and its Python
-            # dependencies, to run its tests and regenerate the C++ golden
-            # files (agimus_controller_cpp/test/golden).
+            # agimus_controller package from source and its Python dependencies,
+            # to run its tests and regenerate the Python data of the C++ tests
+            # (agimus_controller_cpp/test/python_data).
             devShells.py-dev-agimus-controller = pkgs.mkShell {
               packages = [
                 (pkgs.python3.withPackages (ps: [

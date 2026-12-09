@@ -1,5 +1,6 @@
 #include "agimus_controller/ocp_params.hpp"
 
+#include <numeric>
 #include <stdexcept>
 #include <string>
 
@@ -41,10 +42,7 @@ void OcpParams::finalize() {
     timesteps.insert(timesteps.end(), n_steps[i], dt * factors[i]);
   }
   n_controls = static_cast<int>(timesteps.size());
-  total_time = 0.0;
-  for (const double t : timesteps) {
-    total_time += t;
-  }
+  total_time = std::accumulate(timesteps.begin(), timesteps.end(), 0.0);
   if (horizon_size != n_controls) {
     throw std::invalid_argument(
         "OcpParams: horizon_size (" + std::to_string(horizon_size) +

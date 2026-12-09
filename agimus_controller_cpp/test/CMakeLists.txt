@@ -38,6 +38,13 @@ target_link_libraries(
     PRIVATE example-robot-data::example-robot-data
 )
 
+# Python data written by test/python_data/generate.py.
+target_link_libraries(test_ocp_params PRIVATE tomlplusplus::tomlplusplus)
+target_compile_definitions(
+    test_ocp_params
+    PRIVATE AGIMUS_PYTHON_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/python_data"
+)
+
 add_test(
     NAME check_rt_coverage
     COMMAND
