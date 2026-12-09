@@ -25,14 +25,20 @@
                 fileset = ./agimus_controller;
               };
             };
-            agimus-controller-ros = {
-              src = lib.fileset.toSource {
-                root = ./.;
-                fileset = ./agimus_controller_ros;
+            agimus-controller-ros =
+              { drv-prev, ros-final, ... }:
+              {
+                src = lib.fileset.toSource {
+                  root = ./.;
+                  fileset = ./agimus_controller_ros;
+                };
+                # gepetto/nix patches an older setup.py.
+                postPatch = "";
+                # The generated parameter modules import it at run time.
+                propagatedBuildInputs = drv-prev.propagatedBuildInputs ++ [
+                  ros-final.generate-parameter-library-py
+                ];
               };
-              # gepetto/nix patches the old setup.py; ours generates into build_lib.
-              postPatch = "";
-            };
           };
         };
         perSystem =
