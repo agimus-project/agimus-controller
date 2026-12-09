@@ -15,6 +15,9 @@
           packages = {
             agimus-controller-cpp = ./agimus_controller_cpp/package.nix;
           };
+          rosPackages = {
+            agimus-controller-doc = ./agimus_controller_doc/default.nix;
+          };
           rosOverrideAttrs = {
             agimus-controller = {
               src = lib.fileset.toSource {
@@ -31,8 +34,17 @@
           };
         };
         perSystem =
-          { pkgs, ... }:
+          { config, pkgs, ... }:
           {
+            packages = {
+              agimus-controller-doc = pkgs.callPackage ./agimus_controller_doc/default.nix {
+                inherit (pkgs.rosPackages.humble) agimus-controller;
+              };
+            };
+            checks = {
+              # Build packages during nix flake check
+              inherit (config.packages) agimus-controller-doc;
+            };
             # `nix develop .#py-dev-agimus-controller`: a shell with the Python
             # agimus_controller package from source and its Python dependencies,
             # to run its tests and regenerate the Python data of the C++ tests
