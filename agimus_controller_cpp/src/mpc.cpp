@@ -10,22 +10,6 @@ namespace agimus_controller {
 
 using Clock = std::chrono::steady_clock;
 
-// Copies the values of `src` into `dst`, whose names and sizes were copied
-// from `src` at setup.
-void copy_debug_data(const OcpDebugData& src, OcpDebugData& dst) noexcept {
-  copy_results(src.result, dst.result);
-  for (std::size_t i = 0; i < src.references.size(); ++i) {
-    dst.references[i].data = src.references[i].data;
-  }
-  for (std::size_t i = 0; i < src.residuals.size(); ++i) {
-    dst.residuals[i].data = src.residuals[i].data;
-  }
-  dst.kkt_norm = src.kkt_norm;
-  dst.nb_iter = src.nb_iter;
-  dst.nb_qp_iter = src.nb_qp_iter;
-  dst.problem_solved = src.problem_solved;
-}
-
 Mpc::Mpc(std::shared_ptr<Ocp> ocp, std::shared_ptr<WarmStart> warm_start,
          std::shared_ptr<TrajectoryBuffer> buffer)
     : ocp_(std::move(ocp)),
@@ -96,7 +80,8 @@ Status Mpc::run(const RobotState& state,
   buffer_->clear_past();
   if (use_debug_data_) {
     const Clock::time_point t4 = Clock::now();
-    copy_debug_data(ocp_->debug_data(), debug_data_.ocp);
+    // Same names and sizes as at setup: the copy allocates nothing.
+    debug_data_.ocp = ocp_->debug_data();
     debug_data_.reference_id = reference_id;
     debug_data_.duration_iteration = t4 - t1;
     debug_data_.duration_horizon_update = t2 - t1;

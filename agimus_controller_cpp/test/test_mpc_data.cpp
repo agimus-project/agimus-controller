@@ -1,4 +1,5 @@
-// Port of agimus_controller/tests/test_mpc_data.py, plus copy_results.
+// Port of agimus_controller/tests/test_mpc_data.py, plus copy_results and the
+// real-time assignment of OcpDebugData.
 
 #include <chrono>
 
@@ -89,4 +90,26 @@ TEST_CASE("RtFree.copy_results: size mismatch leaves dst unchanged") {
   shorter.resize(kN - 1, kNx, kNx, kNu);
   CHECK_RT_SAFE(status = copy_results(src, shorter));
   CHECK(status == Status::kSizeMismatch);
+}
+
+TEST_CASE("RtFree.OcpDebugData: assignment of equal sizes") {
+  OcpDebugData src;
+  src.result = make_random_results();
+  src.references.push_back({"frame_pose", Eigen::MatrixXd::Random(7, 1)});
+  src.residuals.push_back(
+      {"joint_state_residual_of_the_goal", Eigen::MatrixXd::Random(kN, kNx)});
+  src.kkt_norm = 1e-3;
+  src.nb_iter = 4;
+  src.nb_qp_iter = 37;
+  src.problem_solved = true;
+  OcpDebugData dst = src;  // setup: names and sizes
+  dst.references[0].data.setZero();
+  dst.residuals[0].data.setZero();
+  dst.kkt_norm = 0.0;
+  CHECK_RT_SAFE(dst = src);
+  CHECK(dst.result.states == src.result.states);
+  CHECK(dst.references[0].data == src.references[0].data);
+  CHECK(dst.residuals[0].data == src.residuals[0].data);
+  CHECK(dst.kkt_norm == src.kkt_norm);
+  CHECK(dst.problem_solved);
 }
