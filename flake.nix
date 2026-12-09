@@ -34,9 +34,14 @@
                 };
                 # gepetto/nix patches an older setup.py.
                 postPatch = "";
-                # The generated parameter modules import it at run time.
+                # Run-time dependencies missing from the released package.xml.
                 propagatedBuildInputs = drv-prev.propagatedBuildInputs ++ [
                   ros-final.generate-parameter-library-py
+                  ros-final.python3Packages.matplotlib
+                  ros-final.resource-retriever
+                  ros-final.rosbag2-py
+                  ros-final.tf2-ros-py
+                  ros-final.visualization-msgs
                 ];
               };
           };
