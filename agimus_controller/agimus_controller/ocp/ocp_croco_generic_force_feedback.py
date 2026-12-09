@@ -255,7 +255,6 @@ class IAMSoftContactAugmented(IntegratedActionModelAbstract):
                 pt, self.differential.frame_id
             )
 
-
     def build(self, data: BuildData):
         differential = self.differential.build(data)
         iam = force_feedback_mpc.IAMSoftContactAugmented(

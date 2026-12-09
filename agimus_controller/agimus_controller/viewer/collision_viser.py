@@ -76,9 +76,13 @@ def geometry_to_trimesh(geometry_object: pin.GeometryObject) -> trimesh.Trimesh 
     """Mesh of a geometry in its own frame, None if the type is not supported."""
     geom = geometry_object.geometry
     if isinstance(geom, coal.Capsule):
-        return trimesh.creation.capsule(height=2.0 * geom.halfLength, radius=geom.radius)
+        return trimesh.creation.capsule(
+            height=2.0 * geom.halfLength, radius=geom.radius
+        )
     if isinstance(geom, coal.Cylinder):
-        return trimesh.creation.cylinder(radius=geom.radius, height=2.0 * geom.halfLength)
+        return trimesh.creation.cylinder(
+            radius=geom.radius, height=2.0 * geom.halfLength
+        )
     if isinstance(geom, coal.Sphere):
         return trimesh.creation.icosphere(subdivisions=2, radius=geom.radius)
     if isinstance(geom, coal.Box):
@@ -102,7 +106,9 @@ def geometry_description(geometry_object: pin.GeometryObject) -> str:
     if isinstance(geom, coal.Capsule):
         return f"capsule r={geom.radius * 1e3:.1f} mm, l={2e3 * geom.halfLength:.1f} mm"
     if isinstance(geom, coal.Cylinder):
-        return f"cylinder r={geom.radius * 1e3:.1f} mm, l={2e3 * geom.halfLength:.1f} mm"
+        return (
+            f"cylinder r={geom.radius * 1e3:.1f} mm, l={2e3 * geom.halfLength:.1f} mm"
+        )
     if isinstance(geom, coal.Sphere):
         return f"sphere r={geom.radius * 1e3:.1f} mm"
     if isinstance(geom, coal.Box):
@@ -214,12 +220,16 @@ class CollisionViser:
     def set_configuration(self, q: npt.ArrayLike) -> None:
         q = np.asarray(q, dtype=float)
         if q.shape != (self._model.nq,):
-            raise ValueError(f"Configuration of size {q.shape}, expected {self._model.nq}.")
+            raise ValueError(
+                f"Configuration of size {q.shape}, expected {self._model.nq}."
+            )
         with self._lock:
             self._q_live = q.copy()
             self._dirty = True
 
-    def set_trajectories(self, trajectories: dict[str, npt.ArrayLike], text: str = "") -> None:
+    def set_trajectories(
+        self, trajectories: dict[str, npt.ArrayLike], text: str = ""
+    ) -> None:
         """Replace the trajectories browsed with the slider.
 
         Args:
@@ -231,9 +241,15 @@ class CollisionViser:
             for label, t in trajectories.items()
             if t is not None and len(t) > 0
         }
-        bad = {label: t.shape for label, t in trajectories.items() if t.shape[1] != self._model.nq}
+        bad = {
+            label: t.shape
+            for label, t in trajectories.items()
+            if t.shape[1] != self._model.nq
+        }
         if bad:
-            raise ValueError(f"Trajectories {bad} do not have {self._model.nq} columns.")
+            raise ValueError(
+                f"Trajectories {bad} do not have {self._model.nq} columns."
+            )
         with self._lock:
             self._trajectories = trajectories
             self._trajectory_stats = {}
@@ -288,20 +304,29 @@ class CollisionViser:
             self._pairs.append((a, b))
         # addCollisionPair sorts the geometry ids, keep the order of `pairs`.
         self._pair_ids = [
-            (self._collision_model.getGeometryId(a), self._collision_model.getGeometryId(b))
+            (
+                self._collision_model.getGeometryId(a),
+                self._collision_model.getGeometryId(b),
+            )
             for a, b in self._pairs
         ]
         self._geoms_in_pairs = {i for ids in self._pair_ids for i in ids}
 
-    def _compute_distances(self, q: np.ndarray, data=None, collision_data=None) -> list[PairResult]:
+    def _compute_distances(
+        self, q: np.ndarray, data=None, collision_data=None
+    ) -> list[PairResult]:
         data = self._data if data is None else data
-        collision_data = self._collision_data if collision_data is None else collision_data
+        collision_data = (
+            self._collision_data if collision_data is None else collision_data
+        )
         if self._source_collision_model is not None:
             source = self._source_collision_model.geometryObjects
             for i, g in enumerate(self._collision_model.geometryObjects):
                 g.placement = source[i].placement
         pin.forwardKinematics(self._model, data, q)
-        pin.updateGeometryPlacements(self._model, data, self._collision_model, collision_data)
+        pin.updateGeometryPlacements(
+            self._model, data, self._collision_model, collision_data
+        )
         results = []
         objs = self._collision_model.geometryObjects
         for ia, ib in self._pair_ids:
@@ -309,7 +334,11 @@ class CollisionViser:
             oMb = collision_data.oMg[ib]
             ca = oMa.act(self._sphere_centers[ia])
             cb = oMb.act(self._sphere_centers[ib])
-            lower = np.linalg.norm(ca - cb) - self._sphere_radii[ia] - self._sphere_radii[ib]
+            lower = (
+                np.linalg.norm(ca - cb)
+                - self._sphere_radii[ia]
+                - self._sphere_radii[ib]
+            )
             if lower > self._cutoff:
                 results.append(PairResult(lower, ca, cb, exact=False))
                 continue
@@ -324,7 +353,11 @@ class CollisionViser:
                     res,
                 )
                 results.append(
-                    PairResult(d, np.array(res.getNearestPoint1()), np.array(res.getNearestPoint2()))
+                    PairResult(
+                        d,
+                        np.array(res.getNearestPoint1()),
+                        np.array(res.getNearestPoint2()),
+                    )
                 )
             except Exception:
                 results.append(PairResult())
@@ -345,7 +378,9 @@ class CollisionViser:
         exact = np.array([[r.exact for r in rs] for rs in results])
         distances = np.where(np.isnan(distances), np.inf, distances)
         nodes = np.argmin(distances, axis=0)
-        constant = np.ptp(np.where(np.isfinite(distances), distances, 0.0), axis=0) < 1e-6
+        constant = (
+            np.ptp(np.where(np.isfinite(distances), distances, 0.0), axis=0) < 1e-6
+        )
         return [
             (distances[n, i], int(n), bool(exact[n, i]), bool(constant[i]))
             for i, n in enumerate(nodes)
@@ -400,9 +435,7 @@ class CollisionViser:
                 True,
                 hint="Segment between the closest points of each pair.",
             )
-            self._lines_below = gui.add_checkbox(
-                "Segments only below warning", True
-            )
+            self._lines_below = gui.add_checkbox("Segments only below warning", True)
             self._warning = gui.add_slider(
                 "Warning distance [mm]",
                 min=0.0,
@@ -413,7 +446,8 @@ class CollisionViser:
 
         with gui.add_folder("Collision pairs"):
             self._highlight = gui.add_dropdown(
-                "Highlight pair", ["(none)"] + [self._pair_label(p) for p in self._pairs]
+                "Highlight pair",
+                ["(none)"] + [self._pair_label(p) for p in self._pairs],
             )
             self._filter = gui.add_text(
                 "Filter",
@@ -426,7 +460,9 @@ class CollisionViser:
                 hint="Trajectories only: hide the pairs whose distance does not change "
                 "along the trajectory (e.g. between fixed bodies).",
             )
-            self._max_rows = gui.add_slider("Rows", min=5, max=400, step=5, initial_value=40)
+            self._max_rows = gui.add_slider(
+                "Rows", min=5, max=400, step=5, initial_value=40
+            )
             self._pair_md = gui.add_markdown("")
 
         with gui.add_folder("Geometries", expand_by_default=False):
@@ -488,7 +524,9 @@ class CollisionViser:
 
     def _build_scene(self) -> None:
         scene = self._server.scene
-        scene.add_grid("/grid", width=4.0, height=4.0, cell_size=0.1, position=(0, 0, 0))
+        scene.add_grid(
+            "/grid", width=4.0, height=4.0, cell_size=0.1, position=(0, 0, 0)
+        )
         self._collision_handles = []
         for g in self._collision_model.geometryObjects:
             mesh = None
@@ -560,7 +598,9 @@ class CollisionViser:
                 f"{trajectory_text}\n\nNode {int(self._node.value)} / {n - 1}"
             )
         else:
-            self._trajectory_md.content = "" if q is not None else "Waiting for a configuration."
+            self._trajectory_md.content = (
+                "" if q is not None else "Waiting for a configuration."
+            )
         if q is None:
             return
 
@@ -626,10 +666,16 @@ class CollisionViser:
                 if np.isnan(r.distance) or not r.exact:
                     continue
                 is_highlighted = self._pair_label(p) == highlight
-                if self._lines_below.value and r.distance >= warning and not is_highlighted:
+                if (
+                    self._lines_below.value
+                    and r.distance >= warning
+                    and not is_highlighted
+                ):
                     continue
                 segments.append([r.p1, r.p2])
-                color = HIGHLIGHT if is_highlighted else self._color(r.distance, warning)
+                color = (
+                    HIGHLIGHT if is_highlighted else self._color(r.distance, warning)
+                )
                 colors.append([color, color])
         if segments:
             self._lines.points = np.array(segments)
@@ -644,8 +690,13 @@ class CollisionViser:
         if not self._pairs:
             return "No valid collision pair."
         has_stats = bool(stats)
-        header = "| pair | d [mm] |" + (" min d [mm] @ node |" if has_stats else "") + " info |"
+        header = (
+            "| pair | d [mm] |"
+            + (" min d [mm] @ node |" if has_stats else "")
+            + " info |"
+        )
         sep = "|---|---:|" + ("---:|" if has_stats else "") + "---|"
+
         def sort_key(i: int) -> float:
             d = stats[i][0] if has_stats else results[i].distance
             return np.inf if np.isnan(d) else d
@@ -691,7 +742,9 @@ class CollisionViser:
             row += f" {self._pair_info.get((a, b), '')} |"
             rows.append(row)
         if len(order) > self._max_rows.value:
-            rows.append(f"\n{len(order) - int(self._max_rows.value)} more pairs not shown.")
+            rows.append(
+                f"\n{len(order) - int(self._max_rows.value)} more pairs not shown."
+            )
         return "\n".join(rows)
 
     def _loop(self) -> None:

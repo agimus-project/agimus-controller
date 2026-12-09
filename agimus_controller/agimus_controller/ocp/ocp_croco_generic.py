@@ -767,7 +767,10 @@ class _NullspacePositionResidual(crocoddyl.ResidualModelAbstract):
 
     def _projector(self, q):
         J = pin.computeFrameJacobian(
-            self._pin_model, self._pin_data, q, self._frame_id,
+            self._pin_model,
+            self._pin_data,
+            q,
+            self._frame_id,
             pin.ReferenceFrame.LOCAL_WORLD_ALIGNED,
         )  # 6 x nv
         Jpinv = J.T @ np.linalg.solve(J @ J.T + self._damp2 * self._eye6, self._eye6)

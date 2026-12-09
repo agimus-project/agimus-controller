@@ -106,7 +106,9 @@ def annotate_collision_pairs(
                 "model: the OCP cannot be built."
             )
 
-    active = {frozenset(r["pair"]) for r in residuals if len(r["pair"]) == 2 and r["active"]}
+    active = {
+        frozenset(r["pair"]) for r in residuals if len(r["pair"]) == 2 and r["active"]
+    }
     pair_info = {}
     for a, b in pairs:
         k = frozenset((a, b))
