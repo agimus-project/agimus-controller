@@ -38,17 +38,10 @@ from sensor_msgs.msg import JointState
 from agimus_controller.mpc import MPC, clamp_torques
 from agimus_controller.mpc_data import OCPResults
 from agimus_controller.ocp.ocp_croco_generic import OCPCrocoGeneric, add_modules
-from agimus_controller.ocp.ocp_croco_generic_force_feedback import (
-    OCPCrocoForceFeedbackGeneric,
-    get_globals,
-)
 from agimus_controller.ocp_param_base import OCPParamsBaseCroco
 from agimus_controller.warm_start_reference import WarmStartReference
 from agimus_controller.warm_start_shift_previous_solution import (
     WarmStartShiftPreviousSolution,
-)
-from agimus_controller.warm_start_shift_previous_solution_force_feedback import (
-    WarmStartShiftPreviousSolutionForceFeedback,
 )
 from agimus_controller.factory.robot_model import RobotModels, RobotModelParameters
 
@@ -463,6 +456,15 @@ class AgimusController(Node, RobotModelsMixin):
         self.use_force_feedback = use_force_feedback
 
         if use_force_feedback:
+            # Imported here: only force-feedback OCPs need force_feedback_mpc.
+            from agimus_controller.ocp.ocp_croco_generic_force_feedback import (
+                OCPCrocoForceFeedbackGeneric,
+                get_globals,
+            )
+            from agimus_controller.warm_start_shift_previous_solution_force_feedback import (
+                WarmStartShiftPreviousSolutionForceFeedback,
+            )
+
             add_modules(get_globals())
             self.ocp = OCPCrocoForceFeedbackGeneric(
                 self.robot_models,

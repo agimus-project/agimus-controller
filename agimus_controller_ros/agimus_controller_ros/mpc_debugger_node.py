@@ -26,10 +26,6 @@ from tf2_ros.buffer import Buffer
 from tf2_ros.transform_listener import TransformListener
 
 from agimus_controller.ocp.ocp_croco_generic import OCPCrocoGeneric, add_modules
-from agimus_controller.ocp.ocp_croco_generic_force_feedback import (
-    OCPCrocoForceFeedbackGeneric,
-    get_globals,
-)
 from agimus_controller.ocp_param_base import OCPParamsBaseCroco, DTFactorsNSeq
 from agimus_controller.trajectory import (
     WeightedTrajectoryPoint,
@@ -253,6 +249,12 @@ class MPCDebuggerNode(Node, RobotModelsMixin):
                 "class"
             ]
         if running_diff_class == "DAMSoftContactAugmentedFwdDynamics":
+            # Imported here: only force-feedback OCPs need force_feedback_mpc.
+            from agimus_controller.ocp.ocp_croco_generic_force_feedback import (
+                OCPCrocoForceFeedbackGeneric,
+                get_globals,
+            )
+
             add_modules(get_globals())
             self._ocp = OCPCrocoForceFeedbackGeneric(
                 self.robot_models, ocp_params, yaml_file
