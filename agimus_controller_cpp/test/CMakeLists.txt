@@ -19,6 +19,7 @@ target_link_libraries(
 set(AGIMUS_TESTS
     test_cost_updater
     test_fixed_capacity
+    test_mpc
     test_mpc_data
     test_ocp
     test_ocp_builders
@@ -67,11 +68,33 @@ target_link_libraries(
     PRIVATE example-robot-data::example-robot-data
 )
 jrl_target_set_default_compile_options(agimus_panda_ocp_fixtures PRIVATE)
-foreach(test_name test_cost_updater test_ocp test_ocp_builders test_warm_start)
+foreach(
+    test_name
+    test_cost_updater
+    test_mpc
+    test_ocp
+    test_ocp_builders
+    test_warm_start
+)
     target_link_libraries(${test_name} PRIVATE agimus_panda_ocp_fixtures)
 endforeach()
 
 target_link_libraries(test_ocp_builders PRIVATE agimus_controller_examples)
+
+# Fixtures of test_mpc (mpc_goal_reaching.toml, goal-reaching MPC, unicycle):
+# their own translation unit, so that only it parses TOML (compile RAM).
+add_library(agimus_mpc_fixtures STATIC mpc_fixtures.cpp)
+target_link_libraries(
+    agimus_mpc_fixtures
+    PUBLIC agimus_panda_ocp_fixtures agimus_controller_examples
+    PRIVATE tomlplusplus::tomlplusplus
+)
+target_compile_definitions(
+    agimus_mpc_fixtures
+    PRIVATE AGIMUS_PYTHON_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/python_data"
+)
+jrl_target_set_default_compile_options(agimus_mpc_fixtures PRIVATE)
+target_link_libraries(test_mpc PRIVATE agimus_mpc_fixtures)
 
 # Python data written by test/python_data/generate.py.
 foreach(test_name test_ocp test_ocp_builders test_ocp_params test_warm_start)
