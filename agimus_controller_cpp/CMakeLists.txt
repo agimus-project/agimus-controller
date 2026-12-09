@@ -72,6 +72,7 @@ add_library(
     src/status.cpp
     src/trajectory_buffer.cpp
     src/trajectory_point.cpp
+    src/warm_start.cpp
 )
 add_library(
     agimus_controller_cpp::agimus_controller_cpp
@@ -106,6 +107,7 @@ jrl_target_headers(
         include/agimus_controller/status.hpp
         include/agimus_controller/trajectory_buffer.hpp
         include/agimus_controller/trajectory_point.hpp
+        include/agimus_controller/warm_start.hpp
     BASE_DIRS include
 )
 if(AGIMUS_CONTROLLER_RT_CHECKS)

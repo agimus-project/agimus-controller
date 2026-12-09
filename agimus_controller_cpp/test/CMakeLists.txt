@@ -28,6 +28,7 @@ set(AGIMUS_TESTS
     test_rt_harness
     test_trajectory_buffer
     test_trajectory_point
+    test_warm_start
 )
 foreach(test_name ${AGIMUS_TESTS})
     add_executable(${test_name} ${test_name}.cpp)
@@ -46,7 +47,13 @@ target_link_libraries(
     PRIVATE example-robot-data::example-robot-data
 )
 jrl_target_set_default_compile_options(agimus_robot_models_fixtures PRIVATE)
-foreach(test_name test_robot_models test_robot_models_more test_ocp_builders)
+foreach(
+    test_name
+    test_robot_models
+    test_robot_models_more
+    test_ocp_builders
+    test_warm_start
+)
     target_link_libraries(${test_name} PRIVATE agimus_robot_models_fixtures)
 endforeach()
 
@@ -60,14 +67,14 @@ target_link_libraries(
     PRIVATE example-robot-data::example-robot-data
 )
 jrl_target_set_default_compile_options(agimus_panda_ocp_fixtures PRIVATE)
-foreach(test_name test_cost_updater test_ocp test_ocp_builders)
+foreach(test_name test_cost_updater test_ocp test_ocp_builders test_warm_start)
     target_link_libraries(${test_name} PRIVATE agimus_panda_ocp_fixtures)
 endforeach()
 
 target_link_libraries(test_ocp_builders PRIVATE agimus_controller_examples)
 
 # Python data written by test/python_data/generate.py.
-foreach(test_name test_ocp test_ocp_builders test_ocp_params)
+foreach(test_name test_ocp test_ocp_builders test_ocp_params test_warm_start)
     target_link_libraries(${test_name} PRIVATE tomlplusplus::tomlplusplus)
     target_compile_definitions(
         ${test_name}
