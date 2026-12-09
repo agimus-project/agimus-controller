@@ -61,18 +61,20 @@ std::pair<Eigen::Index, Eigen::Index> reference_shape(const CostUpdater& u) {
 void write_reference(const CostUpdater& u, Eigen::MatrixXd& out) noexcept {
   switch (u.rule) {
     case UpdateRule::kState:
-      out.col(0) = static_cast<const crocoddyl::ResidualModelState*>(u.residual)
-                       ->get_reference();
+      out.col(0) =
+          static_cast<const crocoddyl::ResidualModelState*>(u.residual.get())
+              ->get_reference();
       return;
     case UpdateRule::kControl:
       out.col(0) =
-          static_cast<const crocoddyl::ResidualModelControl*>(u.residual)
+          static_cast<const crocoddyl::ResidualModelControl*>(u.residual.get())
               ->get_reference();
       return;
     case UpdateRule::kFramePlacement:
     case UpdateRule::kVisualServoing: {
       const pinocchio::SE3& m =
-          static_cast<const crocoddyl::ResidualModelFramePlacement*>(u.residual)
+          static_cast<const crocoddyl::ResidualModelFramePlacement*>(
+              u.residual.get())
               ->get_reference();
       const Eigen::Quaterniond q(m.rotation());
       out.col(0).head<3>() = m.translation();
@@ -81,19 +83,19 @@ void write_reference(const CostUpdater& u, Eigen::MatrixXd& out) noexcept {
     }
     case UpdateRule::kFrameTranslation:
       out.col(0) = static_cast<const crocoddyl::ResidualModelFrameTranslation*>(
-                       u.residual)
+                       u.residual.get())
                        ->get_reference();
       return;
     case UpdateRule::kFrameRotation:
-      out =
-          static_cast<const crocoddyl::ResidualModelFrameRotation*>(u.residual)
-              ->get_reference();
+      out = static_cast<const crocoddyl::ResidualModelFrameRotation*>(
+                u.residual.get())
+                ->get_reference();
       return;
     case UpdateRule::kFrameVelocity:
-      out.col(0) =
-          static_cast<const crocoddyl::ResidualModelFrameVelocity*>(u.residual)
-              ->get_reference()
-              .toVector();
+      out.col(0) = static_cast<const crocoddyl::ResidualModelFrameVelocity*>(
+                       u.residual.get())
+                       ->get_reference()
+                       .toVector();
       return;
     default:
       return;

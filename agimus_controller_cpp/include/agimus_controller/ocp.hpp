@@ -97,6 +97,10 @@ class Ocp {
 
   /// One step of running node 0 from (x, u): calc on its model and data,
   /// then x_next = xnext. `x_next` must have size nx().
+  ///
+  /// Time: if x is the state at t0, x_next is the state at
+  /// t0 + params().timesteps[0], node 0's time step (dt times the first dt
+  /// factor), which is not the controller's period in general.
   /// @rt Ocp::integrate
   void integrate(const Eigen::VectorXd& x, const Eigen::VectorXd& u,
                  Eigen::VectorXd& x_next) noexcept;

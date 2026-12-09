@@ -95,8 +95,8 @@ struct Costs {
   CostUpdater updater(UpdateRule rule, const std::string& name,
                       std::string_view frame = {}, bool from_trajectory = false,
                       std::size_t transform = 0) {
-    return make_cost_updater(rule, *sum, name, model, frame, from_trajectory,
-                             transform);
+    return make_cost_updater(rule, *sum, name, state->get_pinocchio(), frame,
+                             from_trajectory, transform);
   }
 };
 

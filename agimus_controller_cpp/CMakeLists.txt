@@ -141,6 +141,5 @@ jrl_add_export_component(NAME ${PROJECT_NAME} TARGETS agimus_controller_cpp)
 jrl_export_package(
     CMAKE_FILES_INSTALL_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}
     PACKAGE_CONFIG_EXTRA_CONTENT
-        "include(CMakeFindDependencyMacro)
-find_dependency(OpenMP COMPONENTS CXX)"
+        "include(CMakeFindDependencyMacro)\nfind_dependency(OpenMP COMPONENTS CXX)"
 )

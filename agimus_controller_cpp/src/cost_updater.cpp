@@ -12,6 +12,7 @@
 #include <crocoddyl/multibody/states/multibody.hpp>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace agimus_controller {
 
@@ -175,7 +176,7 @@ Status frame_input(CostUpdater& u, const WeightedTrajectoryPoint& p,
     }
     u.frame_name = ee->frame_name;
     u.frame_id = id;
-    static_cast<Residual*>(u.residual)->set_id(id);
+    static_cast<Residual*>(u.residual.get())->set_id(id);
   }
   return Status::kOk;
 }
@@ -190,7 +191,7 @@ Status apply_state(CostUpdater& u, const WeightedTrajectoryPoint& p) noexcept {
   }
   u.reference_buffer.head(nq) = p.q;
   u.reference_buffer.tail(nv) = p.qdot;
-  static_cast<crocoddyl::ResidualModelState*>(u.residual)
+  static_cast<crocoddyl::ResidualModelState*>(u.residual.get())
       ->set_reference(u.reference_buffer);
   u.weights_buffer.head(nv) = p.w_q;
   u.weights_buffer.tail(nv) = p.w_qdot;
@@ -205,7 +206,7 @@ Status apply_control(CostUpdater& u, const WeightedTrajectoryPoint& p,
     return Status::kSizeMismatch;
   }
   if (with_reference) {
-    static_cast<crocoddyl::ResidualModelControl*>(u.residual)
+    static_cast<crocoddyl::ResidualModelControl*>(u.residual.get())
         ->set_reference(p.robot_effort);
   }
   write_weights(u, p.w_robot_effort);
@@ -227,7 +228,7 @@ Status apply_one(CostUpdater& u, const WeightedTrajectoryPoint& p,
     case UpdateRule::kFramePlacement:
       status = frame_input<crocoddyl::ResidualModelFramePlacement>(u, p, ee);
       if (status != Status::kOk) return status;
-      static_cast<crocoddyl::ResidualModelFramePlacement*>(u.residual)
+      static_cast<crocoddyl::ResidualModelFramePlacement*>(u.residual.get())
           ->set_reference(ee->pose);
       u.weights_buffer = ee->w_pose;
       write_weights(u, u.weights_buffer);
@@ -235,7 +236,7 @@ Status apply_one(CostUpdater& u, const WeightedTrajectoryPoint& p,
     case UpdateRule::kFrameTranslation:
       status = frame_input<crocoddyl::ResidualModelFrameTranslation>(u, p, ee);
       if (status != Status::kOk) return status;
-      static_cast<crocoddyl::ResidualModelFrameTranslation*>(u.residual)
+      static_cast<crocoddyl::ResidualModelFrameTranslation*>(u.residual.get())
           ->set_reference(ee->pose.translation());
       u.weights_buffer = ee->w_pose.head<3>();
       write_weights(u, u.weights_buffer);
@@ -243,7 +244,7 @@ Status apply_one(CostUpdater& u, const WeightedTrajectoryPoint& p,
     case UpdateRule::kFrameRotation:
       status = frame_input<crocoddyl::ResidualModelFrameRotation>(u, p, ee);
       if (status != Status::kOk) return status;
-      static_cast<crocoddyl::ResidualModelFrameRotation*>(u.residual)
+      static_cast<crocoddyl::ResidualModelFrameRotation*>(u.residual.get())
           ->set_reference(ee->pose.rotation());
       u.weights_buffer = ee->w_pose.tail<3>();
       write_weights(u, u.weights_buffer);
@@ -251,7 +252,7 @@ Status apply_one(CostUpdater& u, const WeightedTrajectoryPoint& p,
     case UpdateRule::kFrameVelocity:
       status = frame_input<crocoddyl::ResidualModelFrameVelocity>(u, p, ee);
       if (status != Status::kOk) return status;
-      static_cast<crocoddyl::ResidualModelFrameVelocity*>(u.residual)
+      static_cast<crocoddyl::ResidualModelFrameVelocity*>(u.residual.get())
           ->set_reference(ee->twist);
       u.weights_buffer = ee->w_twist;
       write_weights(u, u.weights_buffer);
@@ -267,8 +268,8 @@ Status apply_one(CostUpdater& u, const WeightedTrajectoryPoint& p,
       if (!transform.has_value() && !all_zero(ee->w_pose)) {
         return Status::kMissingTransform;
       }
-      auto* residual =
-          static_cast<crocoddyl::ResidualModelFramePlacement*>(u.residual);
+      auto* residual = static_cast<crocoddyl::ResidualModelFramePlacement*>(
+          u.residual.get());
       if (transform.has_value()) {
         residual->set_reference(*transform * ee->pose);
       } else {
@@ -292,7 +293,7 @@ Status apply_one(CostUpdater& u, const WeightedTrajectoryPoint& p,
 
 CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
                               std::string_view cost_name,
-                              const pinocchio::Model& model,
+                              std::shared_ptr<const pinocchio::Model> model,
                               std::string_view frame,
                               bool frame_from_trajectory,
                               std::size_t transform_index) {
@@ -308,15 +309,19 @@ CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
   }
   CostUpdater u;
   u.rule = rule;
-  u.item = it->second.get();
-  u.residual = u.item->cost->get_residual().get();
-  if (u.residual == nullptr || !residual_matches(rule, u.residual)) {
+  u.item = it->second;
+  u.residual = u.item->cost->get_residual();
+  if (u.residual == nullptr || !residual_matches(rule, u.residual.get())) {
     throw std::invalid_argument(where +
                                 "the residual does not match the rule.");
   }
-  u.activation = dynamic_cast<crocoddyl::ActivationModelWeightedQuad*>(
-      u.item->cost->get_activation().get());
-  u.model = &model;
+  u.activation =
+      std::dynamic_pointer_cast<crocoddyl::ActivationModelWeightedQuad>(
+          u.item->cost->get_activation());
+  if (model == nullptr) {
+    throw std::invalid_argument(where + "no pinocchio model.");
+  }
+  u.model = std::move(model);
   u.transform_index = transform_index;
 
   const bool frame_rule = is_frame_rule(rule);
@@ -325,13 +330,13 @@ CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
         where + "frame_from_trajectory needs a frame rule and no frame.");
   }
   if (frame_rule || rule == UpdateRule::kVisualServoing) {
-    const pinocchio::FrameIndex id = residual_frame_id(rule, u.residual);
-    if (id >= model.frames.size()) {
+    const pinocchio::FrameIndex id = residual_frame_id(rule, u.residual.get());
+    if (id >= u.model->frames.size()) {
       throw std::invalid_argument(where +
                                   "the residual's frame is not in the "
                                   "model.");
     }
-    const std::string& residual_frame = model.frames[id].name;
+    const std::string& residual_frame = u.model->frames[id].name;
     if (!frame_from_trajectory && residual_frame != frame) {
       throw std::invalid_argument(where + "frame '" + std::string(frame) +
                                   "' differs from the residual's frame '" +

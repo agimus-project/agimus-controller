@@ -126,8 +126,10 @@ Built build_models(const OcpParams& params, Frames frames) {
   };
   auto frame_updater = [&](UpdateRule rule, crocoddyl::CostModelSum& costs,
                            const char* name) {
-    return fixed ? make_cost_updater(rule, costs, name, model, kTcp)
-                 : make_cost_updater(rule, costs, name, model, {}, true);
+    return fixed ? make_cost_updater(rule, costs, name, state->get_pinocchio(),
+                                     kTcp)
+                 : make_cost_updater(rule, costs, name, state->get_pinocchio(),
+                                     {}, true);
   };
   b.models.state = state;
   b.models.geometry =
@@ -143,8 +145,8 @@ Built build_models(const OcpParams& params, Frames frames) {
              std::make_shared<crocoddyl::ResidualModelState>(state), 0.1);
     add_cost(*costs, "ee_pose", placement(tcp), 1.0);
     if (fixed) add_cost(*costs, "vs", placement(tcp), 1.0);
-    node.costs.push_back(
-        make_cost_updater(UpdateRule::kState, *costs, "state_reg", model));
+    node.costs.push_back(make_cost_updater(
+        UpdateRule::kState, *costs, "state_reg", state->get_pinocchio()));
     node.costs.push_back(
         frame_updater(UpdateRule::kFramePlacement, *costs, "ee_pose"));
     if (!terminal) {
@@ -169,10 +171,11 @@ Built build_models(const OcpParams& params, Frames frames) {
       add_cost(*costs, "collision",
                std::make_shared<crocoddyl::ResidualModelState>(state), 1e-3,
                false);
-      node.costs.push_back(
-          make_cost_updater(UpdateRule::kControl, *costs, "ctrl_reg", model));
+      node.costs.push_back(make_cost_updater(
+          UpdateRule::kControl, *costs, "ctrl_reg", state->get_pinocchio()));
       node.costs.push_back(make_cost_updater(UpdateRule::kControlGrav, *costs,
-                                             "ctrl_grav", model));
+                                             "ctrl_grav",
+                                             state->get_pinocchio()));
       node.costs.push_back(frame_updater(UpdateRule::kFrameTranslation, *costs,
                                          "ee_translation"));
       node.costs.push_back(
@@ -180,11 +183,13 @@ Built build_models(const OcpParams& params, Frames frames) {
       node.costs.push_back(
           frame_updater(UpdateRule::kFrameVelocity, *costs, "ee_velocity"));
       node.costs.push_back(make_cost_updater(UpdateRule::kCollisionWeight,
-                                             *costs, "collision", model));
+                                             *costs, "collision",
+                                             state->get_pinocchio()));
     }
     if (fixed) {
-      node.costs.push_back(make_cost_updater(
-          UpdateRule::kVisualServoing, *costs, "vs", model, kTcp, false, 0));
+      node.costs.push_back(
+          make_cost_updater(UpdateRule::kVisualServoing, *costs, "vs",
+                            state->get_pinocchio(), kTcp, false, 0));
     }
     const double dt = terminal ? 0.0 : params.timesteps[i];
     auto action = make_node(state, costs, dt);
@@ -281,17 +286,19 @@ Built build_b10_models(const OcpParams& params, bool extra_active) {
              std::make_shared<crocoddyl::ResidualModelFrameTranslation>(
                  state, model.getFrameId(kLink7), Eigen::Vector3d::Zero()),
              10.0, true, extra_active);
-    node.costs.push_back(
-        make_cost_updater(UpdateRule::kState, *costs, "state_reg", model));
+    node.costs.push_back(make_cost_updater(
+        UpdateRule::kState, *costs, "state_reg", state->get_pinocchio()));
     node.costs.push_back(make_cost_updater(UpdateRule::kFramePlacement, *costs,
-                                           "ee_pose", model, kTcp));
+                                           "ee_pose", state->get_pinocchio(),
+                                           kTcp));
     node.costs.push_back(make_cost_updater(UpdateRule::kFrameTranslation,
-                                           *costs, "extra", model, kLink7));
+                                           *costs, "extra",
+                                           state->get_pinocchio(), kLink7));
     if (!terminal) {
       add_cost(*costs, "ctrl_reg",
                std::make_shared<crocoddyl::ResidualModelControl>(state), 1e-3);
-      node.costs.push_back(
-          make_cost_updater(UpdateRule::kControl, *costs, "ctrl_reg", model));
+      node.costs.push_back(make_cost_updater(
+          UpdateRule::kControl, *costs, "ctrl_reg", state->get_pinocchio()));
     }
     auto action = make_node(state, costs, terminal ? 0.0 : params.timesteps[i]);
     if (terminal) {

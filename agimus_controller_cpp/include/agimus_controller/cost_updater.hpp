@@ -3,6 +3,7 @@
 #include <Eigen/Core>
 #include <crocoddyl/core/fwd.hpp>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <pinocchio/multibody/fwd.hpp>
 #include <string_view>
@@ -43,10 +44,12 @@ enum class UpdateRule {
 /// make_cost_updater(); apply() only writes through the cached pointers.
 struct CostUpdater {
   UpdateRule rule = UpdateRule::kState;
-  crocoddyl::CostItem* item = nullptr;  // weight and active flag
-  crocoddyl::ResidualModelAbstract* residual = nullptr;  // static_cast per rule
+  // Shared with the cost model. apply() only dereferences them: no reference
+  // count changes in the real-time loop.
+  std::shared_ptr<crocoddyl::CostItem> item;  // weight and active flag
+  std::shared_ptr<crocoddyl::ResidualModelAbstract> residual;  // cast per rule
   /// nullptr if the activation is not weighted-quad: weights are then ignored.
-  crocoddyl::ActivationModelWeightedQuad* activation = nullptr;
+  std::shared_ptr<crocoddyl::ActivationModelWeightedQuad> activation;
   /// Fixed frame: the key into ee_inputs (for kVisualServoing, the robot
   /// frame + "_vs"). Frame from the trajectory: the name of the residual's
   /// current frame, used as a cache key.
@@ -54,9 +57,8 @@ struct CostUpdater {
   pinocchio::FrameIndex frame_id = 0;
   bool frame_from_trajectory = false;  // Python non-Static residuals
   std::size_t transform_index = 0;     // kVisualServoing
-  /// Model whose frames a trajectory-driven frame name is looked up in. It
-  /// must outlive the updater.
-  const pinocchio::Model* model = nullptr;
+  /// Model whose frames a trajectory-driven frame name is looked up in.
+  std::shared_ptr<const pinocchio::Model> model;
   /// B10 may change `item->active`. False when the cost was inactive at
   /// setup (the OCP file's choice): the updater then never activates it.
   bool toggles_active = true;
@@ -74,7 +76,7 @@ struct NodeUpdater {
 /// Setup: builds the updater of the cost `cost_name` of `costs`.
 ///
 /// - `model` is the pinocchio model of the residual's state (pass
-///   `*state->get_pinocchio()`); it must outlive the updater.
+///   `state->get_pinocchio()`).
 /// - Frame rules (kFramePlacement, kFrameTranslation, kFrameRotation,
 ///   kFrameVelocity): give either `frame` (Python `*Static`, the residual
 ///   must already point at that frame) or `frame_from_trajectory = true`
@@ -92,7 +94,7 @@ struct NodeUpdater {
 /// residual does not match the rule, or if the frame arguments are wrong.
 CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
                               std::string_view cost_name,
-                              const pinocchio::Model& model,
+                              std::shared_ptr<const pinocchio::Model> model,
                               std::string_view frame = {},
                               bool frame_from_trajectory = false,
                               std::size_t transform_index = 0);
