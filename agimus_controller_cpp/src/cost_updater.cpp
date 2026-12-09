@@ -16,8 +16,6 @@
 
 namespace agimus_controller {
 
-namespace {
-
 const char* rule_name(UpdateRule rule) {
   switch (rule) {
     case UpdateRule::kState:
@@ -288,8 +286,6 @@ Status apply_one(CostUpdater& u, const WeightedTrajectoryPoint& p,
   }
   return Status::kOk;
 }
-
-}  // namespace
 
 CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
                               std::string_view cost_name,

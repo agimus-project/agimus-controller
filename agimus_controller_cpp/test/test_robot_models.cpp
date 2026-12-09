@@ -23,13 +23,11 @@ using namespace robot_models_test;
 
 // --- TestRobotModelParameters ---------------------------------------------
 
-namespace {
 RobotModelParameters valid_parameters() {
   RobotModelParameters p = panda_params();
   p.q0 = Eigen::Vector3d(0.0, 1.0, 2.0);
   return p;
 }
-}  // namespace
 
 TEST_CASE("RobotModelParameters: valid initialization") {
   const auto args = valid_parameters();

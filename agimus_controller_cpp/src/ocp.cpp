@@ -21,8 +21,6 @@
 
 namespace agimus_controller {
 
-namespace {
-
 constexpr std::size_t kIterationsWithoutLimits = 1000;  // Python solve()
 
 const CostUpdater* find_updater(const NodeUpdater& node,
@@ -137,8 +135,6 @@ void check_transform_indexes(const NodeUpdater& node, std::size_t n) {
     }
   }
 }
-
-}  // namespace
 
 std::shared_ptr<crocoddyl::SolverAbstract> make_solver(
     const std::shared_ptr<crocoddyl::ShootingProblem>& problem,

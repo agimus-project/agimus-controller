@@ -38,8 +38,6 @@ using agimus_controller::UpdateRule;
 using agimus_controller::WeightedTrajectoryPoint;
 using namespace agimus_controller::test;  // fixtures (panda_ocp.hpp)
 
-namespace {
-
 // ---- TOML helpers (Python data) ---------------------------------------------
 
 const toml::table& table_at(const toml::table& t, const char* key) {
@@ -124,8 +122,6 @@ struct WarmStart {
     us.assign(static_cast<std::size_t>(n), Eigen::VectorXd::Zero(model.nv));
   }
 };
-
-}  // namespace
 
 // ---- ocp_croco_base.toml: test_ocp_croco_base.py ----------------------------
 
@@ -510,8 +506,6 @@ TEST_CASE("Ocp B10: a cost toggled off equals the cost disabled at setup") {
 
 // ---- RT --------------------------------------------------------------------
 
-namespace {
-
 struct RtFixture {
   OcpParams params = make_params(kN, 10);
   Built built = build_models(params);
@@ -529,8 +523,6 @@ struct RtFixture {
     ocp.solve(ws.x0, ws.xs, ws.us);
   }
 };
-
-}  // namespace
 
 // Every rule, B10 toggles, frame switches and the early returns.
 TEST_CASE("RtOcp.set_reference_weighted_trajectory: ticks and errors") {

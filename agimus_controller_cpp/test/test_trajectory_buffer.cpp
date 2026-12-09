@@ -15,8 +15,6 @@ using agimus_controller::Status;
 using agimus_controller::TrajectoryBuffer;
 using agimus_controller::WeightedTrajectoryPoint;
 
-namespace {
-
 constexpr Eigen::Index kNv = 23;
 constexpr Eigen::Index kNq = kNv + 1;
 constexpr int kNControls = 10;
@@ -55,8 +53,6 @@ TrajectoryBuffer filled_sliding(const DtFactorsNSeq& seq, std::size_t n) {
 TrajectoryBuffer constant_buffer(const DtFactorsNSeq& seq = kSimpleSeq) {
   return TrajectoryBuffer(seq, 0, BufferMode::kConstant, prototype());
 }
-
-}  // namespace
 
 // ---- Sliding mode (Python TrajectoryBuffer) --------------------------------
 

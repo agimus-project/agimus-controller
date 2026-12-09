@@ -12,8 +12,6 @@ using agimus_controller::Status;
 using agimus_controller::Vector6d;
 using agimus_controller::WeightedTrajectoryPoint;
 
-namespace {
-
 constexpr Eigen::Index kNq = 8;  // Not equal to nv on purpose (free flyer).
 constexpr Eigen::Index kNv = 7;
 
@@ -39,8 +37,6 @@ WeightedTrajectoryPoint make_weighted(double w) {
   p.w_collision_avoidance = 5 * w;
   return p;
 }
-
-}  // namespace
 
 TEST_CASE("make_trajectory_point: sizes and zeros") {
   const auto p = make_trajectory_point(kNq, kNv);

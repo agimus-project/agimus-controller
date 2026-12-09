@@ -32,8 +32,6 @@ using agimus_controller::WeightedTrajectoryPoint;
 using agimus_controller::test::add_cost;
 using agimus_controller::test::panda_state;
 
-namespace {
-
 constexpr const char* kTcp = "panda_hand_tcp";
 constexpr const char* kLink7 = "panda_link7";
 
@@ -132,8 +130,6 @@ NodeUpdater node_of(CostUpdater u) {
 }
 
 const InputTransforms kNoTransform(1);
-
-}  // namespace
 
 // ---- Rules -----------------------------------------------------------------
 
