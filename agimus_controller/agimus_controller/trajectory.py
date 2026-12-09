@@ -452,6 +452,9 @@ def interpolate_weights(
     ) -> npt.ArrayLike:
         if isinstance(w_1, dict):
             return _interpolate_dict(w_1, w_2)
+        # None means "use the configured weight": hold the nearest point's.
+        if w_1 is None or w_2 is None:
+            return w_1 if alpha < 0.5 else w_2
         return _w_interpolate(w_1, w_2)
 
     return TrajectoryPointWeights(
