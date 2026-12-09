@@ -23,8 +23,6 @@ namespace agimus_controller {
 
 namespace fs = std::filesystem;
 
-namespace {
-
 /// True for XML text (first non-whitespace character '<'), false for a path.
 bool is_xml(const std::string& path_or_xml) {
   const auto first = path_or_xml.find_first_not_of(" \t\n\r");
@@ -156,8 +154,6 @@ void convert_to_capsules(pinocchio::GeometryModel& collision_model,
     }
   }
 }
-
-}  // namespace
 
 void RobotModelParameters::finalize() {
   if (armature.size() == 0) {

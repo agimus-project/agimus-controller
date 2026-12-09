@@ -22,8 +22,6 @@ void* __libc_realloc(void* ptr, std::size_t size);
 void* __libc_memalign(std::size_t alignment, std::size_t size);
 }
 
-namespace {
-
 thread_local bool t_active = false;
 thread_local std::size_t t_count = 0;
 thread_local std::size_t t_bytes = 0;
@@ -64,8 +62,6 @@ void* aligned_new_or_throw(std::size_t size, std::align_val_t al) {
   }
   return p;
 }
-
-}  // namespace
 
 namespace agimus_controller::test {
 

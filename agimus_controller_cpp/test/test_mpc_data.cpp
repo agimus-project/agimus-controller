@@ -11,8 +11,6 @@ using agimus_controller::OcpDebugData;
 using agimus_controller::OcpResults;
 using agimus_controller::Status;
 
-namespace {
-
 constexpr std::size_t kN = 17;
 constexpr Eigen::Index kNu = 12;
 constexpr Eigen::Index kNx = 2 * kNu;
@@ -25,8 +23,6 @@ OcpResults make_random_results() {
   for (auto& u : r.feed_forward_terms) u.setRandom();
   return r;
 }
-
-}  // namespace
 
 TEST_CASE("OcpResults: resize sizes every entry (test_ocp_results)") {
   OcpResults r;

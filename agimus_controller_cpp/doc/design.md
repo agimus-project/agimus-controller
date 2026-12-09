@@ -9,6 +9,8 @@ Shorthands (`PY/`, `PYT/`, `ROS/`, `CPP/`, `CT/`) are defined in
 
 ## Conventions
 
+- No unnamed namespaces (user, review of #363): file-local helpers live in
+  the enclosing namespace.
 - C++17. Namespace `agimus_controller`. Headers in
   `CPP/include/agimus_controller/`, sources in `CPP/src/`, tests in `CPP/test/`.
 - Formatting: clang-format with `--style=Google` (repo pre-commit); CMake
@@ -324,10 +326,12 @@ enum class UpdateRule {
 };
 struct CostUpdater {
   UpdateRule rule;
-  crocoddyl::CostItem* item;                       // weight, for kCollisionWeight
-  crocoddyl::ResidualModelAbstract* residual;      // static_cast per rule
-  crocoddyl::ActivationModelWeightedQuad* activation;  // nullptr if not weighted-quad
-  const pinocchio::Model* model;                   // frame lookup (frame_from_trajectory)
+  // shared_ptr: the updater keeps them alive; apply() only dereferences them
+  // (no reference count change in the RT loop).
+  std::shared_ptr<crocoddyl::CostItem> item;       // weight, for kCollisionWeight
+  std::shared_ptr<crocoddyl::ResidualModelAbstract> residual;  // static_cast per rule
+  std::shared_ptr<crocoddyl::ActivationModelWeightedQuad> activation;  // nullptr if not weighted-quad
+  std::shared_ptr<const pinocchio::Model> model;   // frame lookup (frame_from_trajectory)
   FrameName frame_name;                            // fixed frame, or cache key
   pinocchio::FrameIndex frame_id;
   bool frame_from_trajectory = false;              // Python non-Static residuals
@@ -337,7 +341,7 @@ struct CostUpdater {
 };
 // Force feedback (P8): the soft contact updates the dynamics, not a cost.
 struct SoftContactUpdater {
-  force_feedback_mpc::softcontact::DAMSoftContactAbstractAugmentedFwdDynamics* dynamics;
+  std::shared_ptr<force_feedback_mpc::softcontact::DAMSoftContactAbstractAugmentedFwdDynamics> dynamics;
   FrameName frame_name;              // key into ee_inputs
   std::vector<Eigen::Index> axes;    // {0, 1, 2} in 3D, the axis in 1D
   Eigen::VectorXd force_buffer, weight_buffer;  // nc
@@ -353,7 +357,7 @@ struct NodeUpdater {
 // Setup: finds the cost by name, checks residual and activation against the
 // rule, resolves the frame; throws std::invalid_argument naming the cost.
 CostUpdater make_cost_updater(UpdateRule, crocoddyl::CostModelSum&,
-    std::string_view cost_name, const pinocchio::Model&,
+    std::string_view cost_name, std::shared_ptr<const pinocchio::Model>,
     std::string_view frame = {}, bool frame_from_trajectory = false,
     std::size_t transform_index = 0, bool never_switch_off = false);
 ```

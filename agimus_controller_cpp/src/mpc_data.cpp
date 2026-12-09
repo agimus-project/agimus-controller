@@ -4,8 +4,6 @@
 
 namespace agimus_controller {
 
-namespace {
-
 template <typename T>
 bool same_shapes(const std::vector<T>& a, const std::vector<T>& b) noexcept {
   if (a.size() != b.size()) {
@@ -18,8 +16,6 @@ bool same_shapes(const std::vector<T>& a, const std::vector<T>& b) noexcept {
   }
   return true;
 }
-
-}  // namespace
 
 void OcpResults::resize(std::size_t n_controls, Eigen::Index nx,
                         Eigen::Index ndx, Eigen::Index nu) {

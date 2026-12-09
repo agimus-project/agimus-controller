@@ -11,12 +11,10 @@
 #include "agimus_controller/trajectory_buffer.hpp"
 #include "rt_guard.hpp"
 
-namespace {
 // Results and pointers are written here so that the compiler cannot elide the
 // allocations (GCC removes new/delete pairs whose pointer does not escape).
 volatile std::size_t g_sink = 0;
 void* volatile g_escape = nullptr;
-}  // namespace
 
 TEST_CASE("RtHarness: fixed-size Eigen work is RT-safe") {
   const Eigen::Matrix3d a = Eigen::Matrix3d::Identity() * 2.0;

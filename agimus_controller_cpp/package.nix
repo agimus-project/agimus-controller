@@ -3,10 +3,12 @@
   stdenv,
   cmake,
   coal,
+  crocoddyl,
   doctest,
   eigen,
   example-robot-data,
   jrl-cmakemodules,
+  mim-solvers,
   pinocchio,
   python3,
   tomlplusplus,
@@ -31,7 +33,9 @@ stdenv.mkDerivation (finalAttrs: {
   buildInputs = [ jrl-cmakemodules ];
   propagatedBuildInputs = [
     coal
+    crocoddyl
     eigen
+    mim-solvers
     pinocchio
   ];
   checkInputs = [

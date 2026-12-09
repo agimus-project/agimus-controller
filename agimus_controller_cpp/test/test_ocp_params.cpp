@@ -15,8 +15,6 @@
 using agimus_controller::DtFactorsNSeq;
 using agimus_controller::OcpParams;
 
-namespace {
-
 template <typename T>
 std::vector<T> read_array(const toml::table& table, const char* key) {
   const toml::array* array = table[key].as_array();
@@ -43,8 +41,6 @@ OcpParams make_params() {
   p.callbacks = false;
   return p;
 }
-
-}  // namespace
 
 TEST_CASE("OcpParams: initialization (test_ocp_param_base.py)") {
   auto p = make_params();
@@ -141,8 +137,6 @@ TEST_CASE("OcpParams: invalid inputs throw") {
   CHECK_THROWS_AS(p.finalize(), std::invalid_argument);
 }
 
-namespace {
-
 /// One case of ocp_params.toml, finalized like Python's OCPParamsBaseCroco.
 struct OcpParamsCase {
   OcpParams params;
@@ -178,8 +172,6 @@ std::vector<OcpParamsCase> load_ocp_params_cases() {
   }
   return out;
 }
-
-}  // namespace
 
 TEST_CASE("OcpParams: ocp_params.toml, n_controls and timesteps") {
   for (const OcpParamsCase& g : load_ocp_params_cases()) {

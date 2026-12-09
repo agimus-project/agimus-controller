@@ -17,10 +17,13 @@ target_link_libraries(
 )
 
 set(AGIMUS_TESTS
+    test_cost_updater
     test_fixed_capacity
     test_mpc_data
+    test_ocp
     test_ocp_params
     test_robot_models
+    test_robot_models_more
     test_rt_harness
     test_trajectory_buffer
     test_trajectory_point
@@ -32,18 +35,42 @@ foreach(test_name ${AGIMUS_TESTS})
     doctest_discover_tests(${test_name})
 endforeach()
 
-# Defines EXAMPLE_ROBOT_DATA_MODEL_DIR.
+# Fixtures of test_robot_models(_more): their own translation unit, to keep
+# each test file under the compile-RAM limit.
+add_library(agimus_robot_models_fixtures STATIC robot_models_fixtures.cpp)
 target_link_libraries(
-    test_robot_models
+    agimus_robot_models_fixtures
+    PUBLIC agimus_controller_cpp doctest::doctest
+    # Defines EXAMPLE_ROBOT_DATA_MODEL_DIR.
     PRIVATE example-robot-data::example-robot-data
 )
+jrl_target_set_default_compile_options(agimus_robot_models_fixtures PRIVATE)
+foreach(test_name test_robot_models test_robot_models_more)
+    target_link_libraries(${test_name} PRIVATE agimus_robot_models_fixtures)
+endforeach()
+
+# Panda fixtures of test_ocp and test_cost_updater: their own translation
+# unit, to keep each test file under the compile-RAM limit.
+add_library(agimus_panda_ocp_fixtures STATIC panda_ocp.cpp)
+target_link_libraries(
+    agimus_panda_ocp_fixtures
+    PUBLIC agimus_controller_cpp
+    # Defines EXAMPLE_ROBOT_DATA_MODEL_DIR.
+    PRIVATE example-robot-data::example-robot-data
+)
+jrl_target_set_default_compile_options(agimus_panda_ocp_fixtures PRIVATE)
+foreach(test_name test_cost_updater test_ocp)
+    target_link_libraries(${test_name} PRIVATE agimus_panda_ocp_fixtures)
+endforeach()
 
 # Python data written by test/python_data/generate.py.
-target_link_libraries(test_ocp_params PRIVATE tomlplusplus::tomlplusplus)
-target_compile_definitions(
-    test_ocp_params
-    PRIVATE AGIMUS_PYTHON_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/python_data"
-)
+foreach(test_name test_ocp test_ocp_params)
+    target_link_libraries(${test_name} PRIVATE tomlplusplus::tomlplusplus)
+    target_compile_definitions(
+        ${test_name}
+        PRIVATE AGIMUS_PYTHON_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/python_data"
+    )
+endforeach()
 
 add_test(
     NAME check_rt_coverage

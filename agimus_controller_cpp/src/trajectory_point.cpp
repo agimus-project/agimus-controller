@@ -5,8 +5,6 @@
 
 namespace agimus_controller {
 
-namespace {
-
 bool equal(const Eigen::VectorXd& a, const Eigen::VectorXd& b) {
   return a.size() == b.size() && a == b;
 }
@@ -28,8 +26,6 @@ auto find_ee(Point& point, std::string_view frame_name) noexcept
   }
   return nullptr;
 }
-
-}  // namespace
 
 bool operator==(const EndEffectorInput& a, const EndEffectorInput& b) {
   return a.frame_name == b.frame_name && a.pose == b.pose &&
