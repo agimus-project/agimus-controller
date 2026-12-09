@@ -340,7 +340,7 @@ def sensor_ff_to_planar_state(
     ang = sensor_msg.base_twist.angular
 
     qx, qy, qz, qw = ori.x, ori.y, ori.z, ori.w
-    yaw = 2.0 * np.arctan2(qw * qz + qx * qy, 1.0 - 2.0 * (qy**2 + qz**2))
+    yaw = np.arctan2(2.0 * (qw * qz + qx * qy), 1.0 - 2.0 * (qy**2 + qz**2))
 
     q_planar = np.concatenate([[pos.x, pos.y, np.cos(yaw), np.sin(yaw)], arm_q])
     v_planar = np.concatenate([[lin.x, lin.y, ang.z], arm_v])
