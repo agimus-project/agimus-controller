@@ -923,3 +923,19 @@ Consequences for the port:
   `filter-branch` tree filter on 05-24 (strip + clang-format 22.1.3), then
   re-signed. Parts 04-24 first rebased on main `aa58f87` (GitHub had done
   04-10).
+
+## 2026-12-09: the goal-reaching builder is an example (review of #364)
+
+- User: the official way to build an OCP is an OCP file (crocoddyl-toml,
+  `build_models_from_toml`); `build_goal_reaching_models` is example code.
+  Moved in part 05 to `agimus_controller_cpp/examples/goal_reaching_ocp.hpp/.cpp`
+  (static library `agimus_controller_examples`, built with the tests, neither
+  installed nor exported). The tests keep it as the independent
+  implementation the OCP files are compared with (`test_ocp_from_toml`).
+- Part 14 recreates `ocp_builders.hpp/.cpp` for the TOML builder only; the
+  example keeps its own checks (same messages) instead of sharing
+  `check_finalized`/`check_armature`. The NDEBUG rule (weighted-quad
+  creators) covers both files.
+- Also: the armature-per-joint commit (A14) moved from part 10 to the start
+  of part 05, which fixes the A6 test on parts 05-09 after #361's armature
+  check.

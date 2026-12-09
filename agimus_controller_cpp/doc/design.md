@@ -76,7 +76,7 @@ Shorthands (`PY/`, `PYT/`, `ROS/`, `CPP/`, `CT/`) are defined in
 | `OCPResults`, `OCPDebugData`, `MPCDebugData` | `OcpResults`, `OcpDebugData`, `MpcDebugData` | `mpc_data.hpp` |
 | `RobotModelParameters`, `RobotModels` | same names | `robot_models.hpp` |
 | `OCPBase`, `OCPBaseCroco`, `OCPCrocoGeneric`, `OCPCrocoForceFeedbackGeneric` | one class `Ocp`, fed by an `OcpModels` struct from a builder | `ocp.hpp` |
-| `OCPCrocoGoalReaching.create_*` | `build_goal_reaching_models` | `ocp_builders.hpp` |
+| `OCPCrocoGoalReaching.create_*` | `build_goal_reaching_models` (example, not API) | `examples/goal_reaching_ocp.hpp` |
 | YAML dataclasses in `ocp_croco_generic.py` (`build`) | crocoddyl-toml (`CT/`) + `build_models_from_toml` | `ocp_builders.hpp` |
 | the same dataclasses (`update`) | `CostUpdater`, `NodeUpdater` | `cost_updater.hpp` |
 | `WarmStartBase` and its 3 subclasses | `WarmStart` (abstract) and 3 subclasses | `warm_start.hpp` |
@@ -440,7 +440,9 @@ Rules (Python source: `PY/ocp/ocp_croco_generic.py`, the `update` methods):
 
 ### Builders (`ocp_builders.hpp`)
 
-- `OcpModels build_goal_reaching_models(const RobotModels&, const OcpParams&)`
+- Example, not API (`examples/goal_reaching_ocp.hpp`, not installed; the
+  official way to build an OCP is an OCP file, user 2026-12-09):
+  `OcpModels build_goal_reaching_models(const RobotModels&, const OcpParams&)`
   ports `PY/ocp/ocp_croco_goal_reaching.py`, including its cost names
   (`stateReg`, `ctrlReg`, `goalTracking`) and its updater semantics
   (`set_reference_weighted_trajectory`, lines 125-212), expressed as

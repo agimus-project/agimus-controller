@@ -239,7 +239,8 @@ backtrace, carries `* doctest::may_fail()` and the comment
 instead of `CHECK_RT_SAFE` for the offending statement, and is listed here.
 (crocoddyl `NDEBUG`-only members: `ActuationModelFloatingBase` and
 `ActivationModelWeightedQuad::Arr_` change their layout with `NDEBUG`, so
-our setup files that create them, `src/ocp_builders.cpp` and
+our setup files that create them, `src/ocp_builders.cpp`,
+`examples/goal_reaching_ocp.cpp` and
 `test/panda_ocp.cpp`, are compiled with `NDEBUG` while the RT-check builds
 use `-UNDEBUG`; reported upstream.) That macro only counts: it does not forbid Eigen allocations, because with
 some builds of the libraries (ROS binaries) their Eigen code is compiled

@@ -283,7 +283,8 @@ Read [doc/design.md#ocp](design.md#ocp) and the warm-start and MPC sections.
   tests: toggling `CostItem::active` every tick is RT-safe, and gives the same
   solution as disabling the cost at setup.
 - **T4.3 (M) Goal-reaching builder.** `build_goal_reaching_models` in
-  `ocp_builders.hpp/.cpp`, port of `PY/ocp/ocp_croco_goal_reaching.py`. Port
+  `examples/goal_reaching_ocp.hpp/.cpp` (an example, not API: the official
+  way is an OCP file), port of `PY/ocp/ocp_croco_goal_reaching.py`. Port
   `PYT/test_ocp_croco_goal_reaching.py` against `ocp_goal_reaching.toml`.
 - **T4.4 (M) Warm starts.** `warm_start.hpp/.cpp`: the `WarmStart` interface,
   `WarmStartReference`, `WarmStartShiftPreviousSolution`. Sources
