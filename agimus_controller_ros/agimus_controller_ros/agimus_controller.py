@@ -217,6 +217,9 @@ class AgimusController(Node, RobotModelsMixin):
         self.rmodel = None
         self.mpc = None
         self.np_sensor_msg = None
+        # Highest MpcInput.id seen so far — a non-increasing id marks a fresh
+        # reference trajectory (the publisher restarts its counter at 0).
+        self._last_mpc_input_id = -1
         # Stores the OCP result to be able to publish it
         # at next iteration, when using a constant delay
         self._ocp_res = None
@@ -415,10 +418,27 @@ class AgimusController(Node, RobotModelsMixin):
         self.sensor_msg = sensor_msg
 
     def mpc_input_callback(self, msg: MpcInput) -> None:
-        """Fill the new point msg in the trajectory buffer."""
-        w_traj_point = mpc_msg_to_weighted_traj_point(
-            msg, self.get_clock().now().nanoseconds
-        )
+        """Fill the new point msg in the trajectory buffer.
+
+        The point is stamped with its *trajectory* time (``id * ocp.dt``, not
+        the wall-clock arrival time) so that ``MPC.run`` can advance the
+        reference by elapsed wall time instead of one buffer slot per solve.
+        This requires the publisher's sampling period to equal ``ocp.dt``.
+        """
+        dt_ns = int(round(self.ocp_params.dt * 1e9))
+
+        # Detect a restarted reference trajectory (id counter back to/near 0).
+        if msg.id <= self._last_mpc_input_id and len(self.traj_buffer) > 0:
+            self.get_logger().info(
+                f"New reference trajectory (id {msg.id} <= last "
+                f"{self._last_mpc_input_id}) — clearing the buffer."
+            )
+            self.traj_buffer.clear()
+            if self.mpc is not None:
+                self.mpc.reset_playback()
+        self._last_mpc_input_id = msg.id
+
+        w_traj_point = mpc_msg_to_weighted_traj_point(msg, msg.id * dt_ns)
         self.traj_buffer.append(w_traj_point)
         if msg.ee_inputs:
             self.params.ocp.effector_frame_name = msg.ee_inputs[0].frame_id
@@ -446,9 +466,50 @@ class AgimusController(Node, RobotModelsMixin):
             >= ratio * self.ocp_params.total_time
         )
 
+    def _write_ocp_state(self, sensor: lfc_py_types.Sensor, x) -> None:
+        """Write the OCP state x into an LFC sensor message, in place."""
+        nq, nv = self.rmodel.nq, self.rmodel.nv
+        q, v = x[:nq], x[nq : nq + nv]
+        if self.params.planar_base:
+            # Inverse of sensor_ff_to_planar_state: [x, y, cos, sin] and
+            # [vx, vy, wz] go to the LFC's free-flyer base fields.
+            yaw = np.arctan2(q[3], q[2])
+            sensor.base_pose[:2] = q[:2]
+            sensor.base_pose[3:] = [0.0, 0.0, np.sin(yaw / 2), np.cos(yaw / 2)]
+            sensor.base_twist[:] = [v[0], v[1], 0.0, 0.0, 0.0, v[2]]
+            q, v = q[4:], v[3:]
+        sensor.joint_state.position = np.asarray(q)
+        sensor.joint_state.velocity = np.asarray(v)
+
     def send_control_msg(self, ocp_res: OCPResults) -> None:
         """Get OCP control output and publish it."""
         assert self.np_sensor_msg is not None
+        # See params.apply_knot's description (MPC command-delay compensation).
+        k = self.params.apply_knot
+        next_states = []
+        if k > 0:
+            # Delay compensation: the LFC applies (u_ff, K) around initial_state
+            # as u = u_ff + K*(x - x0). For knot k that reference must be the
+            # OCP's own predicted state x_k = states[k] (= x_real propagated k
+            # steps by the OCP dynamics), not the raw measurement. Mutate
+            # np_sensor_msg in place — it is rebuilt next cycle and nothing
+            # downstream reads it here (deepcopy chokes on an rclpy Time).
+            self._write_ocp_state(self.np_sensor_msg, ocp_res.states[k])
+        if k + 1 < len(ocp_res.states):
+            # Next knot x_{k+1}, carried on Control.next_states for the LFC's
+            # reference interpolation -- independent of apply_knot/k: even at
+            # k=0 (initial_state == the raw measurement), interpolating
+            # towards the OCP's own states[1] smooths the staircase reference
+            # between MPC solves, decoupled from the knot-shift delay comp
+            # (paper's u2 without u1). Stamped one OCP period after this
+            # cycle's initial_state: the LFC derives the actual interpolation
+            # period from the two stamps, it does not assume a fixed one.
+            x_next = sensor_msg_to_numpy(self.sensor_msg)
+            x_next.stamp = self.np_sensor_msg.stamp + Duration(
+                nanoseconds=round(self.ocp_params.dt * 1e9)
+            )
+            self._write_ocp_state(x_next, ocp_res.states[k + 1])
+            next_states = [x_next]
 
         # With a planar base (nu = 3 + n_arm), the feedforward and Ricatti gains
         # include base DoFs that the LFC does not handle.
@@ -456,8 +517,8 @@ class AgimusController(Node, RobotModelsMixin):
         # Fixed-base robots: base_nv = 0, nothing to strip. Free-flyer robots
         # are not handled here (base_nv = 0 keeps the 6 base DoFs), as before.
         base_nv = 3 if self.params.planar_base else 0
-        feedforward = ocp_res.feed_forward_terms[0][base_nv:]
-        ricatti_gain = ocp_res.ricatti_gains[0][base_nv:, :]
+        feedforward = ocp_res.feed_forward_terms[k][base_nv:]
+        ricatti_gain = ocp_res.ricatti_gains[k][base_nv:, :]
 
         if self.params.planar_base:
             # MPC gain is (n_arm, ndx_planar), LFC expects (n_arm, ndx_ff).
@@ -488,6 +549,7 @@ class AgimusController(Node, RobotModelsMixin):
             feedback_gain=ricatti_gain,
             feedforward=feedforward.reshape(len(feedforward), 1),
             initial_state=self.np_sensor_msg,
+            next_states=next_states,
         )
         self.control_publisher.publish(control_numpy_to_msg(ctrl_msg))
 
@@ -590,7 +652,10 @@ class AgimusController(Node, RobotModelsMixin):
         # If size is inferior to `1.5 * required size`, send a warning message. Note that the
         # ratio here must be strictly inferior to the ratio that triggers starting.
         # If size is inferior to the required size, send an error message and return.
-        if not self.buffer_has_enough_data(1.5):
+        _mpc_holding = self.mpc is not None and getattr(
+            self.mpc, "_underrun_logged", False
+        )
+        if not self.buffer_has_enough_data(1.5) and not _mpc_holding:
             if self.buffer_has_enough_data(1):
                 self.get_logger().warn(
                     f"MPC is running and the buffer size becomes low. Current size {len(self.traj_buffer)}",
