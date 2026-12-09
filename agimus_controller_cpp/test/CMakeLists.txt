@@ -20,6 +20,7 @@ set(AGIMUS_TESTS
     test_fixed_capacity
     test_mpc_data
     test_ocp_params
+    test_robot_models
     test_rt_harness
     test_trajectory_buffer
     test_trajectory_point
@@ -30,6 +31,12 @@ foreach(test_name ${AGIMUS_TESTS})
     jrl_target_set_default_compile_options(${test_name} PRIVATE)
     doctest_discover_tests(${test_name})
 endforeach()
+
+# Defines EXAMPLE_ROBOT_DATA_MODEL_DIR.
+target_link_libraries(
+    test_robot_models
+    PRIVATE example-robot-data::example-robot-data
+)
 
 add_test(
     NAME check_rt_coverage
