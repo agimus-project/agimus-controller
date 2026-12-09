@@ -130,6 +130,8 @@ endif()
 
 if(BUILD_TESTING)
     jrl_include_ctest()
+    # Examples (not installed): the tests use them.
+    add_subdirectory(examples)
     add_subdirectory(test)
 endif()
 
