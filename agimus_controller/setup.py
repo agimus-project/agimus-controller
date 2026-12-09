@@ -1,14 +1,23 @@
 from setuptools import find_packages, setup
 
+
 PACKAGE_NAME = "agimus_controller"
 REQUIRES_PYTHON = ">=3.10.0"
+
 
 setup(
     name=PACKAGE_NAME,
     version="0.0.0",
     packages=find_packages(exclude=["tests"]),
-    package_dir={"./agimus_controller": "agimus_controller"},
+    package_dir={f"./{PACKAGE_NAME}": PACKAGE_NAME},
     package_data={"agimus_controller": ["ocp/*.yaml"]},
+    data_files=[
+        ("share/ament_index/resource_index/packages", ["resource/" + PACKAGE_NAME]),
+        (
+            "share/" + PACKAGE_NAME,
+            ["package.xml"],
+        ),
+    ],
     python_requires=REQUIRES_PYTHON,
     install_requires=[
         "crocoddyl",

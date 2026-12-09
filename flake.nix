@@ -15,6 +15,9 @@
           packages = {
             agimus-controller-cpp = ./agimus_controller_cpp/package.nix;
           };
+          rosPackages = {
+            agimus-controller-doc = ./agimus_controller_doc/default.nix;
+          };
           rosOverrideAttrs = {
             agimus-controller = {
               src = lib.fileset.toSource {
@@ -22,17 +25,39 @@
                 fileset = ./agimus_controller;
               };
             };
-            agimus-controller-ros = {
-              src = lib.fileset.toSource {
-                root = ./.;
-                fileset = ./agimus_controller_ros;
+            agimus-controller-ros =
+              { drv-prev, ros-final, ... }:
+              {
+                src = lib.fileset.toSource {
+                  root = ./.;
+                  fileset = ./agimus_controller_ros;
+                };
+                # gepetto/nix patches an older setup.py.
+                postPatch = "";
+                # Run-time dependencies missing from the released package.xml.
+                propagatedBuildInputs = drv-prev.propagatedBuildInputs ++ [
+                  ros-final.generate-parameter-library-py
+                  ros-final.python3Packages.matplotlib
+                  ros-final.resource-retriever
+                  ros-final.rosbag2-py
+                  ros-final.tf2-ros-py
+                  ros-final.visualization-msgs
+                ];
               };
-            };
           };
         };
         perSystem =
-          { pkgs, ... }:
+          { config, pkgs, ... }:
           {
+            packages = {
+              agimus-controller-doc = pkgs.callPackage ./agimus_controller_doc/default.nix {
+                inherit (pkgs.rosPackages.humble) agimus-controller;
+              };
+            };
+            checks = {
+              # Build packages during nix flake check
+              inherit (config.packages) agimus-controller-doc;
+            };
             # `nix develop .#py-dev-agimus-controller`: a shell with the Python
             # agimus_controller package from source and its Python dependencies,
             # to run its tests and regenerate the Python data of the C++ tests
