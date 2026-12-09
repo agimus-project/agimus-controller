@@ -35,10 +35,8 @@ TEST_CASE("RobotModels (tiny): cylinder triplet becomes a capsule") {
       std::dynamic_pointer_cast<const coal::Capsule>(capsule.geometry);
   REQUIRE(shape != nullptr);
   CHECK(shape->radius == doctest::Approx(0.05));
-  // Bug A17 (ledger), ported as in Python until ruled: coal::Capsule takes
-  // the full length, but gets the cylinder's half length (0.15), so the
-  // capsule is half as long as the cylinder.
-  CHECK(shape->halfLength == doctest::Approx(0.075));
+  // A17 (B20): as long as the cylinder (length 0.3).
+  CHECK(shape->halfLength == doctest::Approx(0.15));
   CHECK((capsule.meshColor == params.collision_color));
 }
 
