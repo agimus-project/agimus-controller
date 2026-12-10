@@ -841,9 +841,10 @@ def write_ocp_visual_servoing() -> None:
                 "visual-servoing OCP",
                 [
                     "OCP: test/python_data/ocp_visual_servoing.yaml, written for this set "
-                    "as the YAML equivalent of test/resources/ocp/visual_servoing.toml "
-                    "(demo 04's YAML is not in the repository). The generator reads "
-                    "that YAML, no dataclass is built in the script.",
+                    "as the YAML equivalent of test/resources/ocp/visual_servoing.toml, "
+                    "with agimus-demos demo 04's weights (visual servoing 4.0, running "
+                    "model only). The generator reads that YAML, no dataclass is built "
+                    "in the script.",
                     "Each point carries one end effector keyed 'panda_hand_tcp_vs' "
                     "(Python's input_key = robot_frame + '_vs'); its pose is oMf_target. "
                     "The OCP input transform ('universe', 'object') is wMo. The cost "
@@ -852,8 +853,7 @@ def write_ocp_visual_servoing() -> None:
                     "Python raises AssertionError (C++: Status::kMissingTransform). "
                     "With all-zero pose weights it needs none: the reference is "
                     "oMf_target itself (reference_zero_weights_node1).",
-                    "The terminal node has no control_reg; its state_reg and "
-                    "visual_servoing costs follow the same point.",
+                    "The terminal node has state_reg only, as demo 04.",
                 ],
             ),
             "robot": panda_robot_table(robot_models),

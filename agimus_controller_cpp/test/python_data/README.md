@@ -136,9 +136,9 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
 ### `ocp_visual_servoing.toml`: `OCPCrocoGeneric`, visual servoing
 
 - OCP: `ocp_visual_servoing.yaml` in this directory, written for this set as
-  the YAML equivalent of `test/resources/ocp/visual_servoing.toml` (demo 04's
-  YAML is not in the repository); the generator reads that YAML, it builds no
-  dataclass itself.
+  the YAML equivalent of `test/resources/ocp/visual_servoing.toml`, with
+  demo 04's weights (visual servoing 4.0, running model only); the generator
+  reads that YAML, it builds no dataclass itself.
 - Parameters: panda, `dt = 0.01`, 20 nodes, `solver_iters = 50`. Warm start:
   `warm_start_x` (the "ready" configuration, zero velocity) repeated 21 times,
   zero controls.
