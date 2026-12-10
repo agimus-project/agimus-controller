@@ -55,9 +55,10 @@ Treat these as fixed. Changing one needs the user.
   which re-implements the ideas of crocoddyl_yaml (acknowledged in its design
   doc). The format is designed for TOML. Each type is defined by a schema
   file from which the typed C++ parsing code and an editor JSON Schema are
-  generated (revised on PR #334). crocoddyl_yaml is not upgraded or used. A
-  translator from the Python YAML format will come later; it is not part of
-  this plan. agimus reads two models of the file as templates ("running"
+  generated (revised on PR #334). crocoddyl_yaml is not upgraded or used. No
+  translator from the Python YAML format (user ruling, 2026-12-10, review of
+  #370): the few files are converted by hand, missing weights taken from
+  agimus-demos. agimus reads two models of the file as templates ("running"
   and "terminal"), built once per node. The agimus-only keys (update,
   publish_residual, visual servoing, ...) live in an `[agimus]` table of the
   same file. Nothing agimus-specific goes into `CT/`. Details:
@@ -397,8 +398,8 @@ functions in `CPP/src/toml_types/`, tested with doctest. See
   - demo 08's collision OCP (quoted in ocp_files.md)
   - a visual-servoing OCP modelled on demo 04
 
-  Write the mapping decisions to `CPP/test/resources/ocp/CONVERSION.md`; it
-  becomes the input spec for the future translator.
+  Converted by hand; weights from agimus-demos where the source has none
+  (`CONVERSION.md` was dropped with the translator, 2026-12-10).
 - **T7.4 (M) TOML parity.** Extend `generate.py` with
   `ocp_goal_reaching_generic`, `ocp_collision_avoidance` and
   `ocp_visual_servoing` and compare against them (Python `OCPCrocoGeneric` on
@@ -552,7 +553,7 @@ Python data and RT tests stay green throughout.
 - Users in agimus-demos (commit `5586a0e`):
   - Every demo except 07_deburring uses the stock node with
     `OCPCrocoGeneric` and a YAML file (the Python format; the C++ port reads
-    TOML, and a translator will come later).
+    TOML; files are converted by hand).
   - 07_deburring uses force feedback from Python, through `agimus_pytroller`.
   - Demos 07 and 08 import `interpolate_weights`.
   - agimus-demos `main` follows agimus_controller `main` (confirmed by a

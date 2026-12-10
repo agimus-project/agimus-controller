@@ -140,9 +140,9 @@ Rules:
   `update_frame_from_trajectory` and `visual_servoing`.
 - **Errors** are `crocoddyl_toml::ParseError` with the message
   `file:line:col: key.path: message`; unknown keys list the known ones.
-- The converted test files and the conversion rules (the spec of the future
-  YAML-to-TOML translator) are in `CPP/test/resources/ocp/` and its
-  `CONVERSION.md`.
+- The test files, converted by hand from the Python YAML files (weights from
+  agimus-demos), are in `CPP/test/resources/ocp/`. No YAML-to-TOML
+  translator is planned.
 
 ## Building the horizon from the templates
 
