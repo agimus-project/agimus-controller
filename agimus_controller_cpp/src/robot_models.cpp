@@ -137,10 +137,9 @@ void convert_to_capsules(pinocchio::GeometryModel& collision_model,
       capsule_names.push_back(name);
       pinocchio::GeometryObject capsule(
           name, object.parentJoint, object.parentFrame, object.placement,
-          // Bug A17 (ledger), kept for parity until ruled: the second
-          // argument is the full length, so this halves the cylinder.
+          // A17 (B20): coal::Capsule takes the full length of its cylinder.
           std::make_shared<coal::Capsule>(cylinder->radius,
-                                          cylinder->halfLength));
+                                          2 * cylinder->halfLength));
       capsule.meshColor = color;
       collision_model.addGeometryObject(capsule);
       collision_model.removeGeometryObject(object.name);

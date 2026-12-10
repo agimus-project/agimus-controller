@@ -1,7 +1,7 @@
 [meta]
 set = "warm_start_shift"
 python_under_test = "agimus_controller.warm_start_shift_previous_solution.WarmStartShiftPreviousSolution.generate"
-agimus_controller_commit = "1ef2f86b9e04bf4b40eba9f3cc111da4d78fe3e1"
+agimus_controller_commit = "5f6f0f931f55cda857dc1e23a98b9b87435866f7"
 pinocchio = "4.1.0"
 crocoddyl = "3.2.1"
 mim_solvers = "0.3.0"
@@ -12,7 +12,7 @@ generator = "agimus_controller_cpp/test/python_data/generate.py"
 notes = [
     "Python generate ignores the reference; the test passes []. Any horizon may be given to the C++ generate.",
     "Previous solution = crocoddyl rollout of inputs.previous_us from x = 0 through OCPCrocoGoalReaching's running models; ricatti_gains empty in Python (size them as zeros in C++).",
-    "Pending audit A13 (B18 proposed): the terminal state xs[N] is never shifted when its step > dt; outputs.xs[N] equals previous_xs[N]. If B18 is accepted, C++ differs at xs[N] only.",
+    "A13 (merged upstream): the terminal state xs[N] is always extrapolated by one dt with us[N-1] after the shift loop.",
     "The shift integrator is Euler over free forward dynamics with armature, step dt = timesteps[0].",
 ]
 
@@ -266,20 +266,20 @@ xs = [
         3.40471427322895,
     ],
     [
-        0.10767972543808488,
-        1.3139214278241798,
-        0.12756345197122365,
-        2.710304465903471,
-        0.7887487821105653,
-        -0.4675604521983967,
-        1.2472679111090894,
-        0.38227100334113406,
-        4.818896655606867,
-        0.22667591251395552,
-        9.928933610292386,
-        3.036988067127183,
-        -1.1994239858117988,
-        4.5677505732507715,
+        0.14906760826514348,
+        2.060426442617132,
+        0.1632432022629151,
+        3.9893805133519447,
+        1.1731119799692535,
+        -0.540703846754164,
+        1.8158439579352468,
+        0.4138788282705859,
+        7.465050147929522,
+        0.3567975029169146,
+        12.790760474484737,
+        3.8436319785868815,
+        -0.7314339455576742,
+        5.685760468261574,
     ],
 ]
 us = [

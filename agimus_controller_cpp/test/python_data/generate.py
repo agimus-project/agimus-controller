@@ -403,9 +403,8 @@ def write_warm_start_shift() -> None:
                     "Previous solution = crocoddyl rollout of inputs.previous_us from x = 0 "
                     "through OCPCrocoGoalReaching's running models; ricatti_gains empty "
                     "in Python (size them as zeros in C++).",
-                    "Pending audit A13 (B18 proposed): the terminal state xs[N] is never "
-                    "shifted when its step > dt; outputs.xs[N] equals previous_xs[N]. "
-                    "If B18 is accepted, C++ differs at xs[N] only.",
+                    "A13 (merged upstream): the terminal state xs[N] is always "
+                    "extrapolated by one dt with us[N-1] after the shift loop.",
                     "The shift integrator is Euler over free forward dynamics with "
                     "armature, step dt = timesteps[0].",
                 ],
@@ -831,12 +830,14 @@ def write_mpc_goal_reaching() -> None:
                     "advanced with MPC.integrate(state, u0), u0 = us[0] of the solution "
                     "(the feedback term is 0 since the state is x0): Euler step of "
                     "ocp.problem.runningModels[0] (step timesteps[0] = dt) on [q, v].",
-                    "B1: Python's MPC.integrate adds int(dt * 1e-9) = 0 to time_ns, so "
-                    "ticks.time_ns stays 0. C++ adds dt (10 ms). Time does not influence "
-                    "the solve (MPC.run ignores current_time_ns, audit A3).",
+                    "B1, fixed upstream (#394): MPC.integrate advances time_ns by "
+                    "timesteps[0] (10 ms), as C++. MPC.run then plays the reference back "
+                    "by wall time from tick 1 (time_ns > 0); one reference point per "
+                    "tick here, so it picks the same horizon as C++'s one slot per run.",
                     "A12 does not apply: timesteps[0] == dt (the shift warm start requires "
                     "it).",
-                    "A13 does not apply: every factor is 1.",
+                    "A13 (terminal state always extrapolated by one dt) applies to the shift "
+                    "warm start inside the loop.",
                     "Aliasing fix in the script: MPC.integrate returns views of "
                     "runningDatas[0].xnext; q and v are copied right after integrate, "
                     "otherwise the next solve would overwrite the state before it is "

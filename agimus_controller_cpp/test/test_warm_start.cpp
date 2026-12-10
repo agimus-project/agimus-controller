@@ -445,11 +445,11 @@ TEST_CASE("WarmStartShiftPreviousSolution: keeps its own copy") {
   auto xs = zeros(4, model.nq + model.nv);
   auto us = zeros(3, model.nv);
   REQUIRE(ws.generate(state, {}, x0, xs, us) == Status::kOk);
-  // All steps equal dt: a plain shift, terminal state unchanged.
+  // All steps equal dt: a plain shift, terminal state advanced by one dt.
   CHECK(xs[0] == saved.states[1]);
   CHECK(xs[1] == saved.states[2]);
   CHECK(xs[2] == saved.states[3]);
-  CHECK(xs[3] == saved.states[3]);
+  CHECK(xs[3] == step(0.1, saved.states[3], saved.feed_forward_terms[2]));
   CHECK(us[2] == saved.feed_forward_terms[2]);
   CHECK(us[1] == saved.feed_forward_terms[2]);
   CHECK(us[0] == saved.feed_forward_terms[1]);
@@ -504,14 +504,13 @@ TEST_CASE("WarmStartShiftPreviousSolution.generate: warm_start_shift.toml") {
   auto us = zeros(n, model.nv);
   REQUIRE(ws.generate(g.state, {}, x0, xs, us) == Status::kOk);
 
-  // Python records A13: it never shifts xs[N], so that one is compared in
-  // the A13 test below.
   double worst = max_diff(x0, g.want_x0);
   for (std::size_t i = 0; i < n; ++i) {
     worst = std::max(worst, max_diff(xs[i], g.want_xs[i]));
     worst = std::max(worst, max_diff(us[i], g.want_us[i]));
   }
-  MESSAGE("warm_start_shift.toml max abs error (all but xs[N]): " << worst);
+  worst = std::max(worst, max_diff(xs[n], g.want_xs[n]));
+  MESSAGE("warm_start_shift.toml max abs error: " << worst);
   CHECK(worst < 1e-10);
 }
 
@@ -520,7 +519,6 @@ TEST_CASE("WarmStartShiftPreviousSolution.generate: A13, terminal state") {
   const auto& model = panda().robot_model();
   const Eigen::Index nx = model.nq + model.nv;
   const std::size_t n = g.params.timesteps.size();
-  REQUIRE(g.params.timesteps.back() > g.params.dt);
 
   WarmStartShiftPreviousSolution ws(panda(), g.params);
   ws.update_previous_solution(g.prev);
@@ -529,18 +527,15 @@ TEST_CASE("WarmStartShiftPreviousSolution.generate: A13, terminal state") {
   auto us = zeros(n, model.nv);
   REQUIRE(ws.generate(g.state, {}, x0, xs, us) == Status::kOk);
 
-  // Python leaves the terminal state where it was.
-  CHECK(max_diff(g.want_xs[n], g.prev.states[n]) == 0.0);
-  // C++ advances it by one dt with the last control.
+  // The terminal state is advanced by one dt with the last control.
   const Eigen::VectorXd expected =
       step(g.params.dt, g.prev.states[n], g.prev.feed_forward_terms[n - 1]);
-  MESSAGE("A13: |xs[N] C++ - Python| = " << max_diff(xs[n], g.want_xs[n]));
   CHECK(max_diff(xs[n], expected) < 1e-10);
-  CHECK(max_diff(xs[n], g.want_xs[n]) > 1e-6);
+  CHECK(max_diff(xs[n], g.prev.states[n]) > 1e-6);
 }
 
-TEST_CASE("WarmStartShiftPreviousSolution.generate: A13, long last step only") {
-  // Steps 0.1, 0.2, 0.1: the last step is dt, so xs[N] is not integrated.
+TEST_CASE("WarmStartShiftPreviousSolution.generate: A13, last step is dt") {
+  // Steps 0.1, 0.2, 0.1: xs[N] is advanced even when the last step is dt.
   auto params = make_shift_params(0.1, {1, 2, 1}, {1, 1, 1});
   const auto& model = panda().robot_model();
   WarmStartShiftPreviousSolution ws(panda(), params);
@@ -551,7 +546,7 @@ TEST_CASE("WarmStartShiftPreviousSolution.generate: A13, long last step only") {
   auto xs = zeros(4, model.nq + model.nv);
   auto us = zeros(3, model.nv);
   REQUIRE(ws.generate(state, {}, x0, xs, us) == Status::kOk);
-  CHECK(xs[3] == prev.states[3]);
+  CHECK(xs[3] == step(0.1, prev.states[3], prev.feed_forward_terms[2]));
   // The long middle step advances by one dt and keeps its control.
   CHECK(xs[1] == step(0.1, prev.states[1], prev.feed_forward_terms[1]));
   CHECK(us[1] == prev.feed_forward_terms[1]);
