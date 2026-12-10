@@ -1,7 +1,7 @@
 [meta]
 set = "ocp_croco_base"
 python_under_test = "agimus_controller.ocp_base_croco.OCPBaseCroco (TestSimpleOCPCroco of test_ocp_croco_base.py)"
-agimus_controller_commit = "151979341905187b726b8c413fcecd796944ac0f"
+agimus_controller_commit = "5f6f0f931f55cda857dc1e23a98b9b87435866f7"
 pinocchio = "4.1.0"
 crocoddyl = "3.2.1"
 mim_solvers = "0.3.0"

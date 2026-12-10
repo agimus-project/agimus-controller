@@ -830,9 +830,10 @@ def write_mpc_goal_reaching() -> None:
                     "advanced with MPC.integrate(state, u0), u0 = us[0] of the solution "
                     "(the feedback term is 0 since the state is x0): Euler step of "
                     "ocp.problem.runningModels[0] (step timesteps[0] = dt) on [q, v].",
-                    "B1: Python's MPC.integrate adds int(dt * 1e-9) = 0 to time_ns, so "
-                    "ticks.time_ns stays 0. C++ adds dt (10 ms). Time does not influence "
-                    "the solve (MPC.run ignores current_time_ns, audit A3).",
+                    "B1, fixed upstream (#394): MPC.integrate advances time_ns by "
+                    "timesteps[0] (10 ms), as C++. MPC.run then plays the reference back "
+                    "by wall time from tick 1 (time_ns > 0); one reference point per "
+                    "tick here, so it picks the same horizon as C++'s one slot per run.",
                     "A12 does not apply: timesteps[0] == dt (the shift warm start requires "
                     "it).",
                     "A13 (terminal state always extrapolated by one dt) applies to the shift "

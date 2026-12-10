@@ -272,8 +272,8 @@ TEST_CASE("Mpc: mpc_goal_reaching.toml, 20 ticks of closed loop") {
     REQUIRE(m.mpc->integrate(state, u0) == Status::kOk);
     d_next = std::max(
         {d_next, max_abs(state.q, t.q_next), max_abs(state.v, t.v_next)});
-    // B1: Python's time stays at t.time (0); C++ advances by one step.
-    CHECK(state.time == t.time + static_cast<int>(k + 1) * step);
+    // B1, fixed upstream (#394): both advance the time by one step.
+    CHECK(state.time == t.time + step);
   }
   MESSAGE("mpc_goal_reaching.toml max |C++ - Python|: startup "
           << d_startup << ", state " << d_state << ", u0 " << d_u0 << ", K0 "

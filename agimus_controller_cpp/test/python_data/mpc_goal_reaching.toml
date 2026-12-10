@@ -1,7 +1,7 @@
 [meta]
 set = "mpc_goal_reaching"
 python_under_test = "agimus_controller.mpc.MPC.run with OCPCrocoGoalReaching and WarmStartShiftPreviousSolution"
-agimus_controller_commit = "151979341905187b726b8c413fcecd796944ac0f"
+agimus_controller_commit = "5f6f0f931f55cda857dc1e23a98b9b87435866f7"
 pinocchio = "4.1.0"
 crocoddyl = "3.2.1"
 mim_solvers = "0.3.0"
@@ -13,7 +13,7 @@ notes = [
     "No B1/B2 fix applied: the loop runs without them. The buffer holds n_ticks + n_controls points from the start, so the Python size check (B2) never fails, and factors = [1] makes it agree with horizon().",
     "Start-up (setup, before tick 0) mirrors the ROS node: set the references of the first horizon, WarmStartReference.generate from the initial state (a = 0), OCPBaseCroco.solve with use_iteration_limits_and_timeout=False (max 1000 iterations), then WarmStartShiftPreviousSolution.update_previous_solution. No clear_past.",
     "Each tick: MPC.run(state) (references, shift warm start, solve with solver_iters, update_previous_solution, clear_past); then the state is advanced with MPC.integrate(state, u0), u0 = us[0] of the solution (the feedback term is 0 since the state is x0): Euler step of ocp.problem.runningModels[0] (step timesteps[0] = dt) on [q, v].",
-    "B1: Python's MPC.integrate adds int(dt * 1e-9) = 0 to time_ns, so ticks.time_ns stays 0. C++ adds dt (10 ms). Time does not influence the solve (MPC.run ignores current_time_ns, audit A3).",
+    "B1, fixed upstream (#394): MPC.integrate advances time_ns by timesteps[0] (10 ms), as C++. MPC.run then plays the reference back by wall time from tick 1 (time_ns > 0); one reference point per tick here, so it picks the same horizon as C++'s one slot per run.",
     "A12 does not apply: timesteps[0] == dt (the shift warm start requires it).",
     "A13 (terminal state always extrapolated by one dt) applies to the shift warm start inside the loop.",
     "Aliasing fix in the script: MPC.integrate returns views of runningDatas[0].xnext; q and v are copied right after integrate, otherwise the next solve would overwrite the state before it is integrated.",
@@ -1040,25 +1040,25 @@ us = [
 [ticks]
 time_ns = [
     0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
+    10000000,
+    20000000,
+    30000000,
+    40000000,
+    50000000,
+    60000000,
+    70000000,
+    80000000,
+    90000000,
+    100000000,
+    110000000,
+    120000000,
+    130000000,
+    140000000,
+    150000000,
+    160000000,
+    170000000,
+    180000000,
+    190000000,
 ]
 q = [
     [
