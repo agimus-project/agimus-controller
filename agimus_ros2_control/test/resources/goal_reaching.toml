@@ -1,5 +1,5 @@
 # Hand conversion of agimus_controller/agimus_controller/ocp/ocp_goal_reaching.yaml.
-# See CONVERSION.md. Frame "universe" is Python's `id: 0`: a placeholder that
+# Frame "universe" is Python's `id: 0`: a placeholder that
 # update_frame_from_trajectory replaces by the trajectory point's end effector.
 
 format = 1
