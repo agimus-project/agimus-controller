@@ -1,0 +1,53 @@
+# Visual-servoing OCP, with the weights of agimus-demos demo 04
+# (agimus_demo_04_visual_servoing/config/ocp_definition_file.yaml, main at
+# 5586a0e; its collision cost is left out): regularisation costs plus, in the
+# running model only, one placement cost on the camera or end-effector frame
+# whose reference is world_T_object (from the vision input) times the
+# trajectory's object_T_frame (end effector "<frame>_vs").
+# "universe" has parent joint 0 and an identity placement, as the world frame
+# must.
+
+format = 1
+
+[agimus]
+running_model = "running"
+terminal_model = "terminal"
+
+[agimus.running]
+update = ["control_reg", "state_reg"]
+visual_servoing = [
+  {cost = "visual_servoing", world_frame = "universe", object_frame = "object"}
+]
+
+[agimus.terminal]
+update = ["state_reg"]
+
+[models.running]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.running.costs.control_reg]
+weight = 1.0
+residual = {type = "control"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.state_reg]
+weight = 1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.visual_servoing]
+weight = 4.0
+residual = {type = "frame_placement", frame = "panda_hand_tcp"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.terminal.costs.state_reg]
+weight = 1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}

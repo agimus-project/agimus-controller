@@ -1,0 +1,41 @@
+# Hand conversion of agimus_controller_examples/.../panda_pick_and_place/config/
+# ocp_definition_file.yaml. Regularisation only: the end-effector motion comes
+# from the state reference.
+
+format = 1
+
+[agimus]
+running_model = "running"
+terminal_model = "terminal"
+
+[agimus.running]
+update = ["control_reg", "state_reg"]
+
+[agimus.terminal]
+update = ["state_reg"]
+
+[models.running]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.running.costs.control_reg]
+weight = 1.0
+active = true
+residual = {type = "control"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.state_reg]
+weight = 1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.terminal.costs.state_reg]
+weight = 0.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
