@@ -32,6 +32,13 @@ jobs:
       # (or from source on humble) until it exists.
       # openmp (force_feedback_mpc) has no rosdep key; gcc ships it.
       ROSDEP_SKIP_KEYS: libtomlplusplus-dev openmp
+      # osqp (pip only, no rosdep key or deb) for mim_solvers' configure
+      # probe. Its other deps from apt, so pip does not replace the numpy
+      # and scipy the ROS packages are built against.
+      BEFORE_BUILD_UPSTREAM_WORKSPACE: >-
+        apt-get install -y -qq python3-pip python3-scipy python3-jinja2
+        python3-joblib &&
+        PIP_BREAK_SYSTEM_PACKAGES=1 pip3 install -q osqp
       UPSTREAM_WORKSPACE: |
         github:agimus-project/agimus-msgs#main
         github:agimus-project/agimus-franka-description#main
