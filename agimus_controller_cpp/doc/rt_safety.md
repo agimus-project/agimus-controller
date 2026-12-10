@@ -250,7 +250,7 @@ allocation count is still printed; remove the marker when the patch lands.
 
 | Test | Library and site | Trigger | Proposed patch |
 |---|---|---|---|
-| `RtOcp.solve: ...` (2 tests, T4.2) | crocoddyl `ResidualModelState::calcCostDiff` (`multibody/residuals/state.hxx:114-121`) | every call: `RxBlock^T * diag * RxBlock` on dynamic blocks makes a temporary per joint | `lazyProduct`, or a buffer in the data |
+| `RtOcp.solve: ...` (2 tests, T4.2) | crocoddyl `ResidualModelState::calcCostDiff` (`multibody/residuals/state.hxx:114-121`) | every call: `RxBlock^T * diag * RxBlock` on dynamic blocks makes a temporary per joint | loco-3d/crocoddyl#1553. Until a release has it, the OCPs built from TOML use `RtResidualModelState` (stack part 24, `rt_residual_state.hpp`), which has the fix: 54 allocations per `calcDiff` on a humanoid before, 0 after. The hand-built test OCPs still use crocoddyl's residual. |
 | same | mim_solvers `SolverCSQP::forwardPass` | every call: `crocoddyl::Stopwatch::watcher(std::string)` builds strings even with the profiler off | guard with `profiler_status()` or static names |
 | same | libgomp `gomp_new_team` | every OpenMP parallel region, even with 1 thread (crocoddyl `ShootingProblem::calc/calcDiff`, mim_solvers `update_lagrangian_parameters`, `tryStep`) | a serial loop when `nthreads == 1` |
 | same | mim_solvers `SolverCSQP::tryStep` | every call: an Eigen `resize` | allocate at construction |

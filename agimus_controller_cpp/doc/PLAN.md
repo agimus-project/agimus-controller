@@ -440,6 +440,22 @@ functions in `CPP/src/toml_types/`, tested with doctest. See
 - **T9.5 (H) Final review.** A whole-branch review with the `code-review`
   skill. Every finding is fixed or recorded in the ledger as accepted.
 
+### P11 ros2_control controller
+
+The package `agimus_ros2_control` ([ros2_control.md](ros2_control.md)):
+its tasks are in [ros2_control_plan.md](ros2_control_plan.md), stack part 21.
+Built (2026-12-06): the decisions taken while building, with their ruling
+numbers, are in ros2_control.md; the example configuration and the README are
+`agimus_ros2_control/config/agimus_controller.yaml` and
+`agimus_ros2_control/README.md` in the code repository; the ledger entry is
+[P11 ros2_control](ledger.md).
+
+### P12 Cascaded MPC
+
+A short-horizon MPC (2-3 nodes at the control period) in place of LFC, fed by
+this MPC: design, first timings and the rulings it needs (C1-C5) in
+[cascade.md](cascade.md).
+
 ### P10 Optimization
 
 Every task here starts from a profile and ends with before/after benchmark

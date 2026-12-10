@@ -725,3 +725,117 @@ Consequences for the port:
      frame name, and may return `kBufferFull`: malformed input, an error
      status, no corruption.
 - Not reviewed: the Python package, the golden generator, most test files.
+
+## P10 preparation (stack part 20)
+- Part 19 pushed, PR #383.
+- User ruling (2026-12-01): pin the versions P10 measures, ahead of
+  gepetto/nix: mim_solvers devel 459b22e (the user's CSQP real-time and
+  symmetric Riccati work) and force_feedback_mpc v1.0.2 (563b179), as flake
+  inputs with flakoboros `overrideAttrs`; the Python packages follow. Back
+  to gepetto/nix once it has them. Golden files regenerated: outputs move by
+  at most 1.6e-9 (a Riccati gain, the symmetric products), no iteration
+  count changes. 244/244.
+- Benchmark session planned with the user (laptop, idle, early morning):
+  `agimus_controller_cpp/benchmark/run_session.sh` (sudo: performance
+  governor, `chrt -f 99`, pinned to CPU 3, perf profiles per OCP for T10.1,
+  rolling against plain for T10.2).
+- Solve allocations on the pinned stack (RT-check build, 5 solves, N = 20;
+  before -> after): hand-built goal reaching 17,380 -> 12,590 (-28 %);
+  demo 08 collision 36,850 -> 15,370 (-58 %); force feedback 53,120 ->
+  40,910 (-23 %); TOML visual servoing 8,780 (no earlier count);
+  `resizeData()` after a rotation 121 (unchanged). The crocoddyl part
+  (`ResidualModelState::calcCostDiff`, single-thread OpenMP regions) is
+  loco-3d/crocoddyl#1553, opened without a local build (user request).
+
+## T5.4 crocoddyl-toml downstream types, and the package's finish (CT/ PR #2)
+- PR #1 merged (2026-12-02) and v0.0.1 tagged on main (a97b7bd), but that
+  tag fails its own version test (expects 0.0.0) and has no builders:
+  nothing packages it.
+- The rebase of `topic/builders` onto main dropped parts of the merge
+  1da902e (the FAMILY guard, the v2 test macros, the source list);
+  restored in 9a7346d (user's commit).
+- T5.4 (ce2b541): `tests/downstream/` adds the residual `com_position`
+  through `crocoddyl_toml_add_types`; the test loads and builds a file
+  using it, registering it twice throws, and the generated editor schema
+  knows the new and the built-in types (taplo checks the file).
+  `CROCODDYL_TOML_SCHEMA_DIR` moved above the tests for that.
+- A runnable example (`examples/goal_reaching.{toml,cpp}`, panda reaching
+  a point with FDDP, also a test) and a quickstart README (nix and ROS 2,
+  file format, every built-in type, editor schema, adding a type).
+  14/14 in `nix build`.
+- Maintainers (user, 2026-12-02): package.xml Guilhem Saurel and Maximilien
+  Naveau; package.nix nim65s only (e3677ea, 94b2264).
+- gepetto/nix: branch `topic/mnaveau/add-crocoddyl-toml` (a7fb10c, local
+  clone `upstream_patches/gepetto-nix/repo`), recipe as force-feedback-mpc,
+  14/14 against PR #2's head. User ruling: wait for PR #2's merge and a
+  v0.0.2 tag, then set the hash and open the PR.
+- CI on PR #2 did not run for ce2b541 and 94b2264: GitHub Actions outage
+  (2026-12-02); 9a7346d passed both workflows.
+
+## P11 ros2_control built (stack part 21), 2026-12-06
+- `agimus_ros2_control` done (Tasks 1-12, rulings R1-R19 in the plan's
+  decision ledger, kept in the code repository). The design changes are edited
+  into ros2_control.md, each with its ruling number: chainable on Humble (R1,
+  R14, R15), R10-R13, R16, R17, and the chained mode (R19, LFC fork branches).
+- Gates: `ros-jazzy-agimus-ros2-control` and `ros-humble-agimus-ros2-control`
+  build and pass their tests in nix. The example configuration is configured
+  by a unit test.
+- Known limits: LFC's `chained_control` is on a fork branch with no upstream
+  pull request; LFC applies no staleness limit to a held chained control; a
+  soft-contact OCP is unsupported in chained mode; the solver thread has no
+  priority parameter; the drain deviation (R11) fixes a Python off-by-one, to
+  report upstream.
+- R20 (fix round 1): configure returns ERROR unless `update_rate` equals
+  `round(1 / ocp.dt)`, in both modes: `Mpc::run` drops one reference point
+  per solve, and `update` triggers a solve whenever the solver is idle. The
+  solver thread runs at realtime_tools' default, 50 under `SCHED_FIFO` (a
+  warning and normal priority without rt permissions).
+- On the robot, by hand, with the user: LFC and this controller in one
+  controller manager; the overrun statistics must show that LFC never misses a
+  cycle because of the MPC. Not done.
+
+## P11 final review fix wave (stack part 21), 2026-12-06
+- Final whole-branch review: 0 Critical, 5 Important (I1-I5). Rulings
+  R21-R26 (plan's decision ledger) and the fixes, in ros2_control.md:
+  - R21 replaces R20: `update` runs at the controller manager's rate, reads
+    and filters the state every cycle (LFC's filter rate), and starts a solve
+    on an `ocp.dt` schedule (late solves counted, the schedule resynced). In
+    chained mode the result reaches LFC in the first cycle after its solve.
+    Configure rejects only a non-zero `update_rate` below `1 / ocp.dt`;
+    Humble cannot see a manager slower than that (it sets the rate after
+    configure).
+  - R22: `on_deactivate` no longer joins the solver thread (Humble switches in
+    the real-time loop); an atomic `active` stops publishing; `on_cleanup`
+    and the destructor join.
+  - R23: `solver_thread_priority`, read-only, default 40 (below the manager's
+    50).
+  - R24: kilted and rolling unverified. Their dry runs listed no heavy
+    build, but gepetto.cachix misses NARs it advertises, so the kilted build
+    fell back to rebuilding the ROS core locally; stopped. CI matrix
+    unchanged.
+  - R25: chained mode does not start with the Python trajectory publishers
+    (no `sensor` from LFC); documented, not fixed.
+  - R26: R12's rationale corrected (ERROR goes through `on_error` to
+    unconfigured); R14 stated as an operating rule; a remapped
+    `/robot_description` is ignored (R8).
+- Also: a `constant_delay` test, a `catch (...)` in the solver cycle
+  (counted), `on_cleanup` resets the LFC names and the state reader.
+- 2 GB per translation unit: agimus_controller.cpp peaks at about 3.6 GiB
+  (Jazzy, g++ 15.3, -O3), above the rule. Fixed below.
+
+## ros2_control compile memory and soft contact in chained mode (stack part 21), 2026-12-07
+- The library is split by dependency, so no translation unit includes both
+  the solver headers and the ROS headers: `mpc_core.cpp` (the solver side,
+  behind `MpcCore`), `inputs.cpp` (subscriptions, tf2),
+  `agimus_controller_configure.cpp` (`on_configure`) and
+  `agimus_controller.cpp` (the real-time path). Peaks (Jazzy, -O3): at most
+  1.83 GiB (`mpc_core.cpp`), was 3.64 GiB.
+- The tests are split the same way: one file per test group, the rigs in
+  `controller_rig.cpp` and `chain_rig.cpp`, the solver headers only in
+  `reference_mpc.cpp` (the reference MPC behind a pimpl) and
+  `controller_access.cpp`. Peaks: at most 1.98 GiB (`test_debug_topics.cpp`,
+  four typed subscriptions), was 2.85 GiB. That file,
+  `controller_access.cpp` (1.93 GiB) and `reference_mpc.cpp` (1.88 GiB) sit
+  slightly above 2 GB (decimal); the user accepted reaching the limit.
+- A soft-contact OCP with `lfc_chained` now fails at configure with a clear
+  message instead of at the switch (`ChainedRejectsSoftContact`).
