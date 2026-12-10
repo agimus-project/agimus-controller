@@ -6,11 +6,9 @@ on:
   pull_request:
 jobs:
   build:
-    # Skipped on the C++ port stack (cpp-port/stack/*): its rosdep keys are
-    # still pending upstream; the stack's final cleanup removes this line.
     # Skipped on the humble-devel sync (sync/*, replay/*): industrial_ci's
     # ubuntu:jammy image fails apt-get (404) before building.
-    if: ${{ !startsWith(github.head_ref, 'cpp-port/stack/') && !startsWith(github.head_ref, 'sync/') && !startsWith(github.head_ref, 'replay/') }}
+    if: ${{ !startsWith(github.head_ref, 'sync/') && !startsWith(github.head_ref, 'replay/') }}
     strategy:
       # Report every distribution, not only the first failure.
       fail-fast: false
@@ -32,12 +30,14 @@ jobs:
     env:
       # rosdep key proposed to ros/rosdistro; installed through ADDITIONAL_DEBS
       # (or from source on humble) until it exists.
-      ROSDEP_SKIP_KEYS: libtomlplusplus-dev
+      # openmp (force_feedback_mpc) has no rosdep key; gcc ships it.
+      ROSDEP_SKIP_KEYS: libtomlplusplus-dev openmp
       UPSTREAM_WORKSPACE: |
         github:agimus-project/agimus-msgs#main
         github:agimus-project/agimus-franka-description#main
         github:agimus-project/colmpc#main
         github:gepetto/example-robot-data#devel
+        github:machines-in-motion/force_feedback_mpc#main
         github:machines-in-motion/mim_solvers#devel
     runs-on: ubuntu-latest
     steps:
@@ -45,8 +45,8 @@ jobs:
       - uses: 'ros-industrial/industrial_ci@125164b9f1883cdf1858897a7146d1bebf2be5c6'
         env: ${{ matrix.env }}
   check:
-    # Skipped with build on the C++ port stack (see build.if).
-    if: ${{ always() && !startsWith(github.head_ref, 'cpp-port/stack/') && !startsWith(github.head_ref, 'sync/') && !startsWith(github.head_ref, 'replay/') }}
+    # Skipped with build (see build.if).
+    if: ${{ always() && !startsWith(github.head_ref, 'sync/') && !startsWith(github.head_ref, 'replay/') }}
     name: check-ros-ci
     runs-on: ubuntu-latest
     needs:
