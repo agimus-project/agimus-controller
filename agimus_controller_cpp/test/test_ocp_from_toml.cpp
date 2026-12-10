@@ -385,13 +385,12 @@ TEST_CASE("build_models_from_toml: visual_servoing.toml") {
   const OcpParams params = uneven_params();
   OcpModels models = build_models_from_toml(
       load_ocp_file(resource("visual_servoing.toml")), panda(), params);
-  // One input for the running and terminal entries of the same pair.
+  // One input for the pair, used by the running nodes only (as demo 04).
   REQUIRE(models.input_transforms.size() == 1);
   CHECK(models.input_transforms[0].parent == FrameName("universe"));
   CHECK(models.input_transforms[0].child == FrameName("object"));
   for (const NodeUpdater* node :
-       {&models.running_updaters[0], &models.running_updaters[4],
-        &models.terminal_updater}) {
+       {&models.running_updaters[0], &models.running_updaters[4]}) {
     const CostUpdater& vs = node->costs.back();
     CHECK(vs.rule == UpdateRule::kVisualServoing);
     CHECK(vs.item->name == "visual_servoing");
@@ -403,6 +402,8 @@ TEST_CASE("build_models_from_toml: visual_servoing.toml") {
             {UpdateRule::kControl, "control_reg", false},
             {UpdateRule::kState, "state_reg", false},
             {UpdateRule::kVisualServoing, "visual_servoing", false}});
+  CHECK(rules(models.terminal_updater) ==
+        std::vector<Rule>{{UpdateRule::kState, "state_reg", false}});
   CHECK(models.reference_costs ==
         Names{"control_reg", "state_reg", "visual_servoing"});
 
