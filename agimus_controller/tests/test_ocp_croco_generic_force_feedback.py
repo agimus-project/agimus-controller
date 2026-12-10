@@ -26,22 +26,37 @@ class FakeIAM:
 
 
 class TestIAMSoftContactAugmentedForceBounds(unittest.TestCase):
-    def _build(self, **bounds):
+    def _model(self, **bounds):
         differential = types.SimpleNamespace(
             enabled_directions=(True, True, True),
+            frame_id="ee",
             build=lambda data: types.SimpleNamespace(constraints=None),
+            update=lambda data, obj, pt: None,
         )
-        model = IAMSoftContactAugmented(differential=differential, **bounds)
+        return IAMSoftContactAugmented(differential=differential, **bounds)
+
+    def _build(self, **bounds):
         with mock.patch.object(
             force_feedback_mpc, "IAMSoftContactAugmented", FakeIAM, create=True
         ):
-            return model.build(None)
+            return self._model(**bounds).build(None)
 
     def test_bounds_are_applied_without_dam_constraints(self):
         iam = self._build(force_lb=[-1.0, -2.0, 0.0], force_ub=[1.0, 2.0, 30.0])
-        self.assertTrue(iam.with_force_constraint)
+        # Wired at build, but off until update() sees a node in contact.
+        self.assertFalse(iam.with_force_constraint)
         np.testing.assert_array_equal(iam.force_lb, [-1.0, -2.0, 0.0])
         np.testing.assert_array_equal(iam.force_ub, [1.0, 2.0, 30.0])
+
+    def test_force_constraint_follows_the_contact_of_the_node(self):
+        model = self._model(force_lb=[-1.0, -2.0, 0.0], force_ub=[1.0, 2.0, 30.0])
+        iam = types.SimpleNamespace(differential=None, with_force_constraint=False)
+        for w_force, in_contact in ((np.ones(6), True), (np.zeros(6), False)):
+            pt = types.SimpleNamespace(
+                weights=types.SimpleNamespace(w_forces={"ee": w_force})
+            )
+            model.update(None, iam, pt)
+            self.assertEqual(iam.with_force_constraint, in_contact)
 
     def test_no_bounds_leaves_force_constraint_off(self):
         iam = self._build()

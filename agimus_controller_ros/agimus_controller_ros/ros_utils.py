@@ -198,6 +198,7 @@ def mpc_msg_to_weighted_traj_point(
         w_robot_acceleration=np.array(msg.w_qddot, dtype=np.float64),
         w_robot_effort=np.array(msg.w_robot_effort, dtype=np.float64),
         w_collision_avoidance=msg.w_collision_avoidance,
+        w_nullspace_pos=msg.w_nullspace_pos,
         w_end_effector_poses={data.frame_id: data.w_pose for data in msg.ee_inputs},
         w_end_effector_velocities={
             data.frame_id: data.w_twist for data in msg.ee_inputs
@@ -273,6 +274,7 @@ def weighted_traj_point_to_mpc_msg(w_traj_point: WeightedTrajectoryPoint) -> Mpc
     )
 
     w_col = w_traj_point.weights.w_collision_avoidance
+    w_nsp = w_traj_point.weights.w_nullspace_pos
 
     return MpcInput(
         id=w_traj_point.point.id,
@@ -287,6 +289,7 @@ def weighted_traj_point_to_mpc_msg(w_traj_point: WeightedTrajectoryPoint) -> Mpc
         w_qddot=list(w_traj_point.weights.w_robot_acceleration),
         w_robot_effort=list(w_traj_point.weights.w_robot_effort),
         w_collision_avoidance=w_col if w_col is not None else 0.0,
+        w_nullspace_pos=w_nsp if w_nsp is not None else 0.0,
         # End Effectors
         ee_inputs=[_generate_mpc_ee_input(frame_id) for frame_id in frame_ids],
     )
@@ -349,24 +352,45 @@ def sensor_ff_to_planar_state(
 
 
 def get_params_from_node(
-    requester_node: Node, target_node_name: str, target_params_name: list[str]
+    requester_node: Node,
+    target_node_name: str,
+    target_params_name: list[str],
+    request_timeout_sec: float = 2.0,
 ) -> list[ParameterValue]:
-    """Returns parameters from a node"""
+    """Returns parameters from a node.
+
+    A request that is not answered within `request_timeout_sec` is dropped and
+    sent again. A single request can be lost forever, e.g. when it is sent to a
+    node that was just unloaded (a controller from a previous run still listed
+    by the DDS discovery) or to a server whose reader is not matched yet.
+    """
     service_name = f"/{target_node_name}/get_parameters"
     param_client = requester_node.create_client(GetParameters, service_name)
-    while not param_client.wait_for_service(timeout_sec=1.0):
-        requester_node.get_logger().info(
-            f"Service {service_name} not available, waiting again..."
-        )
     request = GetParameters.Request()
     request.names = target_params_name
 
-    future = param_client.call_async(request)
-    while not future.done():
-        rclpy.spin_until_future_complete(requester_node, future, timeout_sec=1.0)
-        requester_node.get_logger().info(
-            f"Waiting for reply from service {service_name}..."
-        )
+    try:
+        while True:
+            while not param_client.wait_for_service(timeout_sec=1.0):
+                requester_node.get_logger().info(
+                    f"Service {service_name} not available, waiting again..."
+                )
+
+            future = param_client.call_async(request)
+            rclpy.spin_until_future_complete(
+                requester_node, future, timeout_sec=request_timeout_sec
+            )
+            if future.done():
+                break
+
+            param_client.remove_pending_request(future)
+            future.cancel()
+            requester_node.get_logger().info(
+                f"No reply from service {service_name} after "
+                f"{request_timeout_sec:.1f} s, sending the request again..."
+            )
+    finally:
+        requester_node.destroy_client(param_client)
 
     if future.result() is not None:
         # Ideally, values should be wrapped in rclpy.Parameter

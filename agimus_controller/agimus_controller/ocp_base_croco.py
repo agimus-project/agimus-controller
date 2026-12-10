@@ -193,6 +193,13 @@ class OCPBaseCroco(OCPBase):
         return data.xnext.copy()
 
     @property
+    def last_kkt(self) -> float | None:
+        """KKT norm of the last solve, None before the first solve."""
+        if self._solver is None or self._ocp_results is None:
+            return None
+        return float(self._solver.KKT)
+
+    @property
     def ocp_results(self) -> OCPResults:
         """Output data structure of the OCP.
 

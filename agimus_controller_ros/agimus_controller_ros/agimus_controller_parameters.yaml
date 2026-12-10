@@ -76,12 +76,57 @@ agimus_controller_params:
     description: "MPC command-delay compensation (Subburaman & Stasse, 'Delay Robust MPC for Whole-Body Torque Control of Humanoids', Humanoids 2024): publish the OCP's own predicted knot k instead of knot 0, so the control matches the time it will actually act (~k*dt in the future). The solve still starts from the real measurement x_real -- only the *published* knot changes -- so this does NOT close the unstable re-solve-from-prediction loop that constant_delay does. 0 = stock behaviour. Keep constant_delay OFF when using this."
     validation:
       gt_eq<>: 0
+  torque_limits:
+    enabled:
+      type: bool
+      default_value: True
+      description: "Clamp the joint torques to [-limit, limit]: the feedforward published to the LFC (output) and the control guess of the warm start of every solve, including the initial guess. Non-finite feedforwards are never published (the LFC keeps its last control)."
+    scale:
+      type: double
+      default_value: 1.0
+      description: "When `values` is empty, limit = scale * effort limit of the joint in the URDF (pinocchio effortLimit) of the MPC model."
+      validation:
+        gt<>: 0.0
+    values:
+      type: double_array
+      default_value: [0.0]
+      description: "Explicit per-joint torque limits [Nm], in the order of the MPC model joints. Overrides scale * URDF effort limits when set. [0.0] (default) = not set (an empty default would be typed BYTE_ARRAY by rclpy)."
+      validation:
+        lower_element_bounds<>: [0.0]
+  warm_start_gating:
+    enabled:
+      type: bool
+      default_value: False
+      description: "Reject a failed solution as warm start of the next solve: if its KKT norm is above max_kkt (or it has non-finite values), the warm start keeps the last accepted solution and shifts it once more, instead of seeding the next solve with the failed one. The published control is not affected."
+    max_kkt:
+      type: double
+      default_value: 0.1
+      description: "Largest KKT norm of a solution accepted as warm start."
+      validation:
+        gt<>: 0.0
+  contact_release:
+    enabled:
+      type: bool
+      default_value: False
+      description: "Force feedback OCP only. Entering and leaving the contact is set per node by the force weight of its reference point. When the contact is expected to break (first node with its force weight on and a zero force reference, i.e. the planner releases the contact), switch the contact model of the nodes expecting the break off as soon as the measured force stays below force_threshold for hold_time, instead of when the force weight reaches zero: the (bilateral) contact model otherwise plans a pulling force as the tool moves away from the surface. Latched until the first node no longer expects the break. Entering the contact is unchanged."
+    force_threshold:
+      type: double
+      default_value: 1.0
+      description: "Norm [N] of the measured contact force below which the contact is considered broken."
+      validation:
+        gt<>: 0.0
+    hold_time:
+      type: double
+      default_value: 0.05
+      description: "Time [s] the measured force has to stay below force_threshold for the contact to be considered broken."
+      validation:
+        gt_eq<>: 0.0
   trajectory_buffer:
     type: string
     default_value: "standard"
-    description: "Trajectory buffer strategy. 'standard': sliding FIFO window (trajectory following). 'constant': always replicate the latest point (reactive teleoperation)."
+    description: "Trajectory buffer strategy. 'standard': sliding FIFO window (trajectory following), every OCP node reference is set at each solve. 'constant': always replicate the latest point (reactive teleoperation). 'rolling': sliding FIFO window consumed one point per solve (not by wall time, so rate should equal 1/ocp.dt), the OCP rolls its running nodes and only sets the references of the last running node and of the terminal node (2 updates per solve instead of N+1). With 'rolling', ocp.dt_factor_n_seq must have a factor of 1 on every interval but the last one, which may be larger (e.g. factors [1, 5], n_steps [N-1, 1])."
     validation:
-      one_of<>: [["standard", "constant"]]
+      one_of<>: [["standard", "constant", "rolling"]]
   rate:
     type: double
     default_value: 100.0
@@ -127,3 +172,35 @@ agimus_controller_params:
     default_value: [""]
     description: List of names of collision geometries which can dynamically change position. Each topic gets it's own topic subscriber.
     read_only: true
+  collision_viser:
+    enabled:
+      type: bool
+      default_value: false
+      description: "Open a Viser window of the OCP collision model and pairs, at the measured state and along the MPC prediction. Debug only: distances are computed in Python in the controller process."
+      read_only: true
+    port:
+      type: int
+      default_value: 8081
+      description: "Port of the collision Viser window."
+      read_only: true
+      validation:
+        bounds<>: [1, 65535]
+    rate:
+      type: double
+      default_value: 10.0
+      description: "Update rate of the measured state in the collision window (Hz)."
+      read_only: true
+      validation:
+        gt<>: 0.0
+    prediction_rate:
+      type: double
+      default_value: 1.0
+      description: "Update rate of the MPC prediction in the collision window (Hz), 0 to disable."
+      read_only: true
+      validation:
+        gt_eq<>: 0.0
+    warning_distance:
+      type: double
+      default_value: 0.02
+      description: "Initial distance (m) under which a pair is shown in orange."
+      read_only: true

@@ -6,11 +6,13 @@ import unittest
 from agimus_controller.ocp_param_base import DTFactorsNSeq
 from agimus_controller.trajectory import (
     ConstantTrajectoryBuffer,
+    RollingTrajectoryBuffer,
     TrajectoryBuffer,
     TrajectoryPoint,
     TrajectoryPointWeights,
     WeightedTrajectoryPoint,
     interpolate_weights,
+    rolling_terminal_factor,
 )
 
 
@@ -281,6 +283,84 @@ class TestInterpolateWeights(unittest.TestCase):
         self.assertEqual(set(res.w_end_effector_poses), {"a", "b"})
         np.testing.assert_allclose(res.w_end_effector_poses["a"], 0.75 * w_a)
         np.testing.assert_allclose(res.w_end_effector_poses["b"], 0.25 * w_b)
+
+
+class TestRollingTrajectoryBuffer(unittest.TestCase):
+    """Unit tests for RollingTrajectoryBuffer and rolling_terminal_factor."""
+
+    def _make_point(self, time_ns):
+        return WeightedTrajectoryPoint(
+            point=TrajectoryPoint(time_ns=time_ns, robot_configuration=np.zeros(2)),
+            weights=TrajectoryPointWeights(),
+        )
+
+    def test_uniform_factors(self):
+        """Uniform factor 1: terminal factor is 1 (demo 07 layout)."""
+        obj = RollingTrajectoryBuffer(DTFactorsNSeq(factors=[1], n_steps=[10]))
+        self.assertTrue(obj.is_rolling)
+        self.assertEqual(obj.terminal_factor, 1)
+        self.assertEqual(obj.horizon_indexes, list(range(11)))
+
+    def test_larger_terminal_factor(self):
+        """Only the last interval is longer: indexes [0..N-1, N-1+F]."""
+        obj = RollingTrajectoryBuffer(DTFactorsNSeq(factors=[1, 5], n_steps=[9, 1]))
+        self.assertEqual(obj.terminal_factor, 5)
+        self.assertEqual(obj.horizon_indexes, list(range(10)) + [14])
+
+    def test_single_interval_larger_factor(self):
+        """A single interval is also the last one, so any factor is allowed."""
+        dt_factor_n_seq = DTFactorsNSeq(factors=[3], n_steps=[1])
+        self.assertEqual(rolling_terminal_factor(dt_factor_n_seq), 3)
+
+    def test_invalid_layouts_raise(self):
+        """Any factor != 1 before the last interval cannot be rolled."""
+        for factors, n_steps in (
+            ([2], [10]),  # every interval is long
+            ([1, 5], [8, 2]),  # the last two intervals are long
+            ([2, 1], [1, 9]),  # the first interval is long
+            ([1, 2, 1], [4, 1, 5]),  # a long interval in the middle
+        ):
+            with self.subTest(factors=factors, n_steps=n_steps):
+                with self.assertRaises(ValueError):
+                    RollingTrajectoryBuffer(
+                        DTFactorsNSeq(factors=factors, n_steps=n_steps)
+                    )
+
+    def test_standard_and_constant_are_not_rolling(self):
+        dt_factor_n_seq = DTFactorsNSeq(factors=[1], n_steps=[10])
+        self.assertFalse(TrajectoryBuffer(dt_factor_n_seq).is_rolling)
+        self.assertFalse(ConstantTrajectoryBuffer(dt_factor_n_seq).is_rolling)
+
+    def test_horizon_shifts_by_one_slot_per_clear_past(self):
+        """After clear_past, running node k gets what node k+1 had, which is
+        what the OCP relies on when it rolls its running models, and the
+        terminal node reads F slots after the last running node."""
+        n, factor = 5, 4
+        obj = RollingTrajectoryBuffer(
+            DTFactorsNSeq(factors=[1, factor], n_steps=[n - 1, 1])
+        )
+        for t in range(30):
+            obj.append(self._make_point(t))
+        before = [wp.point.time_ns for wp in obj.horizon]
+        self.assertEqual(before, list(range(n)) + [n - 1 + factor])
+        obj.clear_past()
+        after = [wp.point.time_ns for wp in obj.horizon]
+        self.assertEqual(after[:-2], before[1:-1])
+        self.assertEqual(after[-2], before[-2] + 1)
+        self.assertEqual(after[-1], after[-2] + factor)
+
+    def test_horizon_pads_until_n_plus_factor_points(self):
+        n, factor = 5, 4
+        obj = RollingTrajectoryBuffer(
+            DTFactorsNSeq(factors=[1, factor], n_steps=[n - 1, 1])
+        )
+        for t in range(n - 1 + factor):
+            obj.append(self._make_point(t))
+        # One point short: the terminal node falls back on the last point.
+        self.assertEqual(obj.horizon[-1].point.time_ns, n - 2 + factor)
+        obj.append(self._make_point(n - 1 + factor))
+        self.assertEqual(len(obj.horizon), n + 1)
+        self.assertEqual(obj.horizon[-1].point.time_ns, n - 1 + factor)
 
 
 if __name__ == "__main__":

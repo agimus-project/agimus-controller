@@ -42,6 +42,7 @@ from agimus_controller.ocp_base_croco import (
 )
 from agimus_controller.trajectory import (
     WeightedTrajectoryPoint,
+    rolling_terminal_factor,
 )
 
 
@@ -332,9 +333,8 @@ class ResidualModelFramePlacementStatic(ResidualModel):
     pref: T.Optional[npt.NDArray[np.float64]] = None
 
     def update(self, data, obj, pt: WeightedTrajectoryPoint):
-        assert len(pt.point.end_effector_poses) == 1, (
-            f"ResidualModelFramePlacementStatic requires exactly one end-effector pose, current is {pt.point.end_effector_poses}."
-        )
+        # See ResidualModelFrameTranslationStatic.update() — same fix, same
+        # reason (project_demo07_force_feedback_scoping memory).
         assert self.frame_id in pt.point.end_effector_poses, (
             f"ResidualModelFramePlacementStatic: end_effector_poses should contain the key {self.frame_id}"
         )
@@ -399,9 +399,12 @@ class ResidualModelFrameTranslationStatic(ResidualModel):
     pref: T.Optional[npt.NDArray[np.float64]] = None
 
     def update(self, data, obj, pt: WeightedTrajectoryPoint):
-        assert len(pt.point.end_effector_poses) == 1, (
-            f"ResidualModelFrameTranslation requires exactly one end-effector pose, current is {pt.point.end_effector_poses}."
-        )
+        # Looked up by frame_id (not positional) — despite the class docstring
+        # ("for multi end effector support"), this used to also assert
+        # len(pt.point.end_effector_poses) == 1, which defeated that support
+        # and broke as soon as a second, non-pose-tracked entry (e.g. a
+        # force-only frame) appeared in end_effector_poses. See
+        # project_demo07_force_feedback_scoping memory.
         assert self.frame_id in pt.point.end_effector_poses, (
             f"end_effector_poses should contains key {self.frame_id}"
         )
@@ -466,9 +469,8 @@ class ResidualModelFrameRotationStatic(ResidualModel):
     pref: T.Optional[npt.NDArray[np.float64]] = None
 
     def update(self, data, obj, pt: WeightedTrajectoryPoint):
-        assert len(pt.point.end_effector_poses) == 1, (
-            f"ResidualModelFrameRotationStatic requires exactly one end-effector pose, current is {pt.point.end_effector_poses}."
-        )
+        # See ResidualModelFrameTranslationStatic.update() — same fix, same
+        # reason (project_demo07_force_feedback_scoping memory).
         assert self.frame_id in pt.point.end_effector_poses, (
             f"ResidualModelFrameRotationStatic: end_effector_poses should contain the key {self.frame_id}"
         )
@@ -555,9 +557,8 @@ class ResidualModelFrameVelocityStatic(ResidualModel):
         )
 
     def update(self, data, obj, pt: WeightedTrajectoryPoint):
-        assert len(pt.point.end_effector_velocities) == 1, (
-            f"ResidualModelFrameVelocityStatic requires exactly one end-effector velocity, current is {pt.point.end_effector_velocities}."
-        )
+        # See ResidualModelFrameTranslationStatic.update() — same fix, same
+        # reason (project_demo07_force_feedback_scoping memory).
         assert self.frame_id in pt.point.end_effector_velocities, (
             f"ResidualModelFrameVelocityStatic: end_effector_velocities should contain the key {self.frame_id}"
         )
@@ -595,9 +596,8 @@ class ResidualModelVisualServoing(ResidualModel):
     robot_frame: str
 
     def update(self, data: BuildData, obj, pt: WeightedTrajectoryPoint):
-        assert len(pt.point.end_effector_poses) == 1, (
-            f"ResidualModelVisualServoing requires exactly one end-effector, current is {pt.point.end_effector_poses}."
-        )
+        # See ResidualModelFrameTranslationStatic.update() — same fix, same
+        # reason (project_demo07_force_feedback_scoping memory).
         assert self.input_key in pt.point.end_effector_poses, (
             f"end_effector_poses should contains key {self.input_key}"
         )
@@ -718,6 +718,119 @@ class ResidualDistanceCollision2(ResidualDistanceCollisionBase):
         id = self._collision_pair_id(data.state.geometry)
         # Build the residual
         return colmpc.ResidualDistanceCollision2(data.state, data.actuation.nu, id)
+
+
+class _NullspacePositionResidual(crocoddyl.ResidualModelAbstract):
+    """r(x) = N(q) . (q - qref), with N = I - J^+ J the (damped) null-space
+    projector of the given frame's 6D Jacobian.
+
+    Position counterpart of _NullspaceVelocityResidual (see
+    ResidualModelNullspaceVelocity, tested 2026-09-02, bag
+    20260902_092617_u1_nullspaceVel): that one damped the redundant
+    self-motion *velocity* toward 0 (or the plan velocity), which halved
+    the phantom velocity at node 1 but doubled the redundant-DOF posture
+    drift -- damping a velocity can't tell "wanted correction toward the
+    reference posture" from "unwanted drift" apart, since both are
+    self-motion velocities. This residual sidesteps that: instead of
+    penalising a velocity, it gives the redundant DOF an explicit target
+    -- the planned reference posture, projected into the null space -- so
+    there's no ambiguity about which direction is "correction" vs "drift".
+
+    Assumes a fixed-base state (no free-flyer): nq == nv, and configuration
+    difference is plain subtraction. Works for BOTH the non-augmented
+    [q, v] state (ocp_definition_file_nonaugmented.yaml) and the augmented
+    [q, v, f] one (ocp_definition_file.yaml, force_feedback_mpc's
+    StateSoftContact) -- checked against force_feedback_mpc/src/softcontact/
+    state.cpp 2026-09-10: StateSoftContact sets nv_/nq_ to the plain robot's
+    model->nv/model->nq (7 here), NOT the augmented ny_/ndy_ (15) -- so
+    `state.nv`/`state.pinocchio.nq` used below already give the right,
+    non-augmented sizes either way, and calc()/calcDiff() only ever touch
+    x[:nq] and data.Rx[:, :nq], leaving whatever comes after (v, or v+f)
+    alone. Untested against the actual augmented OCP though -- verified by
+    reading the state class, not by running it.
+
+    Jacobian: dr/dq ~= N (the dN/dq . (q - qref) term is dropped, the same
+    approximation _NullspaceVelocityResidual makes for its own dr/dq)."""
+
+    def __init__(self, state, frame_id: int, damping: float = 1e-3):
+        nv = state.nv
+        crocoddyl.ResidualModelAbstract.__init__(
+            self, state, nv, state.nv, True, False, False
+        )  # nr=nv, nu, q_dependent, v_dependent, u_dependent
+        self._pin_model = state.pinocchio
+        self._pin_data = self._pin_model.createData()
+        self._frame_id = frame_id
+        self._damp2 = damping * damping
+        self._eye6 = np.eye(6)
+        self._eye_nv = np.eye(nv)
+        self.qref = np.zeros(nv)
+
+    def _projector(self, q):
+        J = pin.computeFrameJacobian(
+            self._pin_model,
+            self._pin_data,
+            q,
+            self._frame_id,
+            pin.ReferenceFrame.LOCAL_WORLD_ALIGNED,
+        )  # 6 x nv
+        Jpinv = J.T @ np.linalg.solve(J @ J.T + self._damp2 * self._eye6, self._eye6)
+        return self._eye_nv - Jpinv @ J
+
+    def calc(self, data, x, u=None):
+        nq = self._pin_model.nq
+        q = x[:nq]
+        data.r[:] = self._projector(q) @ (q - self.qref)
+
+    def calcDiff(self, data, x, u=None):
+        nq = self._pin_model.nq
+        q = x[:nq]
+        N = self._projector(q)
+        data.Rx[:, :nq] = N
+        data.Rx[:, nq:] = 0.0
+
+
+@dataclasses.dataclass
+class ResidualModelNullspacePosition(ResidualModel):
+    """Config wrapper for _NullspacePositionResidual.
+
+    yaml fields:
+      frame_id : the task frame whose Jacobian defines the null space.
+      damping  : pseudo-inverse regularisation (raise near singularities).
+      weight   : fallback cost gain, used only when the live one
+                 (pt.weights.w_nullspace_pos, set via MpcInput.w_nullspace_pos
+                 -- same channel as w_qdot/w_frame_*, editable without a
+                 rebuild) isn't provided (None). Keep the yaml cost with
+                 `update: true` and a scalar `weights: 1.0` in the
+                 activation; it is overwritten per cycle by whichever of
+                 the two applies, same convention as
+                 ResidualModelNullspaceVelocity.
+
+    qref always tracks the planned reference posture (pt.point.robot_state's
+    position part -- the same reference ResidualModelState already uses).
+    There's no "track_plan_position" toggle the way the velocity residual
+    has "track_plan_velocity": unlike 0 for velocity (a physically
+    meaningful "stay still" target), there's no posture-independent target
+    that would make sense here, so this residual only adds a second,
+    independently-weighted pull toward that same reference, restricted to
+    the null-space direction.
+    """
+
+    class_: T.ClassVar[str] = "ResidualModelNullspacePosition"
+    frame_id: T.Union[str, int] = "gripper_right_tool_holder"
+    damping: float = 1e-3
+    weight: float = 30.0
+
+    def update(self, data, obj, pt: WeightedTrajectoryPoint):
+        obj.qref = np.asarray(pt.point.robot_state[: len(obj.qref)])
+        w = pt.weights.w_nullspace_pos
+        if w is None:
+            w = self.weight
+        return w * np.ones(len(obj.qref))
+
+    def build(self, data: BuildData):
+        return _NullspacePositionResidual(
+            data.state, get_frame_id(data.state, self.frame_id), self.damping
+        )
 
 
 @dataclasses.dataclass
@@ -1029,7 +1142,22 @@ class OCPCrocoGeneric(OCPBaseCroco):
         )
         self._expect_rolling_buffer = expect_rolling_buffer
         self._first_call = True
+        self._check_rolling_horizon()
         self.init_debug_data_attributes()
+
+    def _check_rolling_horizon(self) -> None:
+        """With expect_rolling_buffer, check that the horizon can be rolled:
+        every interval has a factor of 1 except the last one (ending on the
+        terminal node), which may be larger. See RollingTrajectoryBuffer."""
+        if self._expect_rolling_buffer:
+            rolling_terminal_factor(self._ocp_params.dt_factor_n_seq)
+
+    def reset_rolling(self) -> None:
+        """Make the next set_reference_weighted_trajectory() call set the
+        reference of every node instead of rolling them. Call it whenever the
+        buffer stops being the continuation of the previous horizon (e.g. a
+        new reference trajectory replaced the buffered one)."""
+        self._first_call = True
 
     @property
     def _build_data(self) -> BuildData:
@@ -1068,11 +1196,17 @@ class OCPCrocoGeneric(OCPBaseCroco):
         Initialize references and residuals of dataclass OCPDebugData.
         """
         for cost in self._data.running_model.differential.costs:
-            # collision avoidance and gravity compensation costs only have changes
-            # in weights, not references.
+            # Collision avoidance and gravity compensation costs only change
+            # in weights, not references. ResidualModelNullspacePosition
+            # carries its reference as `qref` (not the crocoddyl `.reference`
+            # attribute this loop reads).
             if cost.update and not isinstance(
                 cost.cost.residual,
-                (ResidualDistanceCollisionBase, ResidualModelControlGrav),
+                (
+                    ResidualDistanceCollisionBase,
+                    ResidualModelControlGrav,
+                    ResidualModelNullspacePosition,
+                ),
             ):
                 self._debug_data.references.append((cost.name, None))
             if cost.publish_residual:
@@ -1138,13 +1272,24 @@ class OCPCrocoGeneric(OCPBaseCroco):
                     )
                 self._first_call = False
             else:
+                # The buffer advanced by one slot: running node k now needs the
+                # reference node k+1 had, so move the first running model to
+                # the end instead of re-setting every reference.
                 problem.circularAppend(problem.runningModels[0])
-
-            self._data.running_model.update(
-                self._build_data,
-                problem.runningModels[-1],
-                reference_weighted_trajectory[-2],
-            )
+                # circularAppend moves the model together with its dt. When the
+                # last interval (to the terminal node) is longer than the
+                # others, put the dts back: the model that held the long
+                # interval is now second to last, the recycled one is last.
+                timesteps = self._ocp_params.timesteps
+                if self.n_controls > 1 and timesteps[-1] != timesteps[-2]:
+                    problem.runningModels[-2].dt = timesteps[-2]
+                    problem.runningModels[-1].dt = timesteps[-1]
+                # Only the recycled model needs a new reference.
+                self._data.running_model.update(
+                    self._build_data,
+                    problem.runningModels[-1],
+                    reference_weighted_trajectory[-2],
+                )
         else:
             for running_model, ref_weighted_pt in zip(
                 problem.runningModels, reference_weighted_trajectory[:-1]
