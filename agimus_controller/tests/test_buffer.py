@@ -349,17 +349,18 @@ class TestRollingTrajectoryBuffer(unittest.TestCase):
         self.assertEqual(after[-2], before[-2] + 1)
         self.assertEqual(after[-1], after[-2] + factor)
 
-    def test_horizon_needs_n_plus_factor_points(self):
+    def test_horizon_pads_until_n_plus_factor_points(self):
         n, factor = 5, 4
         obj = RollingTrajectoryBuffer(
             DTFactorsNSeq(factors=[1, factor], n_steps=[n - 1, 1])
         )
         for t in range(n - 1 + factor):
             obj.append(self._make_point(t))
-        with self.assertRaises(AssertionError):
-            _ = obj.horizon
+        # One point short: the terminal node falls back on the last point.
+        self.assertEqual(obj.horizon[-1].point.time_ns, n - 2 + factor)
         obj.append(self._make_point(n - 1 + factor))
         self.assertEqual(len(obj.horizon), n + 1)
+        self.assertEqual(obj.horizon[-1].point.time_ns, n - 1 + factor)
 
 
 if __name__ == "__main__":
