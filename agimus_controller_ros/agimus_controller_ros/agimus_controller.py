@@ -670,9 +670,7 @@ class AgimusController(Node, RobotModelsMixin):
         q_arm = np_sensor_msg.joint_state.position
         v_arm = np_sensor_msg.joint_state.velocity
         if self.params.planar_base:
-            q_sensor, v_sensor = sensor_ff_to_planar_state(
-                sensor_msg, q_arm, v_arm
-            )
+            q_sensor, v_sensor = sensor_ff_to_planar_state(sensor_msg, q_arm, v_arm)
         else:
             q_sensor, v_sensor = q_arm, v_arm
         initial_state = TrajectoryPoint(
