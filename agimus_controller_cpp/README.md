@@ -100,9 +100,8 @@ third-party violations and the RealtimeSanitizer build are in
 
 OCPs are TOML files read by [crocoddyl-toml](doc/crocoddyl_toml.md), plus
 an `[agimus]` table that says which costs follow the trajectory:
-[doc/ocp_files.md](doc/ocp_files.md). Examples, and the rules used to
-convert the Python YAML files, are in
-[test/resources/ocp](test/resources/ocp) (`CONVERSION.md`). Notes:
+[doc/ocp_files.md](doc/ocp_files.md). Examples, converted by hand from the
+Python YAML files, are in [test/resources/ocp](test/resources/ocp). Notes:
 
 - `update` on a `control_grav` cost updates only its weights (B4).
 - `[agimus] rolling_buffer = true` needs every time step equal to `dt`
