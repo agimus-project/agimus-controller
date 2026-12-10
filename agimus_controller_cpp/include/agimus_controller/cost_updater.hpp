@@ -14,6 +14,7 @@
 
 namespace force_feedback_mpc::softcontact {
 class DAMSoftContactAbstractAugmentedFwdDynamics;
+class IAMSoftContactAugmented;
 }  // namespace force_feedback_mpc::softcontact
 
 namespace agimus_controller {
@@ -74,12 +75,18 @@ struct CostUpdater {
 
 /// Updates the soft-contact dynamics of one node (force feedback, Python
 /// DAMSoftContactAugmentedFwdDynamics.update): the desired force and its
-/// weights from the end-effector input of the contact frame, and the gravity
-/// torque weight. Built by build_models_from_toml.
+/// weights from the end-effector input of the contact frame, the gravity
+/// torque weight, and the force box of the node (Python
+/// IAMSoftContactAugmented.update). Built by build_models_from_toml.
 struct SoftContactUpdater {
   std::shared_ptr<force_feedback_mpc::softcontact::
                       DAMSoftContactAbstractAugmentedFwdDynamics>
       dynamics;
+  std::shared_ptr<force_feedback_mpc::softcontact::IAMSoftContactAugmented>
+      integrator;
+  /// The OCP file bounds the force (force_lb/force_ub): the box constraint
+  /// is then on for the nodes in contact only.
+  bool force_box = false;
   FrameName frame_name;  // the key into ee_inputs
   /// The force components the contact has: {0, 1, 2} in 3D, the axis in 1D.
   std::vector<Eigen::Index> axes;

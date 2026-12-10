@@ -240,7 +240,7 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> build_node(
       crocoddyl_toml::build_model(file.document, model_name, context, dt);
   crocoddyl::CostModelSum* node_costs = nullptr;
 #ifdef AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
-  node_costs = prepare_soft_contact_node(*node, armature, updater);
+  node_costs = prepare_soft_contact_node(node, armature, updater);
 #endif
   if (node_costs == nullptr) {
     auto& dynamics = free_fwd_dynamics(*node, model_name);

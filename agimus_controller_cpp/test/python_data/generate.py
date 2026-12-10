@@ -1190,7 +1190,9 @@ def write_ocp_force_feedback() -> None:
             "angular ones 0). In 1D the second half of the points has zero "
             "weights, so the contact is off there (active_contact false).",
             "3D: tau_grav_weight = w_tau[0] (with_gravity_torque_reg). 1D: force "
-            "bounds [-12.5, 30] in the running model (with_force_constraint); the lower one binds.",
+            "bounds [-12.5, 30] in the running model; as Python since #396, the box "
+            "constraint (with_force_constraint) is on for the nodes in contact only "
+            "(the first half).",
             "The DAMs have no constraints, so Python's per-update copy of the "
             "constraint bounds (audit A18, #381) does not run.",
             "Audit A17 (#380): Python sets the armature on the soft-contact DAMs "

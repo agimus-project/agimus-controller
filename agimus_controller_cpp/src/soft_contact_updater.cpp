@@ -1,6 +1,6 @@
 // The soft-contact updater (cost_updater.hpp). Port of Python's
-// DAMSoftContactAugmentedFwdDynamics.update,
-// PY/ocp/ocp_croco_generic_force_feedback.py:141-159.
+// DAMSoftContactAugmentedFwdDynamics.update and IAMSoftContactAugmented.update,
+// PY/ocp/ocp_croco_generic_force_feedback.py:159-191,246-256.
 #include <force_feedback_mpc/softcontact/dam-augmented.hpp>
 #include <force_feedback_mpc/softcontact/dam1d-augmented.hpp>
 #include <force_feedback_mpc/softcontact/iam-augmented.hpp>
@@ -32,6 +32,9 @@ Status apply(SoftContactUpdater& u,
     u.force_buffer[k] = active ? ee->force.linear()[u.axes[i]] : 0.0;
     u.weight_buffer[k] = active ? w[u.axes[i]] : 0.0;
   }
+  // As Python (#396): with f frozen out of contact, a measured f outside the
+  // box would be an infeasibility the solver cannot fix.
+  if (u.force_box) u.integrator->set_with_force_constraint(active);
   dynamics.set_active_contact(active);
   dynamics.set_with_force_cost(active);
   dynamics.set_force_des(u.force_buffer);
@@ -41,11 +44,10 @@ Status apply(SoftContactUpdater& u,
 }
 
 crocoddyl::CostModelSum* prepare_soft_contact_node(
-    crocoddyl::ActionModelAbstract& node, const Eigen::VectorXd& armature,
-    NodeUpdater& updater) {
-  auto* iam =
-      dynamic_cast<force_feedback_mpc::softcontact::IAMSoftContactAugmented*>(
-          &node);
+    const std::shared_ptr<crocoddyl::ActionModelAbstract>& node,
+    const Eigen::VectorXd& armature, NodeUpdater& updater) {
+  auto iam = std::dynamic_pointer_cast<
+      force_feedback_mpc::softcontact::IAMSoftContactAugmented>(node);
   if (iam == nullptr) return nullptr;
   auto& dynamics = *iam->get_differential();
   // As Python: the armature is set but `with_armature` stays false, so the
@@ -53,6 +55,10 @@ crocoddyl::CostModelSum* prepare_soft_contact_node(
   dynamics.set_armature(armature);
   SoftContactUpdater u;
   u.dynamics = iam->get_differential();
+  // The IAM's bounds are -inf/inf unless the OCP file gives some.
+  u.force_box = iam->get_force_lb().array().isFinite().any() ||
+                iam->get_force_ub().array().isFinite().any();
+  u.integrator = iam;
   const auto& model =
       *std::static_pointer_cast<crocoddyl::StateMultibody>(dynamics.get_state())
            ->get_pinocchio();

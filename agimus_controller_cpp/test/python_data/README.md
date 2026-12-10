@@ -199,8 +199,10 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
   dynamics on `panda_hand_tcp`, kp 1000, kv 50, anchored at `oPc = [0.65, 0,
   0.38]` (1.3 cm below the tcp at x0's q). 3D: frames `LOCAL_WORLD_ALIGNED`,
   gravity-torque regularisation (`tau_grav_weight = w_tau[0]`), no force
-  bounds. 1D: z axis, default frames (`LOCAL`), force bounds [-12.5, 30] (the lower one binds) in the
-  running model. The generator calls `add_modules` so that Python finds the
+  bounds. 1D: z axis, default frames (`LOCAL`), force bounds [-12.5, 30] in the
+  running model, on for the nodes in contact only (Python #396): f stays
+  inside them there, and freezes below the lower one (-13.3) once the contact
+  is off, without making the problem infeasible. The generator calls `add_modules` so that Python finds the
   soft-contact classes. `[meta]` also records the `force_feedback_mpc` version.
 - Parameters: as in `ocp_collision_avoidance.toml` (`dt = 0.01`, 20 nodes,
   `solver_iters = 50`). `x0` is `[q0, 0, f0]` with the q0 of

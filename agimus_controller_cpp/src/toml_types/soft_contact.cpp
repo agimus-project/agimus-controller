@@ -116,9 +116,9 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> build(
     iam->set_force_ub(
         where.sized("force_ub", *spec.force_ub, nc, "nc of the dynamics"));
   }
-  // As Python: the box constraint is evaluated only when a bound is finite.
-  iam->set_with_force_constraint(iam->get_force_lb().array().isFinite().any() ||
-                                 iam->get_force_ub().array().isFinite().any());
+  // As Python (#396): the box constraint starts off; SoftContactUpdater turns
+  // it on for the nodes in contact when a bound is given.
+  iam->set_with_force_constraint(false);
   return iam;
 }
 

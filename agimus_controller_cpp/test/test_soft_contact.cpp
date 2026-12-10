@@ -108,7 +108,8 @@ TEST_CASE("soft_contact_3d with soft_contact_euler: keys and calc") {
   CHECK(dam->get_with_force_cost());
   CHECK(dam->get_force_weight().isZero());
   CHECK(iam->get_dt() == kDt);
-  CHECK(iam->get_with_force_constraint());
+  // Off at build: the updater turns it on for the nodes in contact (#396).
+  CHECK_FALSE(iam->get_with_force_constraint());
   CHECK(iam->get_force_lb() == Eigen::Vector3d(-1., -2., 0.));
   CHECK(iam->get_force_ub() == Eigen::Vector3d::Constant(kInf));
 
@@ -125,7 +126,6 @@ TEST_CASE("soft_contact_3d with soft_contact_euler: keys and calc") {
   hand_dam->set_with_force_cost(true);
   hand_dam->set_force_weight(Eigen::Vector3d::Zero());
   IAMSoftContactAugmented hand(hand_dam, kDt);
-  hand.set_with_force_constraint(true);
   hand.set_force_lb(Eigen::Vector3d(-1., -2., 0.));
   check_same(*iam, hand, *state, 3);
 }
@@ -310,6 +310,37 @@ TEST_CASE("RtFree.apply_soft_contact: force, weights, contact on and off") {
   CHECK_RT_SAFE(status = agimus_controller::apply(u, missing));
   CHECK(status == Status::kUnknownFrame);
   CHECK_FALSE(dynamics.get_active_contact());
+}
+
+TEST_CASE("RtFree.apply_soft_contact: force box on the nodes in contact only") {
+  // As Python (#396): with f frozen out of contact, a measured f outside the
+  // box would be an infeasibility the solver cannot fix.
+  const auto& robot = agimus_controller::test::panda();
+  const pinocchio::Model& model = robot.robot_model();
+  const auto params = agimus_controller::test::make_params(2, 1);
+  const auto on = contact_point(model, Eigen::Vector3d(0., 4., 0.));
+  const auto off = contact_point(model, Eigen::Vector3d::Zero());
+  Status status = Status::kSizeMismatch;
+
+  OcpModels bounded = agimus_controller::build_models_from_toml(
+      soft_contact_ocp(k1dTauGrav,
+                       R"({type = "soft_contact_euler", force_lb = [-12.5]})"),
+      robot, params);
+  auto& u = *bounded.running_updaters[0].soft_contact;
+  CHECK(u.force_box);
+  CHECK_FALSE(u.integrator->get_with_force_constraint());
+  CHECK_RT_SAFE(status = agimus_controller::apply(u, on));
+  CHECK(status == Status::kOk);
+  CHECK(u.integrator->get_with_force_constraint());
+  CHECK_RT_SAFE(status = agimus_controller::apply(u, off));
+  CHECK_FALSE(u.integrator->get_with_force_constraint());
+
+  OcpModels unbounded = agimus_controller::build_models_from_toml(
+      soft_contact_ocp(k1dTauGrav), robot, params);
+  auto& free = *unbounded.running_updaters[0].soft_contact;
+  CHECK_FALSE(free.force_box);
+  CHECK_RT_SAFE(status = agimus_controller::apply(free, on));
+  CHECK_FALSE(free.integrator->get_with_force_constraint());
 }
 
 // ---- T8.3: the force-feedback warm start
