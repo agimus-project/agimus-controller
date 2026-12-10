@@ -223,12 +223,12 @@ TEST_CASE("Ocp: solves the colmpc collision OCP") {
   REQUIRE(ocp.set_reference_weighted_trajectory(pointers(points)) ==
           Status::kOk);
 
-  // The hand starts 2.8 cm from the obstacle; the collision cost pushes it
-  // away while the state cost pulls it to q = 0.
+  // The hand starts 2.5 cm from the obstacle (full-length capsules, A17);
+  // the collision cost pushes it away while the state cost pulls it to q = 0.
   Eigen::VectorXd x0 = Eigen::VectorXd::Zero(model.nq + model.nv);
-  x0.head(model.nq) << 0.0, 0.3, 0.0, -1.5, 0.0, 1.8, 0.8;
+  x0.head(model.nq) << 0.0, 0.22, 0.0, -1.5, 0.0, 1.8, 0.8;
   REQUIRE(distance(*geometry, x0.head(model.nq)) ==
-          doctest::Approx(0.028).epsilon(0.01));
+          doctest::Approx(0.025).epsilon(0.01));
   auto xs = repeat(x0, kN + 1);
   auto us = repeat(Eigen::VectorXd::Zero(model.nv), kN);
   for (int tick = 0; tick < 3; ++tick) {
