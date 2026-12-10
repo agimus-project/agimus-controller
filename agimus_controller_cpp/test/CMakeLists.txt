@@ -95,6 +95,9 @@ target_compile_definitions(
 )
 jrl_target_set_default_compile_options(agimus_mpc_fixtures PRIVATE)
 target_link_libraries(test_mpc PRIVATE agimus_mpc_fixtures)
+# test_mpc calls omp_get_thread_limit() itself: link OpenMP explicitly (it
+# only comes through crocoddyl's link interface in some builds).
+target_link_libraries(test_mpc PRIVATE OpenMP::OpenMP_CXX)
 
 # Python data written by test/python_data/generate.py.
 foreach(test_name test_ocp test_ocp_builders test_ocp_params test_warm_start)
