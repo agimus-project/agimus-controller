@@ -1,8 +1,7 @@
 # YAML equivalent of ../resources/ocp/collision_avoidance.toml, for
-# ocp_collision_avoidance.toml (generate.py). Demo 08's YAML (agimus-demos) is
-# not in this repository: this file follows the TOML file, itself converted from
-# demo 08 as quoted in ocp_files.md (see ../resources/ocp/CONVERSION.md), with
-# the geometry names of the test panda and its environment. The
+# ocp_collision_avoidance.toml (generate.py): agimus-demos demo 08's YAML (main
+# at 5586a0e, same weights), with the geometry names of the test panda and its
+# environment. The
 # ResidualDistanceCollision2 constraint makes OCPCrocoGeneric use colmpc's state
 # and colmpc's DifferentialActionModelFreeFwdDynamics in both nodes.
 running_model:
