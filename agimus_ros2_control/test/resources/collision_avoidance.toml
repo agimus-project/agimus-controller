@@ -1,6 +1,6 @@
 # Hand conversion of agimus-demos demo 08 (agimus_demo_08_collision_avoidance/
 # config/ocp_definition_file.yaml, main at 5586a0e, as quoted in ocp_files.md)
-# for example-robot-data's panda. See CONVERSION.md for the renaming:
+# for example-robot-data's panda, with these names:
 # fer_hand            -> panda_hand
 # fer_hand_sc_capsule_0 -> panda_hand_capsule_0
 # obstacle_capsule_0  -> obstacle1_capsule_0
