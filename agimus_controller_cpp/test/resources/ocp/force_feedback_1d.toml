@@ -1,6 +1,6 @@
 # Force-feedback OCP, 1D soft contact along z (1D case of
 # ocp_force_feedback.toml): the TOML of
-# ../../python_data/ocp_force_feedback_1d.yaml (CONVERSION.md, section 11).
+# ../../python_data/ocp_force_feedback_1d.yaml.
 # As force_feedback_3d.toml, but 1D with the default frames (local), no
 # gravity-torque regularisation, and force bounds in the running model.
 
