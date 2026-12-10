@@ -1,6 +1,6 @@
 # Hand conversion of agimus_controller_examples/.../panda_pick_and_place/config/
 # ocp_definition_file.yaml. Regularisation only: the end-effector motion comes
-# from the state reference. See CONVERSION.md.
+# from the state reference.
 
 format = 1
 
