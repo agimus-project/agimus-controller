@@ -6,9 +6,6 @@ on:
   pull_request:
 jobs:
   build:
-    # Skipped on the humble-devel sync (sync/*, replay/*): industrial_ci's
-    # ubuntu:jammy image fails apt-get (404) before building.
-    if: ${{ !startsWith(github.head_ref, 'sync/') && !startsWith(github.head_ref, 'replay/') }}
     strategy:
       # Report every distribution, not only the first failure.
       fail-fast: false
@@ -52,8 +49,8 @@ jobs:
       - uses: 'ros-industrial/industrial_ci@125164b9f1883cdf1858897a7146d1bebf2be5c6'
         env: ${{ matrix.env }}
   check:
-    # Skipped with build (see build.if).
-    if: ${{ always() && !startsWith(github.head_ref, 'sync/') && !startsWith(github.head_ref, 'replay/') }}
+    # Also when build fails: a skipped required check counts as passed.
+    if: always()
     name: check-ros-ci
     runs-on: ubuntu-latest
     needs:
