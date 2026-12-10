@@ -1,6 +1,6 @@
 # Force-feedback OCP, 3D soft contact (3D case of ocp_force_feedback.toml).
 # Demo 07's YAML is not in this repository: this file is the TOML of
-# ../../python_data/ocp_force_feedback_3d.yaml (CONVERSION.md, section 11).
+# ../../python_data/ocp_force_feedback_3d.yaml.
 # Regularisation costs over 3D soft-contact dynamics on panda_hand_tcp, with the
 # gravity-torque regularisation and no force bounds.
 
