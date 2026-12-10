@@ -137,11 +137,13 @@ TEST_CASE("OcpDefinition visual_servoing.toml") {
   for (const auto* node : {&d.running, &d.terminal}) {
     CHECK(node->update_frame_from_trajectory.empty());
     CHECK(node->collision_weight_from_trajectory.empty());
-    REQUIRE(node->visual_servoing.size() == 1);
-    CHECK(node->visual_servoing[0].cost == "visual_servoing");
-    CHECK(node->visual_servoing[0].world_frame == "universe");
-    CHECK(node->visual_servoing[0].object_frame == "object");
   }
+  // As demo 04: visual servoing in the running model only.
+  REQUIRE(d.running.visual_servoing.size() == 1);
+  CHECK(d.running.visual_servoing[0].cost == "visual_servoing");
+  CHECK(d.running.visual_servoing[0].world_frame == "universe");
+  CHECK(d.running.visual_servoing[0].object_frame == "object");
+  CHECK(d.terminal.visual_servoing.empty());
   CHECK(d.running.publish_residuals.empty());
   CHECK_FALSE(d.rolling_buffer);
 }
