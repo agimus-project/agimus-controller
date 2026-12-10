@@ -27,8 +27,8 @@ WarmStartShiftPreviousSolution::WarmStartShiftPreviousSolution(
   auto integrator = crocoddyl_toml::build_model(
       document, file.definition.running_model, {state, nullptr, nullptr}, dt_);
   NodeUpdater updater;  // for the contact's force axes only
-  if (prepare_soft_contact_node(*integrator, robot_models.armature(),
-                                updater) == nullptr) {
+  if (prepare_soft_contact_node(integrator, robot_models.armature(), updater) ==
+      nullptr) {
     throw std::invalid_argument(
         "WarmStartShiftPreviousSolution: the running model '" +
         file.definition.running_model +

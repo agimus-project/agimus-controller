@@ -12,7 +12,7 @@ namespace agimus_controller {
 /// returns its costs; returns nullptr otherwise. Defined in
 /// soft_contact_updater.cpp (AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK only).
 crocoddyl::CostModelSum* prepare_soft_contact_node(
-    crocoddyl::ActionModelAbstract& node, const Eigen::VectorXd& armature,
-    NodeUpdater& updater);
+    const std::shared_ptr<crocoddyl::ActionModelAbstract>& node,
+    const Eigen::VectorXd& armature, NodeUpdater& updater);
 
 }  // namespace agimus_controller
