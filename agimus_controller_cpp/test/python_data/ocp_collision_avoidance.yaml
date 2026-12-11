@@ -1,0 +1,109 @@
+# YAML equivalent of ../resources/ocp/collision_avoidance.toml, for
+# ocp_collision_avoidance.toml (generate.py): agimus-demos demo 08's YAML (main
+# at 5586a0e, same weights), with the geometry names of the test panda and its
+# environment. The
+# ResidualDistanceCollision2 constraint makes OCPCrocoGeneric use colmpc's state
+# and colmpc's DifferentialActionModelFreeFwdDynamics in both nodes.
+running_model:
+  class: IntegratedActionModelEuler
+  differential:
+    class: DifferentialActionModelFreeFwdDynamics
+    costs:
+    - name: control_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelControlGrav
+    - name: state_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelState
+    - name: target_pose_tracking
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelFrameTranslationStatic
+          frame_id: panda_hand
+    - name: target_rotation_tracking
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelFrameRotationStatic
+          frame_id: panda_hand
+    constraints:
+    - name: collision
+      constraint:
+        class: ConstraintModelResidual
+        lower: 0.01
+        upper: inf
+        residual:
+          class: ResidualDistanceCollision2
+          collision_pair: [panda_hand_capsule_0, obstacle1_capsule_0]
+
+terminal_model:
+  class: IntegratedActionModelEuler
+  differential:
+    class: DifferentialActionModelFreeFwdDynamics
+    costs:
+    - name: state_reg
+      update: true
+      weight: 0.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelState
+    - name: target_pose_tracking
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelFrameTranslationStatic
+          frame_id: panda_hand
+    - name: target_rotation_tracking
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelFrameRotationStatic
+          frame_id: panda_hand
+    constraints:
+    - name: collision
+      constraint:
+        class: ConstraintModelResidual
+        lower: 0.01
+        upper: inf
+        residual:
+          class: ResidualDistanceCollision2
+          collision_pair: [panda_hand_capsule_0, obstacle1_capsule_0]

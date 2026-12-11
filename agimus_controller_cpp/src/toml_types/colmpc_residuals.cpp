@@ -2,12 +2,15 @@
 // "Types registered by agimus_controller_cpp"). Their structs, parsing and
 // registration are generated from schemas/toml/residual/ in namespace
 // agimus_controller_cpp (crocoddyl_toml_add_types).
+#include <colmpc/multibody.hpp>
+#include <colmpc/residual-distance-collision-2.hpp>
 #include <colmpc/residual-distance-collision.hpp>
 #include <crocoddyl/multibody/states/multibody.hpp>
 #include <pinocchio/multibody/geometry.hpp>
 #include <string>
 
 #include "agimus_controller_cpp/residual/colmpc_distance_collision.hpp"
+#include "agimus_controller_cpp/residual/colmpc_distance_collision2.hpp"
 
 namespace agimus_controller_cpp {
 
@@ -49,6 +52,36 @@ std::shared_ptr<crocoddyl::ResidualModelAbstract> build(
       collision_pair(*geometry, spec.geometry_1, spec.geometry_2, where);
   return std::make_shared<colmpc::ResidualDistanceCollision>(
       args.context.state, args.nu, geometry, pair);
+}
+
+/// colmpc_distance_collision2 reads the distance that colmpc's free forward
+/// dynamics computed in calc, so it needs colmpc's state, whose geometry model
+/// holds its pair. The dynamics of its model is checked by
+/// build_models_from_toml, from the document (ocp_files.md): crocoddyl-toml
+/// does not give it to a residual.
+std::shared_ptr<crocoddyl::ResidualModelAbstract> build(
+    const ColmpcDistanceCollision2ResidualSpec& spec,
+    const crocoddyl_toml::ResidualArgs& args, const Where& where) {
+  const auto state =
+      std::dynamic_pointer_cast<colmpc::StateMultibody>(args.context.state);
+  if (state == nullptr) {
+    where.fail(
+        "needs colmpc's StateMultibody (BuildContext::state) and "
+        "dynamics = {type = \"colmpc_free_fwd\"}");
+  }
+  const auto& geometry = state->get_geometry();
+  if (geometry == nullptr) {
+    where.fail("colmpc's StateMultibody has no collision model");
+  }
+  if (args.context.geometry != nullptr && args.context.geometry != geometry) {
+    where.fail(
+        "BuildContext::geometry is not the collision model of colmpc's "
+        "StateMultibody");
+  }
+  const pinocchio::PairIndex pair =
+      collision_pair(*geometry, spec.geometry_1, spec.geometry_2, where);
+  return std::make_shared<colmpc::ResidualDistanceCollision2>(state, args.nu,
+                                                              pair);
 }
 
 }  // namespace agimus_controller_cpp

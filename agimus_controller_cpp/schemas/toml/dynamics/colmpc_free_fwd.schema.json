@@ -1,0 +1,6 @@
+{
+  "description": "Free forward dynamics that also compute the distances of every pair of the collision model (colmpc::DifferentialActionModelFreeFwdDynamics), for the colmpc_distance_collision2 residuals of the model. Needs colmpc's state (BuildContext::state).",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}
