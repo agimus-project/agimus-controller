@@ -51,10 +51,6 @@ void check_armature(const RobotModels& robot_models, const char* who) {
 
 constexpr const char* kFromToml = "build_models_from_toml";
 
-bool contains(const std::vector<std::string>& names, const std::string& name) {
-  return std::find(names.begin(), names.end(), name) != names.end();
-}
-
 bool is_collision_residual(const std::string& type) {
   return type == "colmpc_distance_collision" ||
          type == "colmpc_distance_collision2";
@@ -250,7 +246,8 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> build_node(
       updater.costs.push_back(make_cost_updater(
           u.rule, costs, u.name, context.state->get_pinocchio(), u.frame,
           u.frame_from_trajectory, u.transform_index,
-          contains(published, u.name)));
+          std::find(published.begin(), published.end(), u.name) !=
+              published.end()));
     }
   } catch (const std::invalid_argument& e) {
     throw std::invalid_argument(in_model(model_name) + e.what());
@@ -262,7 +259,9 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> build_node(
     const bool updated = std::any_of(
         plan.begin(), plan.end(),
         [&name = name](const UpdatedCost& u) { return u.name == name; });
-    if (updated || !item->active || contains(published, name)) continue;
+    if (updated || !item->active ||
+        std::find(published.begin(), published.end(), name) != published.end())
+      continue;
     const auto* activation =
         dynamic_cast<const crocoddyl::ActivationModelWeightedQuad*>(
             item->cost->get_activation().get());
