@@ -42,7 +42,11 @@ def main() -> int:
     missing = [
         (tag, where)
         for tag, where in sorted(tags.items())
-        if not any(name.startswith(expected_prefix(tag)) for name in test_names)
+        # "RtFree.apply" must not be covered by "RtFree.apply_soft_contact: ...".
+        if not any(
+            name == expected_prefix(tag) or name.startswith(expected_prefix(tag) + ":")
+            for name in test_names
+        )
     ]
     for tag, where in missing:
         print(f"{where}: @rt {tag} has no test named '{expected_prefix(tag)}...'")

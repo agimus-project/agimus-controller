@@ -270,7 +270,16 @@ Status Ocp::set_reference_weighted_trajectory(
   if (horizon.size() != n + 1) {
     return Status::kSizeMismatch;
   }
-  const bool roll = rolling_buffer_ && previous_node1_id_ >= 0 &&
+  // Ids identify points only if they strictly increase (a producer may
+  // leave every id at 0); previous_node1_id_ is only kept for such horizons.
+  const bool ids_increase =
+      rolling_buffer_ &&
+      std::adjacent_find(horizon.begin(), horizon.end(),
+                         [](const WeightedTrajectoryPoint* a,
+                            const WeightedTrajectoryPoint* b) {
+                           return a->id >= b->id;
+                         }) == horizon.end();
+  const bool roll = ids_increase && previous_node1_id_ >= 0 &&
                     horizon[0]->id == previous_node1_id_ &&
                     !running_updaters_.empty();
   previous_node1_id_ = -1;  // until this call succeeds
@@ -299,7 +308,7 @@ Status Ocp::set_reference_weighted_trajectory(
     }
   }
   const Status status = apply(terminal_updater_, *horizon.back(), transforms_);
-  if (status == Status::kOk && rolling_buffer_ && n > 0) {
+  if (status == Status::kOk && ids_increase && n > 0) {
     previous_node1_id_ = horizon[1]->id;
   }
   return status;
