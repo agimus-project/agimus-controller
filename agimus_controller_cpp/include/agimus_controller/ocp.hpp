@@ -45,7 +45,7 @@ struct OcpModels {
   /// Visual servoing: (parent, child) frame names.
   std::vector<TransformInput> input_transforms;
   std::size_t force_dim = 0;    // force feedback: nc, else 0
-  bool rolling_buffer = false;  // [agimus] rolling_buffer (B7), from T8.3
+  bool rolling_buffer = false;  // [agimus] rolling_buffer (B7)
 };
 
 /// Setup: creates the solver of `problem` and applies the settings of
@@ -67,8 +67,8 @@ class Ocp {
   /// Setup. `params` must be finalized. Throws std::invalid_argument if the
   /// models do not match the parameters (number of nodes, updaters, a node
   /// shared between two nodes, a transform index out of range, a debug cost
-  /// that is not found) and while the rolling buffer is not implemented
-  /// (T8.3).
+  /// that is not found), and with the rolling buffer if a time step is not
+  /// params.dt (B7).
   Ocp(OcpModels models, const OcpParams& params);
   ~Ocp();
   Ocp(const Ocp&) = delete;
@@ -78,6 +78,12 @@ class Ocp {
   /// horizon.back(). kSizeMismatch (nothing written) unless
   /// horizon.size() == n_controls() + 1; otherwise the first non-kOk status
   /// of apply(), nodes before it being updated.
+  ///
+  /// Rolling buffer (OcpModels::rolling_buffer, design.md B7): when the
+  /// point of node 0 is the point of node 1 at the previous call (same `id`,
+  /// not negative), node 0 is moved to the end with its data and its updater,
+  /// and only the new last running node and the terminal node are updated.
+  /// Otherwise (first call, skipped tick, jump, failed call) every node is.
   /// @rt Ocp::set_reference_weighted_trajectory
   Status set_reference_weighted_trajectory(
       const std::vector<const WeightedTrajectoryPoint*>& horizon) noexcept;
@@ -166,8 +172,11 @@ class Ocp {
                                   Eigen::RowMajor>>* gains_ = nullptr;  // K
   OcpResults results_;
   OcpDebugData debug_data_;
-  // Node 0's updater of each reference cost (points into running_updaters_).
-  std::vector<const CostUpdater*> debug_references_;
+  // Index in running_updaters_[0].costs of each reference cost (an index:
+  // rolling moves the updaters).
+  std::vector<std::size_t> debug_references_;
+  bool rolling_buffer_ = false;
+  int previous_node1_id_ = -1;  // rolling: horizon[1]->id at the last call
   // residual_vectors_[i][node]: residual of residual_costs[i] at a node.
   std::vector<std::vector<const Eigen::VectorXd*>> residual_vectors_;
 };

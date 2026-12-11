@@ -35,7 +35,8 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
   as `double` and they are bit-identical to Python's values.
 - Times on the solver side are `double` seconds (`dt`, `timesteps`,
   `total_time`); time stamps are integer nanoseconds (`*_ns`).
-- A state `x` is `[q, v]`.
+- A state `x` is `[q, v]`; in `ocp_force_feedback.toml`, `[q, v, f]` (the
+  soft-contact state).
 - Robot `[robot]` (all files but `ocp_params.toml` and
   `warm_start_reference.toml`): example-robot-data `panda`
   (`example_robot_data_urdf`/`_srdf` are relative to example-robot-data's
@@ -188,6 +189,35 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
   `Status::kMissingTransform`. With all-zero pose weights no transform is
   needed and the reference is `oMf_target` itself
   (`reference_zero_weights_node1`).
+
+### `ocp_force_feedback.toml`: `OCPCrocoForceFeedbackGeneric`, 3D and 1D soft contact
+
+- OCPs: `ocp_force_feedback_3d.yaml` and `ocp_force_feedback_1d.yaml` in this
+  directory, written for this set (demo 07's YAML is not in the repository);
+  the C++ side builds `test/resources/ocp/force_feedback_{3d,1d}.toml`.
+  Costs `control_reg` and `state_reg` (terminal: `state_reg`) over soft-contact
+  dynamics on `panda_hand_tcp`, kp 1000, kv 50, anchored at `oPc = [0.65, 0,
+  0.38]` (1.3 cm below the tcp at x0's q). 3D: frames `LOCAL_WORLD_ALIGNED`,
+  gravity-torque regularisation (`tau_grav_weight = w_tau[0]`), no force
+  bounds. 1D: z axis, default frames (`LOCAL`), force bounds [-12.5, 30] in the
+  running model, on for the nodes in contact only (Python #396): f stays
+  inside them there, and freezes below the lower one (-13.3) once the contact
+  is off, without making the problem infeasible. The generator calls `add_modules` so that Python finds the
+  soft-contact classes. `[meta]` also records the `force_feedback_mpc` version.
+- Parameters: as in `ocp_collision_avoidance.toml` (`dt = 0.01`, 20 nodes,
+  `solver_iters = 50`). `x0` is `[q0, 0, f0]` with the q0 of
+  `ocp_collision_avoidance.toml` and a measured force `f0` (3 or 1 components).
+  Warm start: `x0` repeated 21 times, zero controls.
+- `[soft_contact_3d]` and `[soft_contact_1d]`, each with `ocp_yaml`, `inputs`
+  and `outputs` (as in `ocp_goal_reaching.toml`). Reference: 21 points sharing
+  `q`, `v`, `tau`, their weights, and one force on `panda_hand_tcp` (`force`,
+  the linear part; angular 0); `w_force` has one row per point (linear weights;
+  angular 0). In 1D the second half of the points has zero weights, so the
+  contact is off there.
+- The DAMs have no constraints, so Python's per-update copy of the constraint
+  bounds (audit A18, #381) does not run. Python sets the armature on the
+  soft-contact DAMs without `with_armature` (audit A17, #380); C++ does the
+  same.
 
 ### `mpc_goal_reaching.toml`: `MPC.run` closed loop, 20 ticks
 

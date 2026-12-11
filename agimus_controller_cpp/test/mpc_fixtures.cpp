@@ -270,6 +270,51 @@ CollisionAvoidanceData load_collision_avoidance_data() {
   return g;
 }
 
+ForceFeedbackCase load_force_feedback_case(const toml::table& python_data,
+                                           const char* name) {
+  const toml::table& t = table(python_data, name);
+  ForceFeedbackCase g;
+  const toml::table& inputs = table(t, "inputs");
+  g.x0 = to_vector(*inputs["x0"].node());
+  g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
+  g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
+  const toml::table& ref = table(inputs, "reference");
+  const Eigen::VectorXd q = to_vector(*ref["q"].node());
+  auto point = make_trajectory_point(q.size(), q.size());
+  point.q = q;
+  point.qdot = to_vector(*ref["v"].node());
+  point.robot_effort = to_vector(*ref["tau"].node());
+  point.w_q = to_vector(*ref["w_q"].node());
+  point.w_qdot = to_vector(*ref["w_v"].node());
+  point.w_robot_effort = to_vector(*ref["w_tau"].node());
+  EndEffectorInput ee;
+  ee.frame_name = FrameName(value<std::string>(ref, "ee_frame"));
+  ee.force.linear() = to_vector(*ref["force"].node());
+  point.ee_inputs.push_back(ee);
+  const std::vector<Eigen::VectorXd> w_force =
+      to_vectors(array(ref, "w_force"));
+  if (w_force.size() !=
+      static_cast<std::size_t>(value<int64_t>(ref, "n_points"))) {
+    missing("w_force size");
+  }
+  for (const Eigen::VectorXd& w : w_force) {
+    point.ee_inputs[0].w_force.head<3>() = w;
+    g.reference.push_back(point);
+  }
+  g.solution = read_solution(table(t, "outputs"));
+  return g;
+}
+
+ForceFeedbackData load_force_feedback_data() {
+  const toml::table python_data =
+      toml::parse_file(AGIMUS_PYTHON_DATA_DIR "/ocp_force_feedback.toml");
+  ForceFeedbackData g;
+  g.params = read_params(table(python_data, "ocp_params"));
+  g.soft_contact_3d = load_force_feedback_case(python_data, "soft_contact_3d");
+  g.soft_contact_1d = load_force_feedback_case(python_data, "soft_contact_1d");
+  return g;
+}
+
 VisualServoingData load_visual_servoing_data() {
   const toml::table python_data =
       toml::parse_file(AGIMUS_PYTHON_DATA_DIR "/ocp_visual_servoing.toml");
@@ -334,6 +379,11 @@ const GoalReachingData& goal_reaching_generic_data() {
 
 const CollisionAvoidanceData& collision_avoidance_data() {
   static const CollisionAvoidanceData data = load_collision_avoidance_data();
+  return data;
+}
+
+const ForceFeedbackData& force_feedback_data() {
+  static const ForceFeedbackData data = load_force_feedback_data();
   return data;
 }
 

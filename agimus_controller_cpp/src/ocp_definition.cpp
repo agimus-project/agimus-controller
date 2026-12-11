@@ -7,7 +7,8 @@
 #include <initializer_list>
 #include <string_view>
 
-#ifdef AGIMUS_CONTROLLER_WITH_COLMPC
+#if defined(AGIMUS_CONTROLLER_WITH_COLMPC) || \
+    defined(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
 #include "agimus_controller_cpp/types.hpp"
 #endif
 
@@ -23,7 +24,8 @@ using crocoddyl_toml::ParseError;
 /// (ocp_files.md, "Types registered"): the generated function, idempotent.
 /// Without any of the optional types, there is nothing to register.
 void register_agimus_controller_types() {
-#ifdef AGIMUS_CONTROLLER_WITH_COLMPC
+#if defined(AGIMUS_CONTROLLER_WITH_COLMPC) || \
+    defined(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
   agimus_controller_cpp::register_agimus_controller_cpp_types();
 #endif
 }

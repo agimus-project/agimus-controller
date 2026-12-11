@@ -1,0 +1,42 @@
+# Force-feedback OCP, 1D soft contact along z (1D case of
+# ocp_force_feedback.toml): the TOML of
+# ../../python_data/ocp_force_feedback_1d.yaml.
+# As force_feedback_3d.toml, but 1D with the default frames (local), no
+# gravity-torque regularisation, and force bounds in the running model.
+
+format = 1
+
+[agimus]
+running_model = "running"
+terminal_model = "terminal"
+
+[agimus.running]
+update = ["control_reg", "state_reg"]
+
+[agimus.terminal]
+update = ["state_reg"]
+
+[models.running]
+dynamics = {type = "soft_contact_1d", frame = "panda_hand_tcp", kp = 1000.0, kv = 50.0, oPc = [0.65, 0.0, 0.38], axis = "z"}
+integrator = {type = "soft_contact_euler", force_lb = [-12.5], force_ub = [30.0]}
+actuation = {type = "full"}
+
+[models.running.costs.control_reg]
+weight = 1.0
+residual = {type = "control"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.state_reg]
+weight = 1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal]
+dynamics = {type = "soft_contact_1d", frame = "panda_hand_tcp", kp = 1000.0, kv = 50.0, oPc = [0.65, 0.0, 0.38], axis = "z"}
+integrator = {type = "soft_contact_euler"}
+actuation = {type = "full"}
+
+[models.terminal.costs.state_reg]
+weight = 1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}

@@ -578,12 +578,11 @@ TEST_CASE("build_models_from_toml: errors") {
     CHECK_THROWS_CONTAINING(build_models_from_toml(file, panda(), params),
                             crocoddyl_toml::BuildError, ".toml:");
   }
-  SUBCASE("rolling_buffer: built, then rejected by Ocp until T8.3") {
+  SUBCASE("rolling_buffer: built and accepted by Ocp") {
     const OcpFile file = with_agimus("rolling_buffer = true\n");
     OcpModels models = build_models_from_toml(file, panda(), params);
     CHECK(models.rolling_buffer);
-    CHECK_THROWS_CONTAINING(Ocp(std::move(models), params),
-                            std::invalid_argument, "T8.3");
+    CHECK_NOTHROW(Ocp(std::move(models), params));
   }
   SUBCASE("parameters not finalized") {
     const OcpFile file = with_agimus("");

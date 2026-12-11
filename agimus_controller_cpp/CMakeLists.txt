@@ -24,6 +24,11 @@ jrl_option(
     "The colmpc types of OCP files (doc/ocp_files.md): collision residuals and exp activations."
     ON
 )
+jrl_option(
+    AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
+    "The soft-contact types of OCP files (doc/ocp_files.md), from force_feedback_mpc."
+    ON
+)
 
 # No versions here (review of #360): the oldest supported versions are in
 # doc/environment.md (platform matrix).
@@ -58,6 +63,14 @@ jrl_find_package(
     REQUIRED
     EXPECTED_TARGETS mim_solvers::mim_solvers
 )
+if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
+    jrl_find_package(
+        force_feedback_mpc
+        CONFIG
+        REQUIRED
+        EXPECTED_TARGETS force_feedback_mpc::force_feedback_mpc
+    )
+endif()
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
     jrl_find_package(colmpc CONFIG REQUIRED EXPECTED_TARGETS colmpc::colmpc)
     # Temporary: remove when colmpc#209 is released. colmpc 0.4.0 does not
@@ -211,6 +224,36 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
     target_compile_definitions(
         agimus_controller_cpp
         PRIVATE AGIMUS_CONTROLLER_WITH_COLMPC
+    )
+endif()
+if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
+    crocoddyl_toml_add_types(
+        agimus_controller_cpp
+        FAMILY dynamics
+        SCHEMAS
+            schemas/toml/dynamics/soft_contact_1d.schema.json
+            schemas/toml/dynamics/soft_contact_3d.schema.json
+    )
+    crocoddyl_toml_add_types(
+        agimus_controller_cpp
+        FAMILY integrator
+        SCHEMAS schemas/toml/integrator/soft_contact_euler.schema.json
+    )
+    target_sources(
+        agimus_controller_cpp
+        PRIVATE
+            src/soft_contact_updater.cpp
+            src/toml_types/soft_contact.cpp
+            src/warm_start_force_feedback.cpp
+    )
+    target_link_libraries(
+        agimus_controller_cpp
+        PRIVATE force_feedback_mpc::force_feedback_mpc
+    )
+    # ocp_definition.cpp calls the generated registration function.
+    target_compile_definitions(
+        agimus_controller_cpp
+        PRIVATE AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK
     )
 endif()
 
