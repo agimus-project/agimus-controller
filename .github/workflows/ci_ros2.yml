@@ -22,7 +22,6 @@ jobs:
               -DCMAKE_INSTALL_PREFIX=/usr/local &&
               cmake --install /tmp/tomlplusplus/build
           - {ROS_DISTRO: jazzy, ADDITIONAL_DEBS: libtomlplusplus-dev}
-          - {ROS_DISTRO: kilted, ADDITIONAL_DEBS: libtomlplusplus-dev}
           - {ROS_DISTRO: lyrical, ADDITIONAL_DEBS: libtomlplusplus-dev}
           - {ROS_DISTRO: rolling, ADDITIONAL_DEBS: libtomlplusplus-dev}
     env:
