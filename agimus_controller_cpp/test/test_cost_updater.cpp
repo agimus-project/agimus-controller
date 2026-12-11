@@ -171,7 +171,8 @@ TEST_CASE("CostUpdater: frame rules with a fixed frame") {
   node.costs.push_back(
       c.updater(UpdateRule::kFrameTranslation, "translation", kTcp));
   node.costs.push_back(c.updater(UpdateRule::kFrameRotation, "rotation", kTcp));
-  node.costs.push_back(c.updater(UpdateRule::kFrameVelocity, "velocity", kTcp));
+  // No frame: the residual's (tcp).
+  node.costs.push_back(c.updater(UpdateRule::kFrameVelocity, "velocity"));
   auto p = point(*c.state, 0.5);
   // Several end effectors: a fixed frame is looked up by name.
   p.ee_inputs.push_back(ee_input(kLink7, 0.1));

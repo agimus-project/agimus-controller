@@ -3,23 +3,12 @@
 #include <algorithm>
 #include <crocoddyl-toml/build.hpp>
 #include <crocoddyl-toml/constraint/residual.hpp>
-#include <crocoddyl-toml/residual/frame_placement.hpp>
-#include <crocoddyl-toml/residual/frame_rotation.hpp>
-#include <crocoddyl-toml/residual/frame_translation.hpp>
-#include <crocoddyl-toml/residual/frame_velocity.hpp>
 #include <crocoddyl/core/activations/weighted-quadratic.hpp>
 #include <crocoddyl/core/costs/cost-sum.hpp>
-#include <crocoddyl/core/costs/residual.hpp>
 #include <crocoddyl/core/integ-action-base.hpp>
-#include <crocoddyl/core/integrator/euler.hpp>
-#include <crocoddyl/core/residuals/control.hpp>
 #include <crocoddyl/multibody/actions/free-fwddyn.hpp>
-#include <crocoddyl/multibody/actuations/full.hpp>
-#include <crocoddyl/multibody/residuals/frame-placement.hpp>
-#include <crocoddyl/multibody/residuals/state.hpp>
 #include <crocoddyl/multibody/states/multibody.hpp>
 #include <memory>
-#include <pinocchio/algorithm/joint-configuration.hpp>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -78,7 +67,6 @@ bool uses_geometry(const crocoddyl_toml::ModelSpec& model) {
 struct UpdatedCost {
   std::string name;
   UpdateRule rule = UpdateRule::kState;
-  std::string frame;  // fixed-frame rules and kVisualServoing
   bool frame_from_trajectory = false;
   std::size_t transform_index = 0;
 };
@@ -100,9 +88,9 @@ const crocoddyl_toml::CostSpec& cost_spec(
 }
 
 // The rule of `update` for a residual type (design.md, Cost updaters).
-UpdateRule rule_of(const crocoddyl_toml::CostSpec& cost,
+UpdateRule rule_of(const crocoddyl_toml::ModelSpec& model,
                    const std::string& model_name, const std::string& name) {
-  const std::string& type = cost.residual.type;
+  const std::string& type = cost_spec(model, model_name, name).residual.type;
   if (type == "state") return UpdateRule::kState;
   if (type == "control") return UpdateRule::kControl;
   if (type == "control_grav") return UpdateRule::kControlGrav;
@@ -113,24 +101,6 @@ UpdateRule rule_of(const crocoddyl_toml::CostSpec& cost,
   throw std::invalid_argument(in_model(model_name) + "cost '" + name +
                               "': residual type '" + type +
                               "' has no update rule.");
-}
-
-// The `frame` key of a frame residual, or "" for other residuals.
-std::string frame_of(const crocoddyl_toml::CostSpec& cost) {
-  const crocoddyl_toml::TypedSpec& r = cost.residual;
-  if (r.type == "frame_placement") {
-    return r.as<crocoddyl_toml::FramePlacementResidualSpec>().frame;
-  }
-  if (r.type == "frame_translation") {
-    return r.as<crocoddyl_toml::FrameTranslationResidualSpec>().frame;
-  }
-  if (r.type == "frame_rotation") {
-    return r.as<crocoddyl_toml::FrameRotationResidualSpec>().frame;
-  }
-  if (r.type == "frame_velocity") {
-    return r.as<crocoddyl_toml::FrameVelocityResidualSpec>().frame;
-  }
-  return {};
 }
 
 // The index of the (world_frame, object_frame) pair in `transforms`, added
@@ -179,33 +149,24 @@ std::vector<UpdatedCost> plan_node(const NodeDefinition& node,
     for (UpdatedCost& u : plan) {
       if (u.name == name) return u;
     }
-    plan.push_back({});
-    plan.back().name = name;
-    return plan.back();
+    return plan.emplace_back(UpdatedCost{name});
   };
   for (const std::string& name : node.update) {
-    const auto& cost = cost_spec(model, model_name, name);
-    UpdatedCost& u = entry(name);
-    u.rule = rule_of(cost, model_name, name);
-    u.frame = frame_of(cost);
+    entry(name).rule = rule_of(model, model_name, name);
   }
   for (const std::string& name : node.update_frame_from_trajectory) {
     UpdatedCost& u = entry(name);
-    u.rule = rule_of(cost_spec(model, model_name, name), model_name, name);
-    u.frame.clear();
+    u.rule = rule_of(model, model_name, name);
     u.frame_from_trajectory = true;
   }
   for (const std::string& name : node.collision_weight_from_trajectory) {
     cost_spec(model, model_name, name);
-    UpdatedCost& u = entry(name);
-    u.rule = UpdateRule::kCollisionWeight;
-    u.frame.clear();
+    entry(name).rule = UpdateRule::kCollisionWeight;
   }
   for (const VisualServoingSpec& vs : node.visual_servoing) {
-    const auto& cost = cost_spec(model, model_name, vs.cost);
+    cost_spec(model, model_name, vs.cost);
     UpdatedCost& u = entry(vs.cost);
     u.rule = UpdateRule::kVisualServoing;
-    u.frame = frame_of(cost);
     u.frame_from_trajectory = false;
     u.transform_index = transform_index(vs, robot, model_name, transforms);
   }
@@ -244,7 +205,7 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> build_node(
   try {
     for (const UpdatedCost& u : plan) {
       updater.costs.push_back(make_cost_updater(
-          u.rule, costs, u.name, context.state->get_pinocchio(), u.frame,
+          u.rule, costs, u.name, context.state->get_pinocchio(), {},
           u.frame_from_trajectory, u.transform_index,
           std::find(published.begin(), published.end(), u.name) !=
               published.end()));
@@ -254,7 +215,6 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> build_node(
   }
   // B10 for the costs without an updater: zero in the file, inactive from
   // the start (design.md, Cost updaters).
-  std::vector<std::string> zero;
   for (const auto& [name, item] : costs.get_costs()) {
     const bool updated = std::any_of(
         plan.begin(), plan.end(),
@@ -268,10 +228,9 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> build_node(
     if (item->weight == 0.0 ||
         (activation != nullptr &&
          (activation->get_weights().array() == 0.0).all())) {
-      zero.push_back(name);
+      costs.changeCostStatus(name, false);  // flags only: the map stays valid
     }
   }
-  for (const std::string& name : zero) costs.changeCostStatus(name, false);
   return node;
 }
 

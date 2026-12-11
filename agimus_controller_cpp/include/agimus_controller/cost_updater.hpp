@@ -80,11 +80,12 @@ struct NodeUpdater {
 ///   `state->get_pinocchio()`).
 /// - Frame rules (kFramePlacement, kFrameTranslation, kFrameRotation,
 ///   kFrameVelocity): give either `frame` (Python `*Static`, the residual
-///   must already point at that frame) or `frame_from_trajectory = true`
-///   (Python non-Static: the point holds one end effector, whose frame the
-///   residual follows) with an empty `frame`.
-/// - kVisualServoing: `frame` is the robot frame of the residual; the input
-///   read is `frame + "_vs"`, transformed by `transform_index`.
+///   must already point at that frame; empty: the residual's frame) or
+///   `frame_from_trajectory = true` (Python non-Static: the point holds one
+///   end effector, whose frame the residual follows) with an empty `frame`.
+/// - kVisualServoing: `frame` is the robot frame of the residual (empty: the
+///   residual's); the input read is `frame + "_vs"`, transformed by
+///   `transform_index`.
 /// - Other rules take no frame.
 ///
 /// B10 at setup: an active cost whose effective weight is zero (scalar weight

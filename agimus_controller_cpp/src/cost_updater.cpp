@@ -334,7 +334,7 @@ CostUpdater make_cost_updater(UpdateRule rule, crocoddyl::CostModelSum& costs,
                                   "model.");
     }
     const std::string& residual_frame = u.model->frames[id].name;
-    if (!frame_from_trajectory && residual_frame != frame) {
+    if (!frame.empty() && residual_frame != frame) {
       throw std::invalid_argument(where + "frame '" + std::string(frame) +
                                   "' differs from the residual's frame '" +
                                   residual_frame + "'.");
