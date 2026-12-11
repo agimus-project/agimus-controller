@@ -18,6 +18,12 @@
           rosPackages = {
             agimus-controller-doc = ./agimus_controller_doc/default.nix;
           };
+          overrideAttrs = {
+            # shortcut: gepetto/nix splits out/dev, so the CMake config (dev)
+            # does not find the schemas (out) through its relative path; one
+            # output until the recipe or crocoddyl-toml's config is fixed.
+            crocoddyl-toml.outputs = [ "out" ];
+          };
           rosOverrideAttrs = {
             agimus-controller =
               { drv-prev, ros-final, ... }:
