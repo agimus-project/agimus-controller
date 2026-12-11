@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "agimus_controller/ocp_definition.hpp"
+#include "agimus_controller/rt_residual_state.hpp"
 
 #ifdef AGIMUS_CONTROLLER_WITH_COLMPC
 #include <colmpc/multibody.hpp>
@@ -248,6 +249,7 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> build_node(
     node_costs = dynamics.get_costs().get();
   }
   crocoddyl::CostModelSum& costs = *node_costs;
+  use_rt_state_residuals(costs);  // before the updaters find the costs
   try {
     for (const UpdatedCost& u : plan) {
       updater.costs.push_back(make_cost_updater(
