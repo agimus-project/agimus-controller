@@ -289,6 +289,39 @@ set_source_files_properties(
     PROPERTIES COMPILE_OPTIONS -DNDEBUG
 )
 
+# The allocation check of the tests (doc/rt_safety.md, Harness), installed for
+# the tests of downstream packages: agimus_controller_cpp::rt_check and
+# agimus_controller/testing/rt_check.hpp. Static, so that the replaced
+# malloc/new land in the test executable.
+if(AGIMUS_CONTROLLER_RTSAN)
+    set(AGIMUS_RT_COUNTING test/rt/rtsan_counting.cpp)
+else()
+    set(AGIMUS_RT_COUNTING test/rt/allocation_hook.cpp)
+endif()
+add_library(agimus_rt_check STATIC ${AGIMUS_RT_COUNTING} test/rt/rt_guard.cpp)
+add_library(agimus_controller_cpp::rt_check ALIAS agimus_rt_check)
+set_target_properties(
+    agimus_rt_check
+    PROPERTIES EXPORT_NAME rt_check POSITION_INDEPENDENT_CODE ON
+)
+# For the Eigen configuration of the build tree (EIGEN_RUNTIME_NO_MALLOC).
+target_link_libraries(agimus_rt_check PUBLIC agimus_controller_cpp)
+if(AGIMUS_CONTROLLER_RTSAN)
+    # PUBLIC: every test executable gets the runtime and the macro.
+    target_compile_definitions(agimus_rt_check PUBLIC AGIMUS_RTSAN)
+    target_compile_options(
+        agimus_rt_check
+        PUBLIC -fsanitize=realtime -Wno-function-effects
+    )
+    target_link_options(agimus_rt_check PUBLIC -fsanitize=realtime)
+endif()
+jrl_target_headers(
+    agimus_rt_check
+    PUBLIC
+    HEADERS include/agimus_controller/testing/rt_check.hpp
+    BASE_DIRS include
+)
+
 if(BUILD_TESTING)
     jrl_include_ctest()
     # Examples (not installed): the tests use them.
@@ -302,7 +335,10 @@ endif()
 # Installation: the targets, headers and a generated package configuration
 # (find_dependency for what jrl_find_package found and the targets link).
 install(FILES package.xml DESTINATION share/${PROJECT_NAME})
-jrl_add_export_component(NAME ${PROJECT_NAME} TARGETS agimus_controller_cpp)
+jrl_add_export_component(
+    NAME ${PROJECT_NAME}
+    TARGETS agimus_controller_cpp agimus_rt_check
+)
 # crocoddyl's config links OpenMP::OpenMP_CXX without looking it up.
 jrl_export_package(
     CMAKE_FILES_INSTALL_DIR ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}

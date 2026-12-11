@@ -190,6 +190,23 @@
         "type": "github"
       }
     },
+    "linear-feedback-controller": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796374710,
+        "narHash": "sha256-ZsYVmjb5GG5dovgoZwt3lRt42CWT160PS6wyBs9xwlQ=",
+        "owner": "MaximilienNaveau",
+        "repo": "linear-feedback-controller",
+        "rev": "72dc8d3801d903b7a57ff6c121c309c74e4d0ef3",
+        "type": "github"
+      },
+      "original": {
+        "owner": "MaximilienNaveau",
+        "repo": "linear-feedback-controller",
+        "rev": "72dc8d3801d903b7a57ff6c121c309c74e4d0ef3",
+        "type": "github"
+      }
+    },
     "mim-solvers": {
       "flake": false,
       "locked": {
@@ -263,6 +280,7 @@
       "inputs": {
         "force-feedback-mpc": "force-feedback-mpc",
         "gepetto": "gepetto",
+        "linear-feedback-controller": "linear-feedback-controller",
         "mim-solvers": "mim-solvers"
       }
     },

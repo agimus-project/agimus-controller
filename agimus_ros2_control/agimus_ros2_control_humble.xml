@@ -1,0 +1,7 @@
+<library path="agimus_ros2_control">
+  <class name="agimus_ros2_control/AgimusController"
+         type="agimus_ros2_control::AgimusController"
+         base_class_type="controller_interface::ChainableControllerInterface">
+    <description>Whole-body MPC (agimus_controller_cpp) sending its trajectory to the linear feedback controller.</description>
+  </class>
+</library>

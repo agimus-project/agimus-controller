@@ -3,6 +3,7 @@
 #include <Eigen/Core>
 #include <chrono>
 #include <memory>
+#include <pinocchio/multibody/fwd.hpp>
 #include <vector>
 
 #include "agimus_controller/mpc_data.hpp"
@@ -88,5 +89,14 @@ class Mpc {
   Eigen::VectorXd x_next_;
   MpcDebugData debug_data_;
 };
+
+/// The start-up of the ROS node (setup_mpc_initial_guess): references of the
+/// buffer's first horizon, WarmStartReference (built on `model`, the reduced
+/// robot model) from `state`, Ocp::solve_without_limits, then
+/// `warm_start.update_previous_solution`. No clear_past. Returns the
+/// convergence flag. Setup only (allocates). Throws std::runtime_error if the
+/// buffer has no horizon or a step fails.
+bool start_up(Mpc& mpc, WarmStart& warm_start, const RobotState& state,
+              const pinocchio::Model& model);
 
 }  // namespace agimus_controller

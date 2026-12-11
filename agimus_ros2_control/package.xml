@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>agimus_ros2_control</name>
+  <version>0.0.0</version>
+  <description>ros2_control controller running the agimus_controller_cpp MPC.</description>
+  <maintainer email="guilhem.saurel@laas.fr">Guilhem Saurel</maintainer>
+  <license>BSD-3-Clause</license>
+  <url type="website">https://github.com/agimus-project/agimus_controller</url>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <build_depend>jrl_cmakemodules</build_depend>
+
+  <depend>agimus_controller_cpp</depend>
+  <depend>agimus_msgs</depend>
+  <depend>ament_index_cpp</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>control_toolbox</depend>
+  <depend>controller_interface</depend>
+  <depend>force_feedback_mpc</depend>
+  <depend>generate_parameter_library</depend>
+  <depend>geometry_msgs</depend>
+  <depend>linear_feedback_controller_msgs</depend>
+  <depend>pluginlib</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>realtime_tools</depend>
+  <depend>std_msgs</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+
+  <test_depend>ament_cmake_gmock</test_depend>
+  <test_depend>controller_manager</test_depend>
+  <test_depend>example-robot-data</test_depend>
+  <test_depend>linear_feedback_controller</test_depend>
+  <test_depend>tf2_eigen</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

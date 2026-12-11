@@ -1,0 +1,6 @@
+# The parameters without default (on_init fails without them).
+test_agimus:
+  ros__parameters:
+    ocp:
+      definition_file: package://agimus_ros2_control/test/unused.toml
+    moving_joint_names: [joint1]
