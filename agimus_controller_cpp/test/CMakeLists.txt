@@ -33,6 +33,7 @@ set(AGIMUS_TESTS
     test_toml_parity
     test_trajectory_buffer
     test_trajectory_point
+    test_value_function_cost
     test_warm_start
 )
 if(AGIMUS_CONTROLLER_WITH_COLMPC)
