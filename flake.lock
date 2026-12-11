@@ -71,6 +71,23 @@
         "type": "github"
       }
     },
+    "force-feedback-mpc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796133090,
+        "narHash": "sha256-jIxMXb/ASgnxu5tmnerGlqULey9tqudEAk1zOtAXYj0=",
+        "owner": "machines-in-motion",
+        "repo": "force_feedback_mpc",
+        "rev": "563b179647afde4b32a2a99e04ef8b5737eb2e7b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "machines-in-motion",
+        "repo": "force_feedback_mpc",
+        "rev": "563b179647afde4b32a2a99e04ef8b5737eb2e7b",
+        "type": "github"
+      }
+    },
     "gazebros2nix": {
       "inputs": {
         "flake-parts": [
@@ -173,6 +190,23 @@
         "type": "github"
       }
     },
+    "mim-solvers": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796116388,
+        "narHash": "sha256-O71vK4Zi5A8ZjXtCdKlT1G/EApeyq9YJwnCN7MVAoZk=",
+        "owner": "machines-in-motion",
+        "repo": "mim_solvers",
+        "rev": "459b22eac7d9f3bba65c27c788e56021ad791a56",
+        "type": "github"
+      },
+      "original": {
+        "owner": "machines-in-motion",
+        "repo": "mim_solvers",
+        "rev": "459b22eac7d9f3bba65c27c788e56021ad791a56",
+        "type": "github"
+      }
+    },
     "nix-ros-overlay": {
       "inputs": {
         "flake-utils": "flake-utils",
@@ -227,7 +261,9 @@
     },
     "root": {
       "inputs": {
-        "gepetto": "gepetto"
+        "force-feedback-mpc": "force-feedback-mpc",
+        "gepetto": "gepetto",
+        "mim-solvers": "mim-solvers"
       }
     },
     "rosdistro": {

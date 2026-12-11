@@ -3,6 +3,18 @@
 
   inputs.gepetto.url = "github:gepetto/nix";
 
+  # Pinned ahead of gepetto/nix (user ruling, 2026-12-01): mim_solvers devel
+  # (CSQP real-time and symmetric Riccati work, unreleased) and
+  # force_feedback_mpc 1.0.2. Back to gepetto/nix's versions once it has them.
+  inputs.mim-solvers = {
+    url = "github:machines-in-motion/mim_solvers/459b22eac7d9f3bba65c27c788e56021ad791a56";
+    flake = false;
+  };
+  inputs.force-feedback-mpc = {
+    url = "github:machines-in-motion/force_feedback_mpc/563b179647afde4b32a2a99e04ef8b5737eb2e7b";
+    flake = false;
+  };
+
   # Same as gepetto.lib.mkFlakoboros, plus a perSystem devShell for Python.
   outputs =
     inputs:
@@ -18,11 +30,20 @@
           rosPackages = {
             agimus-controller-doc = ./agimus_controller_doc/default.nix;
           };
+          # The Python packages derive from these, so they follow.
           overrideAttrs = {
             # shortcut: gepetto/nix splits out/dev, so the CMake config (dev)
             # does not find the schemas (out) through its relative path; one
             # output until the recipe or crocoddyl-toml's config is fixed.
             crocoddyl-toml.outputs = [ "out" ];
+            mim-solvers = {
+              version = "0.3.0-unstable-2026-12-01";
+              src = inputs.mim-solvers;
+            };
+            force-feedback-mpc = {
+              version = "1.0.2";
+              src = inputs.force-feedback-mpc;
+            };
           };
           rosOverrideAttrs = {
             agimus-controller =

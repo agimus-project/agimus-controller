@@ -4,7 +4,7 @@
 //
 //   bench_mpc [--threads N] [--mode agimus|croco] [--ticks N] [--warmup N]
 //             [--ocp goal_reaching|goal_reaching_toml|collision|
-//                    visual_servoing|force_feedback]
+//                    visual_servoing|force_feedback] [--rolling 1]
 //
 // --ocp (agimus mode only, but goal_reaching): goal_reaching is the hand-built
 // OCP of mpc_goal_reaching.toml; the others are the OCP files of
@@ -13,6 +13,7 @@
 // ocp_visual_servoing.toml, the 3D case of ocp_force_feedback.toml).
 // force_feedback runs open loop (the state is held): Mpc::integrate does not
 // support the contact force in the state.
+// --rolling 1 turns the rolling buffer on (OCP files only; design.md B7).
 //
 // agimus: Mpc::run closed by Mpc::integrate, with the MpcDebugData phase
 //         timers.
@@ -245,9 +246,10 @@ std::function<WeightedTrajectoryPoint(int)> reference_point(
 }
 
 Case make_case(const std::string& ocp, const OcpParams& params,
-               std::size_t capacity) {
+               std::size_t capacity, bool rolling) {
   Case c;
   if (ocp == "goal_reaching") {
+    if (rolling) throw std::invalid_argument("--rolling needs an OCP file");
     c.m = make_goal_reaching_mpc(params, capacity);
     c.point = bench_point;
     c.state = initial_state();
@@ -285,8 +287,9 @@ Case make_case(const std::string& ocp, const OcpParams& params,
   const OcpFile f =
       load_ocp_file(std::filesystem::path(AGIMUS_OCP_RESOURCES_DIR) / file);
   const pinocchio::Model& model = robot->robot_model();
-  c.m.ocp =
-      std::make_shared<Ocp>(build_models_from_toml(f, *robot, params), params);
+  OcpModels models = build_models_from_toml(f, *robot, params);
+  models.rolling_buffer = rolling;
+  c.m.ocp = std::make_shared<Ocp>(std::move(models), params);
   c.m.warm_start =
       c.force_feedback
           ? std::make_shared<WarmStartShiftPreviousSolution>(*robot, params, f)
@@ -332,11 +335,11 @@ void case_start_up(Case& c) {
 
 // ---- Mpc::run closed by Mpc::integrate -------------------------------------
 
-std::vector<Tick> run_agimus(const std::string& ocp, const OcpParams& params,
-                             int n_ticks, int warmup) {
+std::vector<Tick> run_agimus(const std::string& ocp, bool rolling,
+                             const OcpParams& params, int n_ticks, int warmup) {
   const int n_initial = 2 * (params.n_controls + 1);  // as the ROS node
   const int total = warmup + n_ticks;
-  Case c = make_case(ocp, params, static_cast<std::size_t>(n_initial));
+  Case c = make_case(ocp, params, static_cast<std::size_t>(n_initial), rolling);
   GoalReachingMpc& m = c.m;
   std::vector<WeightedTrajectoryPoint> points;
   for (int k = 0; k < n_initial + total + 1; ++k) points.push_back(c.point(k));
@@ -454,7 +457,7 @@ std::vector<Tick> run_croco(const OcpParams& params, int n_ticks, int warmup) {
 }
 
 int main(int argc, char** argv) {
-  int n_threads = 1, n_ticks = 1000, warmup = 50;
+  int n_threads = 1, n_ticks = 1000, warmup = 50, rolling = 0;
   std::string mode = "agimus", ocp = "goal_reaching";
   for (int i = 1; i + 1 < argc; i += 2) {
     const std::string a = argv[i];
@@ -468,6 +471,8 @@ int main(int argc, char** argv) {
       warmup = std::atoi(argv[i + 1]);
     else if (a == "--ocp")
       ocp = argv[i + 1];
+    else if (a == "--rolling")
+      rolling = std::atoi(argv[i + 1]);
     else {
       std::fprintf(stderr, "unknown option %s\n", a.c_str());
       return 2;
@@ -486,9 +491,10 @@ int main(int argc, char** argv) {
   print_conditions(n_threads, n_ticks, warmup);
   print_header();
   if (mode == "agimus") {
-    const std::string label = "agimus Mpc::run + integrate, " + ocp;
+    const std::string label = "agimus Mpc::run + integrate, " + ocp +
+                              (rolling != 0 ? ", rolling" : "");
     print_row(label.c_str(), n_threads,
-              run_agimus(ocp, params, n_ticks, warmup), true);
+              run_agimus(ocp, rolling != 0, params, n_ticks, warmup), true);
   } else if (mode == "croco" && ocp == "goal_reaching") {
     print_row("bare crocoddyl", n_threads, run_croco(params, n_ticks, warmup),
               false);
