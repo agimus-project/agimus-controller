@@ -111,16 +111,17 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         PUBLIC agimus_panda_ocp_fixtures doctest::doctest
     )
     jrl_target_set_default_compile_options(agimus_colmpc_fixtures PRIVATE)
-    foreach(test_name test_colmpc_activations test_colmpc_residuals)
+    foreach(
+        test_name
+        test_colmpc_activations
+        test_colmpc_residuals
+        test_ocp_colmpc
+    )
         target_link_libraries(
             ${test_name}
             PRIVATE agimus_colmpc_fixtures colmpc::colmpc
         )
     endforeach()
-    target_link_libraries(
-        test_ocp_colmpc
-        PRIVATE agimus_panda_ocp_fixtures colmpc::colmpc
-    )
 endif()
 
 # Fixtures of the tests that read the Python data or the OCP files: their own
@@ -141,6 +142,9 @@ jrl_target_set_default_compile_options(agimus_mpc_fixtures PRIVATE)
 target_link_libraries(test_mpc PRIVATE agimus_mpc_fixtures)
 target_link_libraries(test_ocp_from_toml PRIVATE agimus_mpc_fixtures)
 target_link_libraries(test_toml_parity PRIVATE agimus_mpc_fixtures)
+if(AGIMUS_CONTROLLER_WITH_COLMPC)
+    target_link_libraries(test_ocp_colmpc PRIVATE agimus_mpc_fixtures)
+endif()
 # test_mpc calls omp_get_thread_limit() itself: link OpenMP explicitly (it
 # only comes through crocoddyl's link interface in some builds).
 target_link_libraries(test_mpc PRIVATE OpenMP::OpenMP_CXX)

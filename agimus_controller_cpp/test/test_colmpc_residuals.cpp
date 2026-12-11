@@ -65,22 +65,19 @@ lower = 0.01
   CHECK(residual->get_nr() == 1);
 
   // Built by hand over the same geometry model (the pair already exists).
+  const auto by_hand = std::make_shared<colmpc::ResidualDistanceCollision>(
+      state, state->get_nv(), geometry, pairs);
   auto costs = std::make_shared<crocoddyl::CostModelSum>(state);
   costs->addCost(
       "c",
       std::make_shared<crocoddyl::CostModelResidual>(
-          state, std::make_shared<colmpc::ActivationModelExp>(1, 0.1),
-          std::make_shared<colmpc::ResidualDistanceCollision>(
-              state, state->get_nv(), geometry, pairs)),
+          state, std::make_shared<colmpc::ActivationModelExp>(1, 0.1), by_hand),
       2.0);
   auto constraints = std::make_shared<crocoddyl::ConstraintModelManager>(
       state, state->get_nv());
   constraints->addConstraint(
       "k", std::make_shared<crocoddyl::ConstraintModelResidual>(
-               state,
-               std::make_shared<colmpc::ResidualDistanceCollision>(
-                   state, state->get_nv(), geometry, pairs),
-               Eigen::VectorXd::Constant(1, 0.01),
+               state, by_hand, Eigen::VectorXd::Constant(1, 0.01),
                Eigen::VectorXd::Constant(1, INFINITY)));
   const auto expected = hand_built(state, costs, constraints);
   check_same(*node, *expected, *state);
@@ -92,35 +89,31 @@ lower = 0.01
 
 TEST_CASE("colmpc_distance_collision: errors") {
   const auto state = panda_state();
-  const auto cost = [](const std::string& g1, const std::string& g2) {
-    return load(R"(
-[models.m.costs.c]
-residual = )" + collision_residual(g1, g2) +
-                "\n");
-  };
   const auto geometry = panda_geometry();
   const std::size_t pairs = geometry->collisionPairs.size();
+  const auto build = [&](const std::string& g1, const std::string& g2,
+                         const BuildContext& context) {
+    return crocoddyl_toml::build_model(load("[models.m.costs.c]\nresidual = " +
+                                            collision_residual(g1, g2) + "\n"),
+                                       "m", context, kDt);
+  };
   const BuildContext context{state, nullptr, geometry};
 
   CHECK_THROWS_CONTAINING(
-      crocoddyl_toml::build_model(cost("nope", kObstacle), "m", context, kDt),
-      BuildError,
+      build("nope", kObstacle, context), BuildError,
       "models.m.costs.c.residual.geometry_1: no object \"nope\" in the "
       "collision model");
   CHECK_THROWS_CONTAINING(
-      crocoddyl_toml::build_model(cost(kHand, "nope"), "m", context, kDt),
-      BuildError, "models.m.costs.c.residual.geometry_2: no object \"nope\"");
+      build(kHand, "nope", context), BuildError,
+      "models.m.costs.c.residual.geometry_2: no object \"nope\"");
   CHECK_THROWS_CONTAINING(
-      crocoddyl_toml::build_model(cost(kHand, kHand), "m", context, kDt),
-      BuildError,
+      build(kHand, kHand, context), BuildError,
       "models.m.costs.c.residual.geometry_2: the same object as geometry_1");
   CHECK(geometry->collisionPairs.size() == pairs);  // nothing added
-  CHECK_THROWS_CONTAINING(
-      crocoddyl_toml::build_model(cost(kHand, kObstacle), "m",
-                                  {state, nullptr, nullptr}, kDt),
-      BuildError,
-      "models.m.costs.c.residual: needs a collision model "
-      "(BuildContext::geometry)");
+  CHECK_THROWS_CONTAINING(build(kHand, kObstacle, {state, nullptr, nullptr}),
+                          BuildError,
+                          "models.m.costs.c.residual: needs a collision model "
+                          "(BuildContext::geometry)");
   CHECK_THROWS_CONTAINING(load(R"(
 [models.m.costs.c]
 residual = {type = "colmpc_distance_collision", geometry_1 = "a"}

@@ -12,7 +12,6 @@
 // does not install (P6 report).
 
 #include <doctest/doctest.h>
-#include <unistd.h>
 
 #include <cmath>
 #include <colmpc/residual-distance-collision.hpp>
@@ -23,8 +22,6 @@
 #include <crocoddyl/core/integrator/euler.hpp>
 #include <crocoddyl/core/optctrl/shooting.hpp>
 #include <crocoddyl/multibody/actions/free-fwddyn.hpp>
-#include <filesystem>
-#include <fstream>
 #include <memory>
 #include <pinocchio/algorithm/geometry.hpp>
 #include <pinocchio/multibody/geometry.hpp>
@@ -35,38 +32,23 @@
 #include "agimus_controller/ocp_builders.hpp"
 #include "agimus_controller/ocp_definition.hpp"
 #include "check_throws.hpp"
-#include "panda_ocp.hpp"
+#include "colmpc_fixtures.hpp"
+#include "mpc_fixtures.hpp"
 #include "rt_guard.hpp"
 
 using agimus_controller::build_models_from_toml;
-using agimus_controller::load_ocp_file;
 using agimus_controller::Ocp;
 using agimus_controller::OcpFile;
 using agimus_controller::OcpModels;
 using agimus_controller::OcpParams;
 using agimus_controller::Status;
 using agimus_controller::WeightedTrajectoryPoint;
+using colmpc_test::collision_residual;
+using colmpc_test::kHand;
+using colmpc_test::kObstacle;
 using crocoddyl_toml::ParseError;
 using namespace agimus_controller::test;  // fixtures
-
-constexpr const char* kHand = "panda_hand_capsule_0";
-constexpr const char* kObstacle = "obstacle1_capsule_0";
-
-OcpFile load_text(const std::string& text) {
-  static int counter = 0;
-  const auto path = std::filesystem::temp_directory_path() /
-                    ("agimus_p6_" + std::to_string(getpid()) + "_" +
-                     std::to_string(counter++) + ".toml");
-  {
-    std::ofstream out(path);
-    out << text;
-  }
-  struct Remove {
-    std::filesystem::path p;
-    ~Remove() { std::filesystem::remove(p); }
-  } remove{path};
-  return load_ocp_file(path);
-}
+using Vectors = std::vector<Eigen::VectorXd>;
 
 // A node template: state and (running only) control_grav regularisation, a
 // collision cost with colmpc_exp and a collision constraint on the same pair.
@@ -74,8 +56,7 @@ std::string model(const std::string& name, bool running) {
   const std::string m = "[models." + name + "]";
   const std::string costs = "[models." + name + ".costs.";
   const std::string residual =
-      std::string(R"(residual = {type = "colmpc_distance_collision", )") +
-      "geometry_1 = \"" + kHand + "\", geometry_2 = \"" + kObstacle + "\"}\n";
+      "residual = " + collision_residual(kHand, kObstacle) + "\n";
   std::string text = m + R"(
 dynamics = {type = "free_fwd"}
 integrator = {type = "euler"}
@@ -125,27 +106,25 @@ collision_weight_from_trajectory = ["collision"]
 publish_residuals = ["collision"]
 )";
 
-const crocoddyl::DifferentialActionModelFreeFwdDynamics& differential(
-    const crocoddyl::ActionModelAbstract& node) {
-  return dynamic_cast<const crocoddyl::DifferentialActionModelFreeFwdDynamics&>(
-      *dynamic_cast<const crocoddyl::IntegratedActionModelEuler&>(node)
-           .get_differential());
+// The collision OCP's models on the collision panda.
+OcpModels collision_models(const std::string& running_lists,
+                           const OcpParams& params) {
+  return build_models_from_toml(load_ocp_text(collision_ocp(running_lists)),
+                                panda_with_obstacle(), params);
 }
 
 const colmpc::ResidualDistanceCollision& collision_cost_residual(
     const crocoddyl::ActionModelAbstract& node) {
   return dynamic_cast<const colmpc::ResidualDistanceCollision&>(
-      *differential(node)
-           .get_costs()
-           ->get_costs()
-           .at("collision")
-           ->cost->get_residual());
+      *costs_of(node).get_costs().at("collision")->cost->get_residual());
 }
 
 const colmpc::ResidualDistanceCollision& collision_constraint_residual(
     const crocoddyl::ActionModelAbstract& node) {
   return dynamic_cast<const colmpc::ResidualDistanceCollision&>(
-      *differential(node)
+      *dynamic_cast<const crocoddyl::DifferentialActionModelFreeFwdDynamics&>(
+           *dynamic_cast<const crocoddyl::IntegratedActionModelEuler&>(node)
+                .get_differential())
            .get_constraints()
            ->get_constraints()
            .at("min_distance")
@@ -154,11 +133,7 @@ const colmpc::ResidualDistanceCollision& collision_constraint_residual(
 
 crocoddyl::CostItem& collision_item(
     const crocoddyl::ActionModelAbstract& node) {
-  return *differential(node).get_costs()->get_costs().at("collision");
-}
-
-std::vector<Eigen::VectorXd> repeat(const Eigen::VectorXd& v, std::size_t n) {
-  return std::vector<Eigen::VectorXd>(n, v);
+  return *costs_of(node).get_costs().at("collision");
 }
 
 std::vector<WeightedTrajectoryPoint> points_with_collision_weight(
@@ -183,8 +158,7 @@ double distance(const pinocchio::GeometryModel& geometry,
 
 TEST_CASE("build_models_from_toml: colmpc collision OCP") {
   const OcpParams params = make_params(kN, 5);
-  const OcpModels models = build_models_from_toml(
-      load_text(collision_ocp(kRunningLists)), panda_with_obstacle(), params);
+  const OcpModels models = collision_models(kRunningLists, params);
 
   // One geometry model, a copy of the robot's, with the pair added once for
   // every node, cost and constraint.
@@ -214,8 +188,7 @@ TEST_CASE("build_models_from_toml: colmpc collision OCP") {
 
 TEST_CASE("Ocp: solves the colmpc collision OCP") {
   const OcpParams params = make_params(kN, 5);
-  const OcpModels models = build_models_from_toml(
-      load_text(collision_ocp(kRunningLists)), panda_with_obstacle(), params);
+  const OcpModels models = collision_models(kRunningLists, params);
   const auto geometry = models.geometry;
   Ocp ocp(models, params);
   const pinocchio::Model& model = panda_with_obstacle().robot_model();
@@ -229,8 +202,7 @@ TEST_CASE("Ocp: solves the colmpc collision OCP") {
   x0.head(model.nq) << 0.0, 0.22, 0.0, -1.5, 0.0, 1.8, 0.8;
   REQUIRE(distance(*geometry, x0.head(model.nq)) ==
           doctest::Approx(0.025).epsilon(0.01));
-  auto xs = repeat(x0, kN + 1);
-  auto us = repeat(Eigen::VectorXd::Zero(model.nv), kN);
+  Vectors xs(kN + 1, x0), us(kN, Eigen::VectorXd::Zero(model.nv));
   for (int tick = 0; tick < 3; ++tick) {
     ocp.solve(x0, xs, us);
     xs = ocp.results().states;
@@ -279,9 +251,7 @@ TEST_CASE("Ocp: kCollisionWeight on a colmpc cost") {
 collision_weight_from_trajectory = ["collision"]
 )";
     const OcpParams params = make_params(kN, 5);
-    Ocp ocp(build_models_from_toml(load_text(collision_ocp(lists)),
-                                   panda_with_obstacle(), params),
-            params);
+    Ocp ocp(collision_models(lists, params), params);
     const pinocchio::Model& model = panda_with_obstacle().robot_model();
     const auto& running = ocp.problem()->get_runningModels();
     const auto& terminal = ocp.problem()->get_terminalModel();
@@ -306,14 +276,14 @@ collision_weight_from_trajectory = ["collision"]
 // updated from the trajectory keeps its colmpc activation (only its scalar
 // weight follows the trajectory); listed in `update`, it is rejected.
 TEST_CASE("OCPCrocoGeneric port: collision costs need no weighted activation") {
-  const OcpFile file = load_text(collision_ocp(kRunningLists));
+  const OcpFile file = load_ocp_text(collision_ocp(kRunningLists));
   CHECK(file.definition.running.collision_weight_from_trajectory ==
         std::vector<std::string>{"collision"});
   CHECK(file.document.models.at("running")
             .costs.at("collision")
             .activation.type == "colmpc_exp");
   CHECK_THROWS_CONTAINING(
-      load_text(collision_ocp(R"(update = ["state_reg", "collision"]
+      load_ocp_text(collision_ocp(R"(update = ["state_reg", "collision"]
 )")),
       ParseError,
       "cost \"collision\" has residual type \"colmpc_distance_collision\", "
@@ -324,9 +294,7 @@ TEST_CASE("OCPCrocoGeneric port: collision costs need no weighted activation") {
 
 TEST_CASE("RtOcp.set_reference_weighted_trajectory: colmpc collision weight") {
   const OcpParams params = make_params(kN, 5);
-  Ocp ocp(build_models_from_toml(load_text(collision_ocp(kRunningLists)),
-                                 panda_with_obstacle(), params),
-          params);
+  Ocp ocp(collision_models(kRunningLists, params), params);
   const pinocchio::Model& model = panda_with_obstacle().robot_model();
   const auto on = points_with_collision_weight(model, 1.5);
   const auto off = points_with_collision_weight(model, 0.0);
@@ -334,8 +302,8 @@ TEST_CASE("RtOcp.set_reference_weighted_trajectory: colmpc collision weight") {
   const auto off_ptrs = pointers(off);
   const Eigen::VectorXd x0 = Eigen::VectorXd::Zero(model.nq + model.nv);
   REQUIRE(ocp.set_reference_weighted_trajectory(on_ptrs) == Status::kOk);
-  ocp.solve_without_limits(x0, repeat(x0, kN + 1),
-                           repeat(Eigen::VectorXd::Zero(model.nv), kN));
+  ocp.solve_without_limits(x0, Vectors(kN + 1, x0),
+                           Vectors(kN, Eigen::VectorXd::Zero(model.nv)));
 
   Status status = Status::kOk;
   CHECK_RT_SAFE(status = ocp.set_reference_weighted_trajectory(on_ptrs));
@@ -353,16 +321,13 @@ TEST_CASE("RtOcp.set_reference_weighted_trajectory: colmpc collision weight") {
 // matrices, `J1 = f1Mp1.toActionMatrixInverse() * J1`).
 TEST_CASE("RtOcp.solve: colmpc collision OCP" * doctest::may_fail()) {
   const OcpParams params = make_params(kN, 5);
-  Ocp ocp(build_models_from_toml(load_text(collision_ocp(kRunningLists)),
-                                 panda_with_obstacle(), params),
-          params);
+  Ocp ocp(collision_models(kRunningLists, params), params);
   const pinocchio::Model& model = panda_with_obstacle().robot_model();
   const auto points = points_with_collision_weight(model, 1.0);
   REQUIRE(ocp.set_reference_weighted_trajectory(pointers(points)) ==
           Status::kOk);
   const Eigen::VectorXd x0 = Eigen::VectorXd::Zero(model.nq + model.nv);
-  const auto xs = repeat(x0, kN + 1);
-  const auto us = repeat(Eigen::VectorXd::Zero(model.nv), kN);
+  const Vectors xs(kN + 1, x0), us(kN, Eigen::VectorXd::Zero(model.nv));
   ocp.solve_without_limits(x0, xs, us);
   ocp.solve(x0, xs, us);
   CHECK_RT_SAFE_KNOWN_VIOLATION(

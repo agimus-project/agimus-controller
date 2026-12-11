@@ -1,9 +1,8 @@
 #pragma once
 
-// Fixtures of test_colmpc_activations.cpp and test_colmpc_residuals.cpp: a
-// one-model document, the collision panda's state and geometry, the same model
-// built by hand, and the calc/calcDiff comparison. Their own translation unit
-// (compile RAM).
+// Fixtures of the colmpc tests: a one-model document, the collision panda's
+// state and geometry, the same model built by hand, and the calc/calcDiff
+// comparison. Their own translation unit (compile RAM).
 
 #include <crocoddyl-toml/build.hpp>
 #include <crocoddyl-toml/document.hpp>
@@ -12,7 +11,11 @@
 #include <memory>
 #include <string>
 
+#include "panda_ocp.hpp"
+
 namespace colmpc_test {
+
+using agimus_controller::test::costs_of;
 
 inline constexpr double kDt = 0.01;
 // The hand of the collision panda and the obstacle of its environment
@@ -43,10 +46,6 @@ std::shared_ptr<crocoddyl::ActionModelAbstract> hand_built(
 void check_same(crocoddyl::ActionModelAbstract& a,
                 crocoddyl::ActionModelAbstract& b,
                 const crocoddyl::StateMultibody& state);
-
-/// The costs of a node built from model "m".
-const crocoddyl::CostModelSum& costs_of(
-    const crocoddyl::ActionModelAbstract& node);
 
 /// `{type = "colmpc_distance_collision", geometry_1 = g1, geometry_2 = g2}`
 std::string collision_residual(const std::string& g1, const std::string& g2);

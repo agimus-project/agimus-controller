@@ -91,15 +91,6 @@ void check_same(crocoddyl::ActionModelAbstract& a,
   }
 }
 
-const crocoddyl::CostModelSum& costs_of(
-    const crocoddyl::ActionModelAbstract& node) {
-  const auto& dam =
-      dynamic_cast<const crocoddyl::DifferentialActionModelFreeFwdDynamics&>(
-          *dynamic_cast<const crocoddyl::IntegratedActionModelEuler&>(node)
-               .get_differential());
-  return *dam.get_costs();
-}
-
 std::string collision_residual(const std::string& g1, const std::string& g2) {
   return R"({type = "colmpc_distance_collision", geometry_1 = ")" + g1 +
          R"(", geometry_2 = ")" + g2 + R"("})";
