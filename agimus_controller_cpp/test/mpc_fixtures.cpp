@@ -189,6 +189,41 @@ MpcGoalReachingData load_mpc_goal_reaching_data() {
   return g;
 }
 
+GoalReachingData load_goal_reaching_data() {
+  const toml::table python_data =
+      toml::parse_file(AGIMUS_PYTHON_DATA_DIR "/ocp_goal_reaching.toml");
+  GoalReachingData g;
+  g.params = read_params(table(python_data, "ocp_params"));
+  const toml::table& inputs = table(python_data, "inputs");
+  const toml::table& ref = table(inputs, "reference");
+  const Eigen::VectorXd q = to_vector(*ref["q"].node());
+  auto point = make_trajectory_point(q.size(), q.size());
+  point.q = q;
+  point.qdot = to_vector(*ref["v"].node());
+  point.robot_effort = to_vector(*ref["tau"].node());
+  point.w_q = to_vector(*ref["w_q"].node());
+  point.w_qdot = to_vector(*ref["w_v"].node());
+  point.w_robot_effort = to_vector(*ref["w_tau"].node());
+  EndEffectorInput ee;
+  ee.frame_name = FrameName(value<std::string>(ref, "ee_frame"));
+  const toml::table& pose = table(ref, "ee_pose");
+  ee.pose = pinocchio::SE3(to_matrix(*pose["rotation"].node()),
+                           to_vector(*pose["translation"].node()));
+  ee.w_pose = to_vector(*ref["w_ee"].node());
+  point.ee_inputs.push_back(ee);
+  g.reference.assign(static_cast<std::size_t>(value<int64_t>(ref, "n_points")),
+                     point);
+  g.x0 = to_vector(*inputs["x0"].node());
+  g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
+  g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
+  return g;
+}
+
+const GoalReachingData& goal_reaching_data() {
+  static const GoalReachingData inputs = load_goal_reaching_data();
+  return inputs;
+}
+
 const MpcGoalReachingData& mpc_goal_reaching_data() {
   static const MpcGoalReachingData data = load_mpc_goal_reaching_data();
   return data;

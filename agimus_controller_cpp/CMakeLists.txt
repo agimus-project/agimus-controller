@@ -80,6 +80,7 @@ add_library(
     src/mpc.cpp
     src/mpc_data.cpp
     src/ocp.cpp
+    src/ocp_builders.cpp
     src/ocp_definition.cpp
     src/ocp_params.cpp
     src/robot_models.cpp
@@ -118,6 +119,7 @@ jrl_target_headers(
         include/agimus_controller/mpc.hpp
         include/agimus_controller/mpc_data.hpp
         include/agimus_controller/ocp.hpp
+        include/agimus_controller/ocp_builders.hpp
         include/agimus_controller/ocp_definition.hpp
         include/agimus_controller/ocp_params.hpp
         include/agimus_controller/robot_models.hpp
@@ -146,6 +148,13 @@ if(AGIMUS_CONTROLLER_RT_CHECKS)
         PUBLIC $<BUILD_INTERFACE:-UNDEBUG>
     )
 endif()
+
+# Built with NDEBUG, as examples/goal_reaching_ocp.cpp: it may create
+# crocoddyl weighted-quad activations (why: examples/CMakeLists.txt).
+set_source_files_properties(
+    src/ocp_builders.cpp
+    PROPERTIES COMPILE_OPTIONS -DNDEBUG
+)
 
 if(BUILD_TESTING)
     jrl_include_ctest()

@@ -171,7 +171,8 @@ TEST_CASE("CostUpdater: frame rules with a fixed frame") {
   node.costs.push_back(
       c.updater(UpdateRule::kFrameTranslation, "translation", kTcp));
   node.costs.push_back(c.updater(UpdateRule::kFrameRotation, "rotation", kTcp));
-  node.costs.push_back(c.updater(UpdateRule::kFrameVelocity, "velocity", kTcp));
+  // No frame: the residual's (tcp).
+  node.costs.push_back(c.updater(UpdateRule::kFrameVelocity, "velocity"));
   auto p = point(*c.state, 0.5);
   // Several end effectors: a fixed frame is looked up by name.
   p.ee_inputs.push_back(ee_input(kLink7, 0.1));
@@ -432,6 +433,26 @@ TEST_CASE("CostUpdater B10: a cost inactive by choice is never activated") {
   REQUIRE(apply(node, p, kNoTransform) == Status::kOk);
   CHECK_FALSE(c.item("control").active);
   CHECK(c.weights("control") == p.w_robot_effort);  // still updated
+}
+
+TEST_CASE("CostUpdater B10: never_switch_off keeps a zero cost active") {
+  // A published residual (OcpModels::residual_costs) must stay current.
+  Costs c;
+  c.item("state").weight = 0.0;
+  auto node =
+      node_of(make_cost_updater(UpdateRule::kState, *c.sum, "state",
+                                c.state->get_pinocchio(), {}, false, 0, true));
+  CHECK_FALSE(node.costs[0].toggles_active);
+  CHECK(c.item("state").active);
+  CHECK(c.sum->get_inactive_set().count("state") == 0);
+
+  c.item("state").weight = 1.0;
+  auto p = point(*c.state, 0.5);
+  p.w_q.setZero();
+  p.w_qdot.setZero();
+  REQUIRE(apply(node, p, kNoTransform) == Status::kOk);
+  CHECK(c.item("state").active);
+  CHECK(c.weights("state") == Eigen::VectorXd::Zero(14));  // still updated
 }
 
 // ---- RT --------------------------------------------------------------------
