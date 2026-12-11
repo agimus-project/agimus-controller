@@ -1,0 +1,60 @@
+# YAML equivalent of ../resources/ocp/visual_servoing.toml, for
+# ocp_visual_servoing.toml (generate.py), with the weights of agimus-demos
+# demo 04 (main at 5586a0e; its collision cost is left out). Regularisation
+# costs plus one ResidualModelVisualServoing on panda_hand_tcp, weight 4.0, in
+# the running model only. "universe" has parent joint 0 and an identity placement, as the
+# world frame must.
+running_model:
+  class: IntegratedActionModelEuler
+  differential:
+    class: DifferentialActionModelFreeFwdDynamics
+    costs:
+    - name: control_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelControl
+    - name: state_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelState
+    - name: visual_servoing
+      update: true
+      weight: 4.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelVisualServoing
+          world_frame: universe
+          object_frame: object
+          robot_frame: panda_hand_tcp
+
+terminal_model:
+  class: IntegratedActionModelEuler
+  differential:
+    class: DifferentialActionModelFreeFwdDynamics
+    costs:
+    - name: state_reg
+      update: true
+      weight: 1.0
+      cost:
+        class: CostModelResidual
+        activation:
+          class: ActivationModelWeightedQuad
+          weights: 1.0
+        residual:
+          class: ResidualModelState

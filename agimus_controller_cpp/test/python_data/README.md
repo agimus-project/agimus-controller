@@ -126,6 +126,39 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
   frame. A6 (B14 proposed; state weights sized nq + nv, not ndx) has no
   effect since panda has nq == nv.
 
+### `ocp_goal_reaching_generic.toml`: `OCPCrocoGeneric`, goal reaching
+
+- Same problem and same layout as `ocp_goal_reaching.toml` (the generator
+  shares the inputs, which are identical in both files); only the OCP differs:
+  `OCPCrocoGeneric` built from `agimus_controller/ocp/ocp_goal_reaching.yaml`.
+  The C++ side builds the OCP from `test/resources/ocp/goal_reaching.toml`.
+
+### `ocp_visual_servoing.toml`: `OCPCrocoGeneric`, visual servoing
+
+- OCP: `ocp_visual_servoing.yaml` in this directory, written for this set as
+  the YAML equivalent of `test/resources/ocp/visual_servoing.toml`, with
+  demo 04's weights (visual servoing 4.0, running model only); the generator
+  reads that YAML, it builds no dataclass itself.
+- Parameters: panda, `dt = 0.01`, 20 nodes, `solver_iters = 50`. Warm start:
+  `warm_start_x` (the "ready" configuration, zero velocity) repeated 21 times,
+  zero controls.
+- Reference: 21 points sharing `q`, `v`, `tau` and the weights. Each point
+  has one end effector keyed `panda_hand_tcp_vs` (Python's
+  `robot_frame + "_vs"`); its pose is `oMf_target`, `inputs.reference.
+  object_t_frame[k]` (a half-turn about x, x = 0.2 + 0.002 k, y = 0,
+  z = 0.3).
+- `inputs.input_transform`: the pair (`universe`, `object`) and its pose wMo
+  (z rotation of 0.3 rad, translation `[0.3, -0.1, 0.1]`), set with
+  `ocp.input_transforms[key] = wMo`. The cost reference at node k is
+  `wMo * oMf_target[k]`.
+- `[outputs]`: as in `ocp_goal_reaching.toml`, plus `reference_node1` (the
+  reference stored in node 1's `visual_servoing` cost after the update).
+- `[missing_transform]`: with non-zero pose weights and no transform Python
+  raises `AssertionError` (`message` is its text); C++ returns
+  `Status::kMissingTransform`. With all-zero pose weights no transform is
+  needed and the reference is `oMf_target` itself
+  (`reference_zero_weights_node1`).
+
 ### `mpc_goal_reaching.toml`: `MPC.run` closed loop, 20 ticks
 
 - OCP `OCPCrocoGoalReaching`, `dt = 0.01`, `factors = [1]`, `n_steps = [20]`,
@@ -174,3 +207,11 @@ Python defect to produce a set, the file's `meta.notes` and this README say so.
   `MPC.integrate`. The script copies `q` and `v` right after
   `MPC.integrate`. Without the copy, the closed loop would integrate from
   the solver's last node-0 prediction instead of the state given to `run`.
+
+### `mpc_goal_reaching_generic.toml`: the `mpc_goal_reaching.toml` loop on `OCPCrocoGeneric`
+
+- Identical to `mpc_goal_reaching.toml` (parameters, reference, initial state,
+  start-up, ticks, notes, same script path `closed_loop`) except that the OCP
+  is `OCPCrocoGeneric` built from
+  `agimus_controller/ocp/ocp_goal_reaching.yaml`. The C++ side builds it from
+  `test/resources/ocp/goal_reaching.toml`.
