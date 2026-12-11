@@ -3,6 +3,7 @@
   stdenv,
   cmake,
   coal,
+  colmpc,
   crocoddyl,
   crocoddyl-toml,
   doctest,
@@ -26,6 +27,7 @@ stdenv.mkDerivation (finalAttrs: {
       ./examples
       ./include
       ./package.xml
+      ./schemas
       ./src
       ./test
     ];
@@ -35,6 +37,7 @@ stdenv.mkDerivation (finalAttrs: {
   buildInputs = [ jrl-cmakemodules ];
   propagatedBuildInputs = [
     coal
+    colmpc # find_dependency in the installed config of a static build
     crocoddyl
     crocoddyl-toml
     eigen
