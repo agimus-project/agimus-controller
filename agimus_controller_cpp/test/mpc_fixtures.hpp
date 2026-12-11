@@ -1,16 +1,15 @@
 #pragma once
 
-// Fixtures of test_mpc.cpp: mpc_goal_reaching.toml, the goal-reaching MPC of
-// that file with its start-up, and the hand-built unicycle OCP of
-// agimus_controller/tests/test_mpc_unicycle.py. Also the inputs of
-// ocp_goal_reaching.toml (test_ocp_from_toml.cpp) and
-// ocp_goal_reaching_generic.toml, ocp_visual_servoing.toml and
-// mpc_goal_reaching_generic.toml (test_toml_parity.cpp). Defined in
-// mpc_fixtures.cpp (compile RAM, R6).
+// Fixtures of the tests that read the Python data (test/python_data) or the
+// OCP files (test/resources/ocp), the goal-reaching MPC with its start-up, and
+// the hand-built unicycle OCP of agimus_controller/tests/test_mpc_unicycle.py.
+// Defined in mpc_fixtures.cpp, the only file that parses the Python data
+// (compile RAM, R6).
 
 #include <Eigen/Core>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,7 +20,18 @@
 #include "agimus_controller/trajectory_point.hpp"
 #include "agimus_controller/warm_start.hpp"
 
+namespace agimus_controller {
+struct OcpFile;  // ocp_definition.hpp
+}
+
 namespace agimus_controller::test {
+
+/// The models of test/resources/ocp/`name` on the panda.
+OcpModels toml_models(const char* name, const OcpParams& params);
+
+/// Writes `text` to a temporary file (named by pid: ctest runs cases in
+/// parallel) and loads it with load_ocp_file; the file is removed on return.
+OcpFile load_ocp_text(const std::string& text);
 
 // ---- mpc_goal_reaching.toml (test/python_data/README.md) --------------------
 
@@ -72,8 +82,9 @@ struct PythonSolution {
 };
 
 struct GoalReachingData {
-  OcpParams params;                                // finalized
-  std::vector<WeightedTrajectoryPoint> reference;  // n_points equal points
+  OcpParams params;  // finalized
+  /// n_points equal points (visual servoing: one per object_T_frame).
+  std::vector<WeightedTrajectoryPoint> reference;
   Eigen::VectorXd x0, warm_start_x, warm_start_u;
   PythonSolution solution;  // Python's
 };
@@ -89,15 +100,11 @@ const GoalReachingData& goal_reaching_generic_data();
 
 // ---- ocp_visual_servoing.toml (test/python_data/README.md) ------------------
 
-struct VisualServoingData {
-  OcpParams params;  // finalized
-  Eigen::VectorXd x0, warm_start_x, warm_start_u;
+struct VisualServoingData : GoalReachingData {
   std::string world_frame, object_frame;  // the input transform's pair
   pinocchio::SE3 world_T_object;          // its value
-  /// n_points points, one end effector "panda_hand_tcp_vs" whose pose is
-  /// object_T_frame.
-  std::vector<WeightedTrajectoryPoint> reference;
-  PythonSolution solution;
+  // reference: one end effector "panda_hand_tcp_vs" whose pose is
+  // object_T_frame.
   pinocchio::SE3 reference_node1;  // node 1's cost reference after the solve
   std::string missing_transform_exception;      // Python's, "AssertionError"
   pinocchio::SE3 reference_zero_weights_node1;  // all-zero w_pose, no transform
@@ -109,16 +116,18 @@ const VisualServoingData& visual_servoing_data();
 
 // ---- Goal-reaching MPC on the panda (panda_ocp.hpp) -------------------------
 
-/// The setup of mpc_goal_reaching.toml: build_goal_reaching_models on the
-/// panda, the shift warm start and a sliding buffer of `capacity` points.
+/// The setup of mpc_goal_reaching.toml: `models` (default
+/// build_goal_reaching_models) on the panda, the shift warm start and a sliding
+/// buffer of `capacity` points.
 struct GoalReachingMpc {
   std::shared_ptr<Ocp> ocp;
   std::shared_ptr<WarmStartShiftPreviousSolution> warm_start;
   std::shared_ptr<TrajectoryBuffer> buffer;
   std::unique_ptr<Mpc> mpc;
 };
-GoalReachingMpc make_goal_reaching_mpc(const OcpParams& params,
-                                       std::size_t capacity);
+GoalReachingMpc make_goal_reaching_mpc(
+    const OcpParams& params, std::size_t capacity,
+    std::optional<OcpModels> models = std::nullopt);
 
 /// Point k of a reference like that of mpc_goal_reaching.toml: the panda at the
 /// "ready" configuration, the hand target moving 5 mm along y per point, id k,

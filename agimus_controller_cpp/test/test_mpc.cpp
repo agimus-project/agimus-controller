@@ -14,6 +14,7 @@
 #include <crocoddyl/core/optctrl/shooting.hpp>
 #include <ctime>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -29,6 +30,7 @@ using agimus_controller::make_robot_state;
 using agimus_controller::make_trajectory_point;
 using agimus_controller::Mpc;
 using agimus_controller::Ocp;
+using agimus_controller::OcpModels;
 using agimus_controller::OcpParams;
 using agimus_controller::RobotState;
 using agimus_controller::Status;
@@ -225,9 +227,12 @@ TEST_CASE("Mpc unicycle: solve (test_solve)") {
 
 // ---- mpc_goal_reaching.toml: MPC.run closed loop ----------------------------
 
-TEST_CASE("Mpc: mpc_goal_reaching.toml, 20 ticks of closed loop") {
-  const MpcGoalReachingData& g = mpc_goal_reaching_data();
-  auto m = make_goal_reaching_mpc(g.params, 2 * g.reference.size());
+// 20 ticks of closed loop on the OCP of `models` against the Python data `g`
+// (generate.py closed_loop).
+void check_closed_loop(const MpcGoalReachingData& g, const char* set,
+                       std::optional<OcpModels> models = std::nullopt) {
+  auto m = make_goal_reaching_mpc(g.params, 2 * g.reference.size(),
+                                  std::move(models));
   for (const auto& p : g.reference) {
     REQUIRE(m.mpc->push_back(p) == Status::kOk);
   }
@@ -275,10 +280,10 @@ TEST_CASE("Mpc: mpc_goal_reaching.toml, 20 ticks of closed loop") {
     // B1, fixed upstream (#394): both advance the time by one step.
     CHECK(state.time == t.time + step);
   }
-  MESSAGE("mpc_goal_reaching.toml max |C++ - Python|: startup "
-          << d_startup << ", state " << d_state << ", u0 " << d_u0 << ", K0 "
-          << d_k0 << ", x1 " << d_x1 << ", kkt " << d_kkt << ", q/v next "
-          << d_next);
+  MESSAGE("" << set << " max |C++ - Python|: startup " << d_startup
+             << ", state " << d_state << ", u0 " << d_u0 << ", K0 " << d_k0
+             << ", x1 " << d_x1 << ", kkt " << d_kkt << ", q/v next "
+             << d_next);
   CHECK(d_state <= tol);
   CHECK(d_u0 <= tol);
   CHECK(d_k0 <= tol);
@@ -288,6 +293,17 @@ TEST_CASE("Mpc: mpc_goal_reaching.toml, 20 ticks of closed loop") {
   CHECK(iter_mismatch == 0);
   CHECK(solved_mismatch == 0);
   CHECK(id_mismatch == 0);
+}
+
+TEST_CASE("Mpc: mpc_goal_reaching.toml, 20 ticks of closed loop") {
+  check_closed_loop(mpc_goal_reaching_data(), "mpc_goal_reaching.toml");
+}
+
+// T7.5: the same loop on goal_reaching.toml, against OCPCrocoGeneric.
+TEST_CASE("Mpc: goal_reaching.toml, 20 ticks of closed loop") {
+  const MpcGoalReachingData& g = mpc_goal_reaching_generic_data();
+  check_closed_loop(g, "mpc_goal_reaching_generic.toml",
+                    toml_models("goal_reaching.toml", g.params));
 }
 
 // ---- B2: kNotEnoughData -----------------------------------------------------
