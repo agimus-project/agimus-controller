@@ -1,0 +1,19 @@
+{
+  "description": "Distance between two objects of the collision model, computed by coal (colmpc::ResidualDistanceCollision, nr = 1). Their pair is added to the collision model if it is not there.",
+  "type": "object",
+  "properties": {
+    "geometry_1": {
+      "description": "Name of the first object in the collision model.",
+      "type": "string"
+    },
+    "geometry_2": {
+      "description": "Name of the second object in the collision model.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "geometry_1",
+    "geometry_2"
+  ],
+  "additionalProperties": false
+}

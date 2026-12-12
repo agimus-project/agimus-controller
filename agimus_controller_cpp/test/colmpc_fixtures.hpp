@@ -1,0 +1,53 @@
+#pragma once
+
+// Fixtures of the colmpc tests: a one-model document, the collision panda's
+// state and geometry, the same model built by hand, and the calc/calcDiff
+// comparison. Their own translation unit (compile RAM).
+
+#include <crocoddyl-toml/build.hpp>
+#include <crocoddyl-toml/document.hpp>
+#include <crocoddyl/core/fwd.hpp>
+#include <crocoddyl/multibody/fwd.hpp>
+#include <memory>
+#include <string>
+
+#include "panda_ocp.hpp"
+
+namespace colmpc_test {
+
+using agimus_controller::test::costs_of;
+
+inline constexpr double kDt = 0.01;
+// The hand of the collision panda and the obstacle of its environment
+// (agimus_controller::test::panda_with_obstacle()).
+inline constexpr const char* kHand = "panda_hand_capsule_0";
+inline constexpr const char* kObstacle = "obstacle1_capsule_0";
+
+/// Registers agimus_controller_cpp's types and loads model "m" (free_fwd,
+/// euler, full actuation) followed by `model_tables` ([models.m.costs.*],
+/// [models.m.constraints.*]).
+crocoddyl_toml::Document load(const std::string& model_tables);
+
+/// A new state over a copy of the collision panda's reduced model.
+std::shared_ptr<crocoddyl::StateMultibody> panda_state();
+/// A new copy of the collision panda's collision model.
+std::shared_ptr<pinocchio::GeometryModel> panda_geometry();
+
+/// Model "m" built by hand: Euler (kDt) over free forward dynamics with full
+/// actuation.
+std::shared_ptr<crocoddyl::ActionModelAbstract> hand_built(
+    const std::shared_ptr<crocoddyl::StateMultibody>& state,
+    const std::shared_ptr<crocoddyl::CostModelSum>& costs,
+    const std::shared_ptr<crocoddyl::ConstraintModelManager>& constraints =
+        nullptr);
+
+/// CHECKs that calc and calcDiff of `a` and `b` agree to 1e-12 on random
+/// states and controls.
+void check_same(crocoddyl::ActionModelAbstract& a,
+                crocoddyl::ActionModelAbstract& b,
+                const crocoddyl::StateMultibody& state);
+
+/// `{type = "colmpc_distance_collision", geometry_1 = g1, geometry_2 = g2}`
+std::string collision_residual(const std::string& g1, const std::string& g2);
+
+}  // namespace colmpc_test

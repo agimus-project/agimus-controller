@@ -4,17 +4,42 @@
 
 #include "mpc_fixtures.hpp"
 
+#include <unistd.h>
+
 #include <cmath>
 #include <crocoddyl/core/actions/unicycle.hpp>
+#include <filesystem>
+#include <fstream>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <toml++/toml.hpp>
 
+#include "agimus_controller/ocp_builders.hpp"
+#include "agimus_controller/ocp_definition.hpp"
 #include "goal_reaching_ocp.hpp"
 #include "panda_ocp.hpp"
 
 namespace agimus_controller::test {
+
+OcpModels toml_models(const char* name, const OcpParams& params) {
+  return build_models_from_toml(
+      load_ocp_file(std::filesystem::path(AGIMUS_OCP_RESOURCES_DIR) / name),
+      panda(), params);
+}
+
+OcpFile load_ocp_text(const std::string& text) {
+  static int counter = 0;
+  const auto path = std::filesystem::temp_directory_path() /
+                    ("agimus_ocp_" + std::to_string(getpid()) + "_" +
+                     std::to_string(counter++) + ".toml");
+  std::ofstream(path) << text;
+  struct Remove {
+    std::filesystem::path p;
+    ~Remove() { std::filesystem::remove(p); }
+  } remove{path};
+  return load_ocp_file(path);
+}
 
 // ---- TOML helpers (Python data) ---------------------------------------------
 
@@ -206,15 +231,20 @@ pinocchio::SE3 read_se3(const toml::table& t) {
                         to_vector(*t["translation"].node()));
 }
 
-GoalReachingData load_goal_reaching_data(const char* file) {
-  const toml::table python_data =
-      toml::parse_file(std::string(AGIMUS_PYTHON_DATA_DIR) + "/" + file);
-  GoalReachingData g;
+// The OCP sets' params, x0, warm start and solution, and the reference point
+// (one end effector, pose left to the caller); returns [inputs.reference].
+const toml::table& read_ocp_set(const toml::table& python_data,
+                                GoalReachingData& g,
+                                WeightedTrajectoryPoint& point) {
   g.params = read_params(table(python_data, "ocp_params"));
   const toml::table& inputs = table(python_data, "inputs");
+  g.x0 = to_vector(*inputs["x0"].node());
+  g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
+  g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
+  g.solution = read_solution(table(python_data, "outputs"));
   const toml::table& ref = table(inputs, "reference");
   const Eigen::VectorXd q = to_vector(*ref["q"].node());
-  auto point = make_trajectory_point(q.size(), q.size());
+  point = make_trajectory_point(q.size(), q.size());
   point.q = q;
   point.qdot = to_vector(*ref["v"].node());
   point.robot_effort = to_vector(*ref["tau"].node());
@@ -223,17 +253,20 @@ GoalReachingData load_goal_reaching_data(const char* file) {
   point.w_robot_effort = to_vector(*ref["w_tau"].node());
   EndEffectorInput ee;
   ee.frame_name = FrameName(value<std::string>(ref, "ee_frame"));
-  const toml::table& pose = table(ref, "ee_pose");
-  ee.pose = pinocchio::SE3(to_matrix(*pose["rotation"].node()),
-                           to_vector(*pose["translation"].node()));
   ee.w_pose = to_vector(*ref["w_ee"].node());
   point.ee_inputs.push_back(ee);
+  return ref;
+}
+
+GoalReachingData load_goal_reaching_data(const char* file) {
+  const toml::table python_data =
+      toml::parse_file(std::string(AGIMUS_PYTHON_DATA_DIR) + "/" + file);
+  GoalReachingData g;
+  WeightedTrajectoryPoint point;
+  const toml::table& ref = read_ocp_set(python_data, g, point);
+  point.ee_inputs[0].pose = read_se3(table(ref, "ee_pose"));
   g.reference.assign(static_cast<std::size_t>(value<int64_t>(ref, "n_points")),
                      point);
-  g.x0 = to_vector(*inputs["x0"].node());
-  g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
-  g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
-  g.solution = read_solution(table(python_data, "outputs"));
   return g;
 }
 
@@ -241,29 +274,13 @@ VisualServoingData load_visual_servoing_data() {
   const toml::table python_data =
       toml::parse_file(AGIMUS_PYTHON_DATA_DIR "/ocp_visual_servoing.toml");
   VisualServoingData g;
-  g.params = read_params(table(python_data, "ocp_params"));
-  const toml::table& inputs = table(python_data, "inputs");
-  g.x0 = to_vector(*inputs["x0"].node());
-  g.warm_start_x = to_vector(*inputs["warm_start_x"].node());
-  g.warm_start_u = to_vector(*inputs["warm_start_u"].node());
-  const toml::table& tf = table(inputs, "input_transform");
+  WeightedTrajectoryPoint point;
+  const toml::table& ref = read_ocp_set(python_data, g, point);
+  const toml::table& tf =
+      table(table(python_data, "inputs"), "input_transform");
   g.world_frame = value<std::string>(tf, "world_frame");
   g.object_frame = value<std::string>(tf, "object_frame");
   g.world_T_object = read_se3(table(tf, "pose"));
-
-  const toml::table& ref = table(inputs, "reference");
-  const Eigen::VectorXd q = to_vector(*ref["q"].node());
-  auto point = make_trajectory_point(q.size(), q.size());
-  point.q = q;
-  point.qdot = to_vector(*ref["v"].node());
-  point.robot_effort = to_vector(*ref["tau"].node());
-  point.w_q = to_vector(*ref["w_q"].node());
-  point.w_qdot = to_vector(*ref["w_v"].node());
-  point.w_robot_effort = to_vector(*ref["w_tau"].node());
-  EndEffectorInput ee;
-  ee.frame_name = FrameName(value<std::string>(ref, "ee_frame"));
-  ee.w_pose = to_vector(*ref["w_ee"].node());
-  point.ee_inputs.push_back(ee);
   const toml::array& poses = array(ref, "object_t_frame");
   if (poses.size() !=
       static_cast<std::size_t>(value<int64_t>(ref, "n_points"))) {
@@ -276,9 +293,8 @@ VisualServoingData load_visual_servoing_data() {
     g.reference.push_back(point);
   }
 
-  const toml::table& outputs = table(python_data, "outputs");
-  g.solution = read_solution(outputs);
-  g.reference_node1 = read_se3(table(outputs, "reference_node1"));
+  g.reference_node1 =
+      read_se3(table(table(python_data, "outputs"), "reference_node1"));
   const toml::table& missing_tf = table(python_data, "missing_transform");
   g.missing_transform_exception =
       value<std::string>(missing_tf, "python_exception");
@@ -319,11 +335,13 @@ const MpcGoalReachingData& mpc_goal_reaching_generic_data() {
 // ---- Goal-reaching MPC ------------------------------------------------------
 
 GoalReachingMpc make_goal_reaching_mpc(const OcpParams& params,
-                                       std::size_t capacity) {
+                                       std::size_t capacity,
+                                       std::optional<OcpModels> models) {
   const pinocchio::Model& model = panda().robot_model();
   GoalReachingMpc m;
-  m.ocp = std::make_shared<Ocp>(build_goal_reaching_models(panda(), params),
-                                params);
+  m.ocp = std::make_shared<Ocp>(
+      models ? std::move(*models) : build_goal_reaching_models(panda(), params),
+      params);
   m.warm_start =
       std::make_shared<WarmStartShiftPreviousSolution>(panda(), params);
   m.buffer = std::make_shared<TrajectoryBuffer>(

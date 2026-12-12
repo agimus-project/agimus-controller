@@ -4,7 +4,6 @@
 // lists and the errors.
 
 #include <doctest/doctest.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +13,6 @@
 #include <crocoddyl/core/optctrl/shooting.hpp>
 #include <crocoddyl/multibody/actions/free-fwddyn.hpp>
 #include <filesystem>
-#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -47,24 +45,6 @@ using Names = std::vector<std::string>;
 
 std::filesystem::path resource(const char* name) {
   return std::filesystem::path(AGIMUS_OCP_RESOURCES_DIR) / name;
-}
-
-// Writes `text` to a temporary file (named by pid: ctest runs cases in
-// parallel) and loads it with load_ocp_file; the file is removed on return.
-OcpFile load_text(const std::string& text) {
-  static int counter = 0;
-  const auto path = std::filesystem::temp_directory_path() /
-                    ("agimus_t72_" + std::to_string(getpid()) + "_" +
-                     std::to_string(counter++) + ".toml");
-  {
-    std::ofstream out(path);
-    out << text;
-  }
-  struct Remove {
-    std::filesystem::path p;
-    ~Remove() { std::filesystem::remove(p); }
-  } remove{path};
-  return load_ocp_file(path);
 }
 
 // Finalized parameters with steps of 1, 2 and 3 dt: every node's dt is
@@ -228,7 +208,7 @@ terminal_model = "terminal"
 )";
 
 OcpFile with_agimus(const std::string& agimus) {
-  return load_text(std::string(kModels) + kHead + agimus);
+  return load_ocp_text(std::string(kModels) + kHead + agimus);
 }
 
 // ---- Parity: goal_reaching.toml against build_goal_reaching_models ---------
@@ -421,7 +401,7 @@ TEST_CASE("build_models_from_toml: visual_servoing.toml") {
 }
 
 TEST_CASE("build_models_from_toml: control_grav has an updater, no reference") {
-  const OcpFile file = load_text(R"(format = 1
+  const OcpFile file = load_ocp_text(R"(format = 1
 
 [models.running]
 dynamics = {type = "free_fwd"}
@@ -571,7 +551,7 @@ TEST_CASE("build_models_from_toml: errors") {
     REQUIRE(at != std::string::npos);
     text.replace(at, std::string("frame = \"panda_hand\"").size(),
                  "frame = \"no_such_frame\"");
-    const OcpFile file = load_text(text);
+    const OcpFile file = load_ocp_text(text);
     CHECK_THROWS_CONTAINING(build_models_from_toml(file, panda(), params),
                             crocoddyl_toml::BuildError,
                             "models.running.costs.tip.residual");

@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include <Eigen/Core>
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <pinocchio/algorithm/rnea.hpp>
@@ -39,6 +40,45 @@ TEST_CASE("RobotModels (tiny): cylinder triplet becomes a capsule") {
   // A17 (B20): as long as the cylinder (length 0.3).
   CHECK(shape->halfLength == doctest::Approx(0.15));
   CHECK((capsule.meshColor == params.collision_color));
+}
+
+// pinocchio's removeGeometryObject leaves collisionPairMapping stale: the
+// pairs appendModel adds between the environment and the robot, erased with
+// the cylinder triplet that becomes a capsule, must not "exist" any more.
+TEST_CASE("RobotModels (tiny): collision pairs consistent after capsules") {
+  auto params = tiny_params();
+  params.collision_as_capsule = true;
+  params.env_urdf = R"(<?xml version="1.0"?>
+<robot name="environment">
+  <link name="obstacle"><collision><origin xyz="1 0 0"/>
+    <geometry><box size="0.1 0.1 0.1"/></geometry></collision></link>
+</robot>
+)";
+  RobotModels models(params);
+  pinocchio::GeometryModel geometry = models.collision_model();
+  const auto& pairs = geometry.collisionPairs;
+  REQUIRE(geometry.collisionPairMapping.rows() ==
+          static_cast<Eigen::Index>(geometry.ngeoms));
+  REQUIRE(geometry.collisionPairMapping.cols() ==
+          static_cast<Eigen::Index>(geometry.ngeoms));
+  for (std::size_t a = 0; a < geometry.ngeoms; ++a) {
+    for (std::size_t b = a + 1; b < geometry.ngeoms; ++b) {
+      const pinocchio::CollisionPair pair(a, b);
+      const auto it = std::find(pairs.begin(), pairs.end(), pair);
+      CAPTURE(a);
+      CAPTURE(b);
+      CHECK(geometry.existCollisionPair(pair) == (it != pairs.end()));
+      CHECK(geometry.findCollisionPair(pair) ==
+            static_cast<std::size_t>(it - pairs.begin()));
+    }
+  }
+  // A pair erased with the triplet can be added again.
+  const pinocchio::CollisionPair capsule_obstacle(
+      geometry.getGeometryId("obstacle_0"),
+      geometry.getGeometryId("link1_capsule_0"));
+  REQUIRE_FALSE(geometry.existCollisionPair(capsule_obstacle));
+  geometry.addCollisionPair(capsule_obstacle);
+  CHECK(geometry.findCollisionPair(capsule_obstacle) == pairs.size() - 1);
 }
 
 TEST_CASE("RobotModels (tiny): explicit collision pairs") {
