@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "colmpc": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797457188,
+        "narHash": "sha256-adMS/OvMLXs5j9HjY/wFuX+ZnyPLQbe7szkX4K3hZDw=",
+        "owner": "agimus-project",
+        "repo": "colmpc",
+        "rev": "9e8c54c470fab0c4f35afdaeecfaaabc8887a402",
+        "type": "github"
+      },
+      "original": {
+        "owner": "agimus-project",
+        "ref": "v1.1.0",
+        "repo": "colmpc",
+        "type": "github"
+      }
+    },
     "flake-parts": {
       "inputs": {
         "nixpkgs-lib": "nixpkgs-lib"
@@ -227,6 +244,7 @@
     },
     "root": {
       "inputs": {
+        "colmpc": "colmpc",
         "gepetto": "gepetto"
       }
     },
