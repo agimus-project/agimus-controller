@@ -31,7 +31,9 @@ jobs:
       # ADDITIONAL_DEBS (or from source on humble).
       # openmp (force_feedback_mpc) has no rosdep key; gcc ships it.
       # crocoddyl-toml: rosdep does not see the upstream workspace's build.
-      ROSDEP_SKIP_KEYS: libtomlplusplus-dev openmp crocoddyl-toml
+      # gz_ros2_control: exec_depend of agimus-franka-description (Gazebo),
+      # not used by the tests; no rolling binary on Ubuntu 26.04 (2026-12-16).
+      ROSDEP_SKIP_KEYS: libtomlplusplus-dev openmp crocoddyl-toml gz_ros2_control
       # osqp (pip only, no rosdep key or deb) for mim_solvers' configure
       # probe. Its other deps from apt, so pip does not replace the numpy
       # and scipy the ROS packages are built against.
