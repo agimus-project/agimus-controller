@@ -154,17 +154,25 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
     crocoddyl_toml_add_types(
         agimus_controller_cpp
         FAMILY residual
-        SCHEMAS schemas/toml/residual/colmpc_distance_collision.schema.json
+        SCHEMAS
+            schemas/toml/residual/colmpc_distance_collision.schema.json
+            schemas/toml/residual/colmpc_distance_collision2.schema.json
+    )
+    crocoddyl_toml_add_types(
+        agimus_controller_cpp
+        FAMILY dynamics
+        SCHEMAS schemas/toml/dynamics/colmpc_free_fwd.schema.json
     )
     target_sources(
         agimus_controller_cpp
         PRIVATE
             src/toml_types/colmpc_activations.cpp
+            src/toml_types/colmpc_dynamics.cpp
             src/toml_types/colmpc_residuals.cpp
     )
-    # colmpc is header-only (its library is empty) and no public header of
-    # ours includes it: private, but the installed config still finds it, for
-    # static builds.
+    # libcolmpc has the instantiations of its StateMultibody and free forward
+    # dynamics (colmpc >= 1.0). No public header of ours includes colmpc:
+    # private, but the installed config still finds it, for static builds.
     target_link_libraries(agimus_controller_cpp PRIVATE colmpc::colmpc)
     # ocp_definition.cpp calls the generated registration function.
     target_compile_definitions(

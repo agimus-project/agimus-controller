@@ -1,7 +1,15 @@
 {
   description = "Whole Body Model Predictive Control in the AGIMUS architecture";
 
-  inputs.gepetto.url = "github:gepetto/nix";
+  inputs = {
+    gepetto.url = "github:gepetto/nix";
+    # shortcut: colmpc 1.1.0 installs the headers of colmpc#209 that 0.4.0
+    # lacks; remove once gepetto/nix has it (Gepetto/gazebros2nix#289).
+    colmpc = {
+      url = "github:agimus-project/colmpc/v1.1.0";
+      flake = false;
+    };
+  };
 
   # Same as gepetto.lib.mkFlakoboros, plus a perSystem devShell for Python.
   outputs =
@@ -23,7 +31,21 @@
             # does not find the schemas (out) through its relative path; one
             # output until the recipe or crocoddyl-toml's config is fixed.
             crocoddyl-toml.outputs = [ "out" ];
+            colmpc = {
+              version = "1.1.0";
+              src = inputs.colmpc;
+            };
           };
+          # colmpc 1.1.0 runs its examples as unit tests
+          pyOverrideAttrs.colmpc =
+            { drv-prev, python-final, ... }:
+            {
+              checkInputs = drv-prev.checkInputs ++ [
+                python-final.meshcat
+                python-final.pyyaml
+                python-final.tkinter
+              ];
+            };
           rosOverrideAttrs = {
             agimus-controller =
               { drv-prev, ros-final, ... }:
