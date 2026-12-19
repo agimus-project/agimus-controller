@@ -310,8 +310,9 @@ inside the libraries.
   annotated and still builds with GCC.
 - `CHECK_RT_SAFE_KNOWN_VIOLATION` is not wrapped: known third-party
   violations do not stop the run.
-- Nothing is counted: `rt/rtsan_counting.cpp` replaces the allocation hook,
-  whose `malloc` would clash with RTSan's interceptors.
+- Nothing is counted: `rt/rt_guard.cpp` stubs the counting, and
+  `rt/allocation_hook.cpp`, whose `malloc` would clash with RTSan's
+  interceptors, is not built.
 - Suppressions, each with its reason: `test/rt/rtsan_suppressions.txt`
   (`RTSAN_OPTIONS`, set by CMake). `llvm-symbolizer` must be in `PATH`:
   the entries match function names.
