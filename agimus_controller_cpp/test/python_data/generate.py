@@ -24,6 +24,7 @@ from pathlib import Path
 import colmpc
 import crocoddyl
 import example_robot_data as robex
+import force_feedback_mpc
 import mim_solvers
 import numpy as np
 import pinocchio as pin
@@ -32,7 +33,11 @@ import tomli_w
 from agimus_controller.factory.robot_model import RobotModelParameters, RobotModels
 from agimus_controller.mpc import MPC
 from agimus_controller.mpc_data import OCPResults
+from agimus_controller.ocp import ocp_croco_generic, ocp_croco_generic_force_feedback
 from agimus_controller.ocp.ocp_croco_generic import OCPCrocoGeneric
+from agimus_controller.ocp.ocp_croco_generic_force_feedback import (
+    OCPCrocoForceFeedbackGeneric,
+)
 from agimus_controller.ocp.ocp_croco_goal_reaching import OCPCrocoGoalReaching
 from agimus_controller.ocp_base_croco import OCPBaseCroco
 from agimus_controller.ocp_param_base import DTFactorsNSeq, OCPParamsBaseCroco
@@ -1074,6 +1079,141 @@ def write_ocp_visual_servoing() -> None:
 
 
 # --------------------------------------------------------------------------- #
+# ocp_force_feedback.toml: OCPCrocoForceFeedbackGeneric, 3D and 1D soft contact.
+# --------------------------------------------------------------------------- #
+FORCE_FEEDBACK_CASES = {
+    # case: (YAML, measured force in x0, desired force, per-point force weights)
+    "soft_contact_3d": (
+        PYTHON_DATA_DIR / "ocp_force_feedback_3d.yaml",
+        [0.5, -0.5, -12.0],
+        [1.0, -2.0, -10.0],
+        lambda k, n: [1e-2, 1e-2, 1e-2],
+    ),
+    # Contact on for the first half of the points, off after (zero weights).
+    "soft_contact_1d": (
+        PYTHON_DATA_DIR / "ocp_force_feedback_1d.yaml",
+        [-12.0],
+        [0.0, 0.0, -10.0],
+        lambda k, n: [0.0, 0.0, 1e-2] if k < n // 2 else [0.0, 0.0, 0.0],
+    ),
+}
+
+
+def write_ocp_force_feedback() -> None:
+    # The soft-contact classes are found by name in ocp_croco_generic's globals.
+    ocp_croco_generic.add_modules(ocp_croco_generic_force_feedback.get_globals())
+    robot_models = panda_robot_models()
+    model = robot_models.robot_model
+    nq, nv = model.nq, model.nv
+    p = OCPParamsBaseCroco(
+        dt=0.01,
+        horizon_size=20,
+        dt_factor_n_seq=DTFactorsNSeq(factors=[1], n_steps=[20]),
+        solver_iters=50,
+        callbacks=False,
+    )
+    n_points = p.n_controls + 1
+    q0 = np.array([0.0, 0.3, 0.0, -1.5, 0.0, 1.8, 0.8])
+    w_q = 0.01 * np.ones(nq)
+    w_v = 0.01 * np.ones(nv)
+    w_tau = 0.0001 * np.ones(nv)
+    content = {}
+    for case, (yaml_file, f0, f_des, w_force) in FORCE_FEEDBACK_CASES.items():
+        x0 = np.concatenate((q0, np.zeros(nv), f0))
+        w_forces = [w_force(k, n_points) for k in range(n_points)]
+        reference = [
+            WeightedTrajectoryPoint(
+                TrajectoryPoint(
+                    robot_configuration=q0.copy(),
+                    robot_velocity=np.zeros(nv),
+                    robot_acceleration=None,
+                    robot_effort=np.zeros(nv),
+                    forces={EE_FRAME: pin.Force(np.array(f_des + [0.0, 0.0, 0.0]))},
+                ),
+                TrajectoryPointWeights(
+                    w_robot_configuration=w_q,
+                    w_robot_velocity=w_v,
+                    w_robot_effort=w_tau,
+                    w_forces={EE_FRAME: np.array(w + [0.0, 0.0, 0.0])},
+                ),
+            )
+            for w in w_forces
+        ]
+        ocp = OCPCrocoForceFeedbackGeneric(robot_models, p, yaml_file)
+        ocp.set_reference_weighted_trajectory(reference)
+        ocp.solve(x0, [x0] * n_points, [np.zeros(nv)] * p.n_controls)
+        res = ocp.ocp_results
+        dbg = ocp.debug_data
+        content[case] = {
+            "ocp_yaml": str(yaml_file.relative_to(PYTHON_DATA_DIR.parents[1])),
+            "inputs": {
+                "x0": vec(x0),
+                "warm_start_x": vec(x0),
+                "warm_start_u": vec(np.zeros(nv)),
+                "reference": {
+                    "n_points": n_points,
+                    "ee_frame": EE_FRAME,
+                    "q": vec(q0),
+                    "v": vec(np.zeros(nv)),
+                    "tau": vec(np.zeros(nv)),
+                    "force": vec(f_des),
+                    "w_q": vec(w_q),
+                    "w_v": vec(w_v),
+                    "w_tau": vec(w_tau),
+                    "w_force": rows(w_forces),
+                },
+            },
+            "outputs": {
+                "problem_solved": bool(dbg.problem_solved),
+                "iterations": int(dbg.nb_iter),
+                "qp_iterations": int(dbg.nb_qp_iter),
+                "kkt": float(dbg.kkt_norm),
+                "xs": rows(res.states),
+                "us": rows(res.feed_forward_terms),
+                "K0": mat(res.ricatti_gains[0]),
+            },
+        }
+
+    meta_table = meta(
+        "ocp_force_feedback",
+        "agimus_controller.ocp.ocp_croco_generic_force_feedback."
+        "OCPCrocoForceFeedbackGeneric, 3D and 1D soft contact",
+        [
+            "OCPs: test/python_data/ocp_force_feedback_{3d,1d}.yaml, written for this "
+            "set (demo 07's YAML is not in the repository); the C++ side builds "
+            "test/resources/ocp/force_feedback_{3d,1d}.toml.",
+            "x0 is [q0, 0, f0]: the state of the soft-contact IAM ends with the "
+            "measured contact force (3 components in 3D, the z one in 1D).",
+            "The reference is n_points points equal but for the force weights: "
+            "q = q0 (of ocp_collision_avoidance.toml), v = tau = 0, one force (linear part `force`, angular "
+            "0) on panda_hand_tcp, with per-point linear weights `w_force` (the "
+            "angular ones 0). In 1D the second half of the points has zero "
+            "weights, so the contact is off there (active_contact false).",
+            "3D: tau_grav_weight = w_tau[0] (with_gravity_torque_reg). 1D: force "
+            "bounds [-12.5, 30] in the running model; as Python since #396, the box "
+            "constraint (with_force_constraint) is on for the nodes in contact only "
+            "(the first half).",
+            "The DAMs have no constraints, so Python's per-update copy of the "
+            "constraint bounds (audit A18, #381) does not run.",
+            "Audit A17 (#380): Python sets the armature on the soft-contact DAMs "
+            "but not with_armature, so it is ignored; C++ does the same.",
+        ],
+    )
+    meta_table["force_feedback_mpc"] = _store_version(
+        force_feedback_mpc, "force-feedback-mpc"
+    )
+    write(
+        "ocp_force_feedback.toml",
+        {
+            "meta": meta_table,
+            "robot": panda_robot_table(robot_models),
+            "ocp_params": ocp_params_table(p),
+            **content,
+        },
+    )
+
+
+# --------------------------------------------------------------------------- #
 # mpc_goal_reaching.toml: MPC.run closed loop, goal-reaching OCP, 20 ticks.
 # --------------------------------------------------------------------------- #
 def closed_loop(set_id: str, file: str, under_test: str, make_ocp, ocp_notes) -> None:
@@ -1320,6 +1460,7 @@ def main() -> None:
     write_ocp_goal_reaching_generic()
     write_ocp_collision_avoidance()
     write_ocp_visual_servoing()
+    write_ocp_force_feedback()
     write_mpc_goal_reaching()
     write_mpc_goal_reaching_generic()
 

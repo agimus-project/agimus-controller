@@ -9,6 +9,7 @@
   doctest,
   eigen,
   example-robot-data,
+  force-feedback-mpc,
   jrl-cmakemodules,
   mim-solvers,
   pinocchio,
@@ -41,6 +42,7 @@ stdenv.mkDerivation (finalAttrs: {
     crocoddyl
     crocoddyl-toml
     eigen
+    force-feedback-mpc # find_dependency in the installed config of a static build
     mim-solvers
     pinocchio
   ];

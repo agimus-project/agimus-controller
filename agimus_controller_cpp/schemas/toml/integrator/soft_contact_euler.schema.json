@@ -1,0 +1,26 @@
+{
+  "description": "Euler integration of soft-contact dynamics, the contact force included (force_feedback_mpc::softcontact::IAMSoftContactAugmented). The force bounds are a box constraint, on only when one of them is finite.",
+  "type": "object",
+  "properties": {
+    "with_cost_residual": {
+      "description": "Keep the cost residual of the dynamics in the integrated model.",
+      "type": "boolean",
+      "default": true
+    },
+    "force_lb": {
+      "description": "Lower bound of the contact force, one item per force component (1 or 3), in N. Default: -inf.",
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "force_ub": {
+      "description": "Upper bound of the contact force, one item per force component (1 or 3), in N. Default: inf.",
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    }
+  },
+  "additionalProperties": false
+}

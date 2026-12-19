@@ -64,6 +64,25 @@ Status WarmStartReference::generate(
 
 WarmStartShiftPreviousSolution::WarmStartShiftPreviousSolution(
     const RobotModels& robot_models, const OcpParams& params)
+    : WarmStartShiftPreviousSolution(params) {
+  auto state = std::make_shared<crocoddyl::StateMultibody>(
+      std::make_shared<pinocchio::Model>(robot_models.robot_model()));
+  auto actuation = std::make_shared<crocoddyl::ActuationModelFull>(state);
+  auto costs = std::make_shared<crocoddyl::CostModelSum>(state);
+  auto differential =
+      std::make_shared<crocoddyl::DifferentialActionModelFreeFwdDynamics>(
+          state, actuation, costs);
+  const Eigen::VectorXd& armature = robot_models.armature();
+  if (armature.size() > 0) {
+    differential->set_armature(armature);
+  }
+  set_integrator(std::make_shared<crocoddyl::IntegratedActionModelEuler>(
+                     differential, dt_),
+                 state->get_nq(), state->get_nv());
+}
+
+WarmStartShiftPreviousSolution::WarmStartShiftPreviousSolution(
+    const OcpParams& params)
     : timesteps_(params.timesteps) {
   if (timesteps_.empty()) {
     throw std::invalid_argument(
@@ -80,26 +99,19 @@ WarmStartShiftPreviousSolution::WarmStartShiftPreviousSolution(
           "WarmStartShiftPreviousSolution: a time step is shorter than dt");
     }
   }
+}
 
-  state_ = std::make_shared<crocoddyl::StateMultibody>(
-      std::make_shared<pinocchio::Model>(robot_models.robot_model()));
-  auto actuation = std::make_shared<crocoddyl::ActuationModelFull>(state_);
-  auto costs = std::make_shared<crocoddyl::CostModelSum>(state_);
-  auto differential =
-      std::make_shared<crocoddyl::DifferentialActionModelFreeFwdDynamics>(
-          state_, actuation, costs);
-  const Eigen::VectorXd& armature = robot_models.armature();
-  if (armature.size() > 0) {
-    differential->set_armature(armature);
-  }
-  integrator_ = std::make_shared<crocoddyl::IntegratedActionModelEuler>(
-      differential, dt_);
+void WarmStartShiftPreviousSolution::set_integrator(
+    std::shared_ptr<crocoddyl::ActionModelAbstract> integrator, std::size_t nq,
+    std::size_t nv) {
+  integrator_ = std::move(integrator);
   integrator_data_ = integrator_->createData();
-
-  previous_.resize(timesteps_.size(),
-                   static_cast<Eigen::Index>(state_->get_nx()),
-                   static_cast<Eigen::Index>(state_->get_ndx()),
-                   static_cast<Eigen::Index>(actuation->get_nu()));
+  nq_ = static_cast<Eigen::Index>(nq);
+  nv_ = static_cast<Eigen::Index>(nv);
+  const auto& state = *integrator_->get_state();
+  previous_.resize(timesteps_.size(), static_cast<Eigen::Index>(state.get_nx()),
+                   static_cast<Eigen::Index>(state.get_ndx()),
+                   static_cast<Eigen::Index>(integrator_->get_nu()));
   // Warm-up: some libraries allocate on their first call (rt_safety.md, 7).
   integrator_->calc(integrator_data_, previous_.states[0],
                     previous_.feed_forward_terms[0]);
@@ -147,9 +159,9 @@ Status WarmStartShiftPreviousSolution::generate(
     return Status::kNoPreviousSolution;
   }
   const std::size_t n = timesteps_.size();
-  const Eigen::Index nq = state_->get_nq();
-  const Eigen::Index nv = state_->get_nv();
-  const Eigen::Index nx = state_->get_nx();
+  const Eigen::Index nq = nq_;
+  const Eigen::Index nv = nv_;
+  const Eigen::Index nx = integrator_->get_state()->get_nx();
   if (x0_state.q.size() != nq || x0_state.v.size() != nv || x0.size() != nx ||
       xs.size() != n + 1 || us.size() != n) {
     return Status::kSizeMismatch;
@@ -162,7 +174,12 @@ Status WarmStartShiftPreviousSolution::generate(
 
   shift();
   x0.head(nq) = x0_state.q;
-  x0.tail(nv) = x0_state.v;
+  x0.segment(nq, nv) = x0_state.v;
+  // Force feedback: the measured force, its contact's components only.
+  for (std::size_t k = 0; k < force_axes_.size(); ++k) {
+    x0[nq + nv + static_cast<Eigen::Index>(k)] =
+        x0_state.contact_force[force_axes_[k]];
+  }
   for (std::size_t i = 0; i <= n; ++i) {
     xs[i] = previous_.states[i];
   }

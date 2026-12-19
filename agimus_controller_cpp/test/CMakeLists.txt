@@ -44,6 +44,9 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         test_ocp_colmpc
     )
 endif()
+if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
+    list(APPEND AGIMUS_TESTS test_force_feedback_parity test_soft_contact)
+endif()
 foreach(test_name ${AGIMUS_TESTS})
     add_executable(${test_name} ${test_name}.cpp)
     target_link_libraries(${test_name} PRIVATE agimus_rt_test_support)
@@ -173,6 +176,17 @@ if(AGIMUS_CONTROLLER_WITH_COLMPC)
         PRIVATE AGIMUS_CONTROLLER_WITH_COLMPC
     )
     list(APPEND AGIMUS_OCP_FILE_TESTS test_ocp_collision_avoidance)
+endif()
+if(AGIMUS_CONTROLLER_WITH_FORCE_FEEDBACK)
+    target_link_libraries(
+        test_soft_contact
+        PRIVATE agimus_panda_ocp_fixtures force_feedback_mpc::force_feedback_mpc
+    )
+    target_link_libraries(
+        test_force_feedback_parity
+        PRIVATE agimus_mpc_fixtures
+    )
+    list(APPEND AGIMUS_OCP_FILE_TESTS test_force_feedback_parity)
 endif()
 foreach(test_name ${AGIMUS_OCP_FILE_TESTS})
     target_compile_definitions(

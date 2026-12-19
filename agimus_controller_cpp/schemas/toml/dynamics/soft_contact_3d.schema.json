@@ -1,0 +1,71 @@
+{
+  "description": "Free forward dynamics with a 3D visco-elastic contact force, the force being part of the state (force_feedback_mpc::softcontact::DAMSoftContact3DAugmentedFwdDynamics). Needs the soft_contact_euler integrator.",
+  "type": "object",
+  "properties": {
+    "frame": {
+      "description": "Name of the contact frame in the robot model.",
+      "type": "string"
+    },
+    "kp": {
+      "description": "Contact stiffness [x, y, z], in N/m.",
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "kv": {
+      "description": "Contact damping [x, y, z], in N.s/m.",
+      "type": "array",
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "oPc": {
+      "description": "Anchor point of the contact [x, y, z], in the world frame, in meters.",
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "ref": {
+      "description": "Frame in which the contact force is expressed.",
+      "type": "string",
+      "enum": [
+        "world",
+        "local",
+        "local_world_aligned"
+      ],
+      "default": "local"
+    },
+    "cost_ref": {
+      "description": "Frame in which the force cost is expressed.",
+      "type": "string",
+      "enum": [
+        "world",
+        "local",
+        "local_world_aligned"
+      ],
+      "default": "local"
+    },
+    "with_gravity_torque_reg": {
+      "description": "Regularize the control around the gravity torque, with a weight the soft-contact updater sets.",
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "frame",
+    "oPc",
+    "kp",
+    "kv"
+  ],
+  "additionalProperties": false
+}
