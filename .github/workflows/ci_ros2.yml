@@ -26,9 +26,8 @@ jobs:
           - {ROS_DISTRO: rolling, ADDITIONAL_DEBS: libtomlplusplus-dev}
     env:
       # crocoddyl-toml: no ROS release yet; built from its last tag.
-      # toml++: crocoddyl-toml v0.0.3 does not declare its rosdep key (added
-      # by ros/rosdistro#55854, null on jammy); installed through
-      # ADDITIONAL_DEBS (or from source on humble).
+      # toml++: its rosdep key (ros/rosdistro#55854) is null on jammy;
+      # installed through ADDITIONAL_DEBS (or from source on humble).
       # openmp (force_feedback_mpc) has no rosdep key; gcc ships it.
       # crocoddyl-toml: rosdep does not see the upstream workspace's build.
       # gz_ros2_control: exec_depend of agimus-franka-description (Gazebo),
@@ -47,7 +46,7 @@ jobs:
         github:agimus-project/colmpc#main
         github:gepetto/example-robot-data#devel
         github:machines-in-motion/force_feedback_mpc#main
-        github:loco-3d/crocoddyl-toml#v0.0.3
+        github:loco-3d/crocoddyl-toml#v0.0.4
         github:machines-in-motion/mim_solvers#devel
     runs-on: ubuntu-latest
     steps:

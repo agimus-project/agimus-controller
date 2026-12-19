@@ -36,10 +36,6 @@
           };
           # The Python packages derive from these, so they follow.
           overrideAttrs = {
-            # shortcut: gepetto/nix splits out/dev, so the CMake config (dev)
-            # does not find the schemas (out) through its relative path; one
-            # output until the recipe or crocoddyl-toml's config is fixed.
-            crocoddyl-toml.outputs = [ "out" ];
             colmpc = {
               version = "1.1.0";
               src = inputs.colmpc;
