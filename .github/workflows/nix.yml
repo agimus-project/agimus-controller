@@ -42,6 +42,8 @@ jobs:
           extraPullNames: ros
       - run: nix flake check -L
       - run: nix build -L
+      # Rt* tests under clang's RealtimeSanitizer (agimus_controller_cpp/doc/rt_safety.md).
+      - run: nix build -L .#agimus-controller-cpp-rtsan
   check:
     if: always()
     name: check-macos-linux-nix

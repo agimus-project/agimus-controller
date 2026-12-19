@@ -1,0 +1,7 @@
+# RealtimeSanitizer suppressions (AGIMUS_CONTROLLER_RTSAN, doc/rt_safety.md).
+# Each entry needs a reason.
+
+# Mpc::run's debug timings: libstdc++'s steady_clock::now() calls
+# clock_gettime(CLOCK_MONOTONIC), which Linux serves from the vDSO without
+# entering the kernel; RTSan reports it as a system call.
+call-stack-contains:steady_clock::now

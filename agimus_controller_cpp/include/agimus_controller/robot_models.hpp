@@ -55,7 +55,9 @@ struct RobotModelParameters {
 class RobotModels {
  public:
   /// Calls `params.finalize()`, then loads and prepares the models. Throws
-  /// std::invalid_argument (bad input) or std::runtime_error (missing file).
+  /// std::runtime_error for a missing URDF, SRDF or meshes directory
+  /// (finalize), and std::invalid_argument for bad input, including a URDF
+  /// that pinocchio cannot load or whose meshes are missing.
   explicit RobotModels(RobotModelParameters params);
 
   const RobotModelParameters& params() const { return params_; }
