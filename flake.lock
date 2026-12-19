@@ -190,6 +190,23 @@
         "type": "github"
       }
     },
+    "mim-solvers": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796116388,
+        "narHash": "sha256-O71vK4Zi5A8ZjXtCdKlT1G/EApeyq9YJwnCN7MVAoZk=",
+        "owner": "machines-in-motion",
+        "repo": "mim_solvers",
+        "rev": "459b22eac7d9f3bba65c27c788e56021ad791a56",
+        "type": "github"
+      },
+      "original": {
+        "owner": "machines-in-motion",
+        "ref": "devel",
+        "repo": "mim_solvers",
+        "type": "github"
+      }
+    },
     "nix-ros-overlay": {
       "inputs": {
         "flake-utils": "flake-utils",
@@ -245,7 +262,8 @@
     "root": {
       "inputs": {
         "colmpc": "colmpc",
-        "gepetto": "gepetto"
+        "gepetto": "gepetto",
+        "mim-solvers": "mim-solvers"
       }
     },
     "rosdistro": {
