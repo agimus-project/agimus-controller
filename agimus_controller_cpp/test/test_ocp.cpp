@@ -685,7 +685,8 @@ TEST_CASE("RtOcp.clear_input_transform: then a tick") {
 
 // B7: with the rolling buffer, every node has the references it has without
 // it, over ticks that advance by one point, skip one and jump; a rotation
-// does not allocate.
+// does not allocate. Ids that do not identify points (a producer leaving
+// every id at 0) never rotate: the skip and the jump would then be wrong.
 TEST_CASE("RtOcp.set_reference_weighted_trajectory: rolling buffer") {
   const auto params = make_params(kN, 10);
   auto rolling_built = build_models(params);
@@ -693,7 +694,11 @@ TEST_CASE("RtOcp.set_reference_weighted_trajectory: rolling buffer") {
   const pinocchio::Model& model = *rolling_built.state->get_pinocchio();
   Ocp rolling(std::move(rolling_built.models), params);
   Ocp plain(build_models(params).models, params);
-  const auto points = make_points(model, kN + 60, Frames::kFixed);
+  auto points = make_points(model, kN + 60, Frames::kFixed);
+  SUBCASE("increasing ids") {}
+  SUBCASE("repeated ids") {
+    for (auto& p : points) p.id = 0;
+  }
   std::vector<const WeightedTrajectoryPoint*> horizon(kN + 1);
   const auto at = [&](int start) {
     for (int i = 0; i <= kN; ++i) {
@@ -714,12 +719,9 @@ TEST_CASE("RtOcp.set_reference_weighted_trajectory: rolling buffer") {
   CHECK_RT_SAFE(status = rolling.set_reference_weighted_trajectory(horizon));
   CHECK(status == Status::kOk);
 
-  // One point per tick, a skipped tick (21 -> 23) and a jump (30 -> 45).
-  std::vector<int> starts;
-  for (int t = 2; t <= 21; ++t) starts.push_back(t);
-  for (int t = 23; t <= 30; ++t) starts.push_back(t);
-  for (int t = 45; t <= 60; ++t) starts.push_back(t);
-  for (const int start : starts) {
+  for (int start = 2; start <= 60; ++start) {
+    // One point per tick, a skipped tick (21 -> 23) and a jump (30 -> 45).
+    if (start == 22 || (start > 30 && start < 45)) continue;
     CAPTURE(start);
     at(start);
     REQUIRE(rolling.set_reference_weighted_trajectory(horizon) == Status::kOk);

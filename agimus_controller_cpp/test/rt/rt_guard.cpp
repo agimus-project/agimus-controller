@@ -49,4 +49,12 @@ bool aborts(void (*fn)(void*), void* context) {
   return WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT;
 }
 
+#ifdef AGIMUS_RTSAN
+// Replaces allocation_hook.cpp. Nothing is counted: RTSan itself aborts on an
+// allocation, lock or blocking call inside CHECK_RT_SAFE (rt_guard.hpp).
+void start_counting() noexcept {}
+AllocationCount stop_counting() noexcept { return {}; }
+AllocationCount current_count() noexcept { return {}; }
+#endif
+
 }  // namespace agimus_controller::test

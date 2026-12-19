@@ -1,6 +1,7 @@
 #include "robot_models_fixtures.hpp"
 
 #include <doctest/doctest.h>
+#include <unistd.h>
 
 #include <cstdio>
 #include <fstream>
@@ -98,7 +99,7 @@ std::string environment_urdf_path() {
   static const std::string path = [] {
     const auto file =
         fs::temp_directory_path() /
-        ("agimus_test_environment_" + std::to_string(std::rand()) + ".urdf");
+        ("agimus_test_environment_" + std::to_string(getpid()) + ".urdf");
     std::ofstream(file) << kEnvironmentUrdf;
     return file.string();
   }();
@@ -212,7 +213,7 @@ RobotModelParameters franka_params() {
     const fs::path fer = dir / "robots" / "fer";
     const auto env_xacro =
         fs::temp_directory_path() /
-        ("agimus_test_environment_" + std::to_string(std::rand()) + ".xacro");
+        ("agimus_test_environment_" + std::to_string(getpid()) + ".xacro");
     std::ofstream(env_xacro) << kEnvironmentXacro;
 
     RobotModelParameters p;
