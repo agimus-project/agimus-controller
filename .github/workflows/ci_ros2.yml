@@ -26,6 +26,8 @@ jobs:
           - {ROS_DISTRO: rolling, ADDITIONAL_DEBS: libtomlplusplus-dev}
     env:
       # crocoddyl-toml: no ROS release yet; built from its last tag.
+      # LFC: chained_control (agimus_ros2_control's chained-mode test) is on
+      # the fork only, as in flake.nix.
       # toml++: its rosdep key (ros/rosdistro#55854) is null on jammy;
       # installed through ADDITIONAL_DEBS (or from source on humble).
       # openmp (force_feedback_mpc) has no rosdep key; gcc ships it.
@@ -48,6 +50,7 @@ jobs:
         github:machines-in-motion/force_feedback_mpc#main
         github:loco-3d/crocoddyl-toml#v0.0.4
         github:machines-in-motion/mim_solvers#devel
+        github:MaximilienNaveau/linear-feedback-controller#topic/chained-control
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
