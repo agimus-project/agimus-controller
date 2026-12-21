@@ -27,18 +27,6 @@ CallbackReturn AgimusController::on_configure(
   const char* step = "parameters";
   try {
     const Params params = param_listener_->get_params();
-    bool is_async = false;
-#if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
-    is_async = AgimusControllerBase::is_async();  // Humble: always synchronous
-#endif
-    if (params.lfc_chained && is_async) {
-      // R19: update would write while LFC reads, a control torn between two
-      // results.
-      RCLCPP_ERROR(logger,
-                   "on_configure: lfc_chained needs a synchronous update: set "
-                   "is_async to false");
-      return CallbackReturn::ERROR;
-    }
     // R21: update starts one solve per ocp.dt (Mpc::run drops one reference
     // point per solve), so it must run at least at 1 / ocp.dt. 0 is the
     // controller manager's rate, which Humble sets only after configure.
@@ -114,56 +102,12 @@ CallbackReturn AgimusController::on_configure(
     auto subscription = subscribe_mpc_input(*get_node(), input_slots);
 
     step = "outputs";
-    decltype(control_publisher_) publisher;
-    std::vector<std::string> lfc_names;
-    std::unique_ptr<TripleBuffer<ControlSlot>> lfc_control;
-    if (params.lfc_chained) {
-      // LFC's names (linear_feedback_controller_ros.cpp,
-      // setup_reference_interface), its joints in the model's order as ours.
-      if (core->soft_contact()) {
-        throw std::invalid_argument(
-            "lfc_chained: an OCP with a soft contact is not supported (LFC's "
-            "state has no force rows): use topic mode");
-      }
-      if (core->nu() != joint_names.size()) {
-        throw std::invalid_argument(
-            "lfc_chained: LFC needs one control per joint, the OCP has " +
-            std::to_string(core->nu()) + " for " +
-            std::to_string(joint_names.size()) + " joints");
-      }
-      const std::string control = params.lfc_name + "/control/";
-      for (const auto& j : joint_names) {
-        lfc_names.push_back(control + "feedforward/" + j);
-      }
-      const auto& dims = control_msg.feedback_gain.layout.dim;
-      for (std::uint32_t r = 0; r < dims[0].size; ++r) {
-        for (std::uint32_t c = 0; c < dims[1].size; ++c) {
-          lfc_names.push_back(control + "feedback_gain/" + std::to_string(r) +
-                              "/" + std::to_string(c));
-        }
-      }
-      const auto state = [&](const std::string& name) {
-        lfc_names.push_back(control + "initial_state/" + name);
-      };
-      if (params.free_flyer) {
-        for (std::size_t i = 0; i < 7; ++i) state(kBaseInterfaceNames[i]);
-      }
-      for (const auto& j : joint_names) state(j + "/position");
-      if (params.free_flyer) {
-        for (std::size_t i = 7; i < 13; ++i) state(kBaseInterfaceNames[i]);
-      }
-      for (const auto& j : joint_names) state(j + "/velocity");
-      for (const auto& j : joint_names) state(j + "/effort");
-      lfc_names.push_back(control + "stamp");
-      lfc_control = std::make_unique<TripleBuffer<ControlSlot>>(
-          ControlSlot(lfc_names.size()));
-    } else {
-      // As the Python node: best effort, depth 10.
-      publisher = std::make_unique<realtime_tools::RealtimePublisher<Control>>(
-          get_node()->create_publisher<Control>("control",
-                                                rclcpp::QoS(10).best_effort()));
-      presize(*publisher, control_msg);
-    }
+    // As the Python node: best effort, depth 10.
+    auto publisher =
+        std::make_unique<realtime_tools::RealtimePublisher<Control>>(
+            get_node()->create_publisher<Control>(
+                "control", rclcpp::QoS(10).best_effort()));
+    presize(*publisher, control_msg);
     auto timer = get_node()->create_wall_timer(
         std::chrono::seconds(1),
         [this, input_slots, dropped = std::make_shared<std::size_t>(0)] {
@@ -230,9 +174,6 @@ CallbackReturn AgimusController::on_configure(
     force_sensor_ = std::move(force_sensor);
     mpc_input_subscription_ = std::move(subscription);
     control_publisher_ = std::move(publisher);
-    lfc_command_names_ = std::move(lfc_names);
-    lfc_control_ = std::move(lfc_control);
-    lfc_pending_ = false;
     diagnostics_timer_ = std::move(timer);
     pose_slots_ = std::move(pose_slots);
     geometry_subscriptions_ = std::move(geometry_subscriptions);
@@ -262,7 +203,6 @@ CallbackReturn AgimusController::on_configure(
     state_unread_ = 0;
     solve_failed_ = 0;
     debug_failed_ = 0;
-    lfc_write_failed_ = 0;
     solve_missed_ = 0;
     clock_stepped_back_ = 0;
     solver_exceptions_ = 0;

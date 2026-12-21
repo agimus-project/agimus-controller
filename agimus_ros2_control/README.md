@@ -22,9 +22,9 @@ the same source.
   RT scheduling policy") and runs at normal priority, where it no longer
   yields to the controller manager by priority. `update` never waits for a
   solve, nor does deactivation.
-- Sends the result to `linear_feedback_controller` (LFC), either on the
-  `control` topic (topic mode) or through reference interfaces (chained mode).
-- Has no command interfaces of its own in topic mode: LFC owns the actuators.
+- Publishes the result for `linear_feedback_controller` (LFC) on the
+  `control` topic.
+- Has no command interfaces of its own: LFC owns the actuators.
   With `feedback_gains: false` it sends zero gains, so LFC applies the
   feedforward alone.
 - Publishes the debug topics `ocp_solve_time`, `ocp_x0`, `mpc_debug` with
@@ -54,8 +54,6 @@ It sets, for the panda:
 - `joint_velocity_filter_coefficient: 0.9`, the same value as LFC's.
 
 The parameters and defaults are in `src/agimus_controller_parameters.yaml`.
-
-The same file ends with the chained mode as a commented block.
 
 ## Parameters that changed from the Python node
 
@@ -87,8 +85,7 @@ The same file ends with the chained mode as a commented block.
   the parameter out. An explicit `[""]` is rejected at load, and a YAML `[]`
   has no type for rcl (the test that loads the example fails on it).
 - New: `moving_joint_names` (the Python node read LFC's), `q0`, `buffer_capacity`,
-  `feedback_gains`, `joint_velocity_filter_coefficient`, `lfc_chained`,
-  `lfc_name`, `description_timeout`, `base_state_prefix`,
+  `feedback_gains`, `joint_velocity_filter_coefficient`, `description_timeout`, `base_state_prefix`,
   `force_torque_sensor.name`, `force_torque_sensor.frame` and
   `solver_thread_priority`.
 - `rolling_buffer` comes from the OCP file, not a parameter.
@@ -145,46 +142,14 @@ For a soft-contact OCP, set `force_torque_sensor.name` and
 
 ## Run with LFC
 
-Both modes need LFC from the linear_feedback_controller package.
-
-### Topic mode
-
-Standard LFC. Load this controller with the example YAML. LFC reads `control`
-and publishes `sensor`. A synchronous update is recommended; on Jazzy and
-newer `is_async: true` in the controller's section is allowed too.
+Standard LFC, from the linear_feedback_controller package. Load this
+controller with the example YAML. LFC reads `control` and publishes `sensor`.
+A synchronous update is recommended; on Jazzy and newer `is_async: true` in
+the controller's section is allowed too.
 
 LFC 4.1.0 on Jazzy never reads its reference interfaces (a regression from
 0186b70). The fix is on the fork branch `topic/jazzy-reference-handles` of
-github.com/MaximilienNaveau/linear-feedback-controller; the chained branch
-below includes it.
-
-### Chained mode
-
-Set `lfc_chained: true` here and `chained_control: true` in LFC. This
-controller then claims LFC's `<lfc_name>/control/...` interfaces and writes the
-result there; there is no `control` topic.
-
-- LFC's `chained_control` is not merged upstream. For now it is on the fork
-  branch `topic/chained-control` of
-  github.com/MaximilienNaveau/linear-feedback-controller. The agimus flake
-  pins commit 72dc8d3. There is no upstream pull request yet.
-- Make the update synchronous: no `is_async: true`. The solve still runs in the
-  controller's own thread. Configure rejects the combination on Jazzy; Humble
-  has no async controllers.
-- A result reaches LFC's references in the first cycle after its solve ends.
-- LFC does not publish `sensor` in this mode. The Python trajectory
-  publishers of agimus_controller_ros (`simple_trajectory_publisher.py`,
-  `read_from_bag_trajectory.py`) wait on `sensor` for q0 before sending any
-  `mpc_input`, so with them the MPC never starts. It fails safe: LFC stays on
-  its PD controller. Use topic mode with those scripts, or give them q0
-  another way.
-- LFC's `chainable_controller.reference_prefix` must be empty.
-- Until the first result, `control/stamp` is NaN and LFC stays on its PD
-  controller.
-- If a write fails, the stamp is held at NaN and LFC keeps its last control.
-  Known limit: LFC applies no staleness limit to it.
-- A soft-contact OCP does not work with `lfc_chained` yet: the state layout
-  differs, and the failure shows only at the switch, with a generic error.
+github.com/MaximilienNaveau/linear-feedback-controller.
 
 ## Build and test
 

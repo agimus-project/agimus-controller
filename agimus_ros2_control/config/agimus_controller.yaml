@@ -1,6 +1,5 @@
 # Example: the panda reaching a goal (goal_reaching.toml, installed next to
-# this file). Topic mode: the controller publishes `control` for LFC.
-# The chained mode is the commented block at the end.
+# this file). The controller publishes `control` for LFC.
 #
 # The controller manager's own parameters (the other controllers, hardware)
 # are the robot's; only the agimus entries are shown. Parameters not set here
@@ -44,17 +43,3 @@ agimus_controller:
     # The same value as LFC's joint_velocity_filter_coefficient: both filter
     # at the controller manager's rate.
     joint_velocity_filter_coefficient: 0.9
-
-# Chained mode: LFC reads the control through reference interfaces, no
-# `control` topic. Needs LFC with `chained_control` (see README.md).
-# Not a second copy of the sections above: change them as follows.
-#
-# - In the agimus_controller section (keep it synchronous: Jazzy rejects
-#   `is_async: true` at configure), add
-#     lfc_chained: true
-#     lfc_name: linear_feedback_controller
-# - Add to LFC's own section (the linear_feedback_controller entry of the
-#   robot's file):
-#     chained_control: true
-#     chainable_controller:
-#       reference_prefix: ""   # must be empty

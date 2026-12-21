@@ -19,14 +19,6 @@
     };
   };
 
-  # LFC with chained_control (loco-3d/linear-feedback-controller, not merged
-  # yet): pinned by commit on the fork, for agimus_ros2_control's chained-mode
-  # test.
-  inputs.linear-feedback-controller = {
-    url = "github:MaximilienNaveau/linear-feedback-controller/5df14ac4fa6c53310ca80cf79207ad4a3d1f9689";
-    flake = false;
-  };
-
   # Same as gepetto.lib.mkFlakoboros, plus a perSystem devShell for Python.
   outputs =
     inputs:
@@ -70,20 +62,6 @@
               ];
             };
           rosOverrideAttrs = {
-            linear-feedback-controller =
-              { pkgs-final, drv-prev, ... }:
-              {
-                src = inputs.linear-feedback-controller;
-                # As LFC's own flake (5f75ad0): its ROS test logs in $HOME and
-                # loads the RMW and type supports at run time; without this it
-                # fails on "failed to load any RMW implementations".
-                nativeCheckInputs = (drv-prev.nativeCheckInputs or [ ]) ++ [
-                  pkgs-final.writableTmpDirAsHomeHook
-                ];
-                preCheck = (drv-prev.preCheck or "") + ''
-                  export LD_LIBRARY_PATH="''${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}''${AMENT_PREFIX_PATH//://lib:}/lib"
-                '';
-              };
             agimus-controller =
               { drv-prev, ros-final, ... }:
               {

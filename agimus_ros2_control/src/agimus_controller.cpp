@@ -17,17 +17,6 @@ namespace agimus_ros2_control {
 
 using controller_interface::CallbackReturn;
 
-/// Jazzy+: false if the handle stayed busy; Humble: never fails.
-bool set_command(hardware_interface::LoanedCommandInterface& command,
-                 double value) {
-#if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 0, 0)
-  return command.set_value(value);
-#else
-  command.set_value(value);
-  return true;
-#endif
-}
-
 CallbackReturn AgimusController::on_init() {
   try {
     param_listener_ = std::make_shared<ParamListener>(get_node());
@@ -47,11 +36,7 @@ CallbackReturn AgimusController::on_init() {
 
 controller_interface::InterfaceConfiguration
 AgimusController::command_interface_configuration() const {
-  if (lfc_command_names_.empty()) {
-    return {controller_interface::interface_configuration_type::NONE, {}};
-  }
-  return {controller_interface::interface_configuration_type::INDIVIDUAL,
-          lfc_command_names_};
+  return {controller_interface::interface_configuration_type::NONE, {}};
 }
 
 controller_interface::InterfaceConfiguration
@@ -83,7 +68,6 @@ CallbackReturn AgimusController::on_cleanup(
   solve_time_publisher_.reset();
   x0_publisher_.reset();
   debug_publisher_.reset();
-  lfc_command_names_.clear();
   state_reader_.reset();
   return CallbackReturn::SUCCESS;
 }
@@ -105,18 +89,6 @@ CallbackReturn AgimusController::on_activate(
       (force_sensor_ &&
        !force_sensor_->assign_loaned_state_interfaces(state_interfaces_))) {
     RCLCPP_ERROR(logger, "on_activate: a state interface is missing.");
-    return CallbackReturn::FAILURE;
-  }
-  // In lfc_command_names_' order: write_lfc_control relies on it.
-  bool lfc_ok = command_interfaces_.size() == lfc_command_names_.size();
-  for (std::size_t i = 0; lfc_ok && i < command_interfaces_.size(); ++i) {
-    lfc_ok = command_interfaces_[i].get_name() == lfc_command_names_[i];
-  }
-  if (!lfc_ok) {
-    RCLCPP_ERROR(logger,
-                 "on_activate: the control interfaces of %s are missing or "
-                 "out of order.",
-                 params_.lfc_name.c_str());
     return CallbackReturn::FAILURE;
   }
   base_references_ = nullptr;
@@ -174,12 +146,6 @@ controller_interface::return_type AgimusController::update(
 controller_interface::return_type AgimusController::update_and_write_commands(
 #endif
     const rclcpp::Time& time, const rclcpp::Duration& period) {
-  // Before the first result, nothing: LFC stays on its PD controller.
-  if (lfc_control_) {
-    if (lfc_control_->take()) lfc_pending_ = true;
-    // Again each cycle until one complete pass.
-    if (lfc_pending_) lfc_pending_ = !write_lfc_control();
-  }
   // Every cycle, as LFC: its velocity filter runs at this rate.
   if (!state_reader_->read(state_interfaces_, base_references_, measured_,
                            measured_effort_)) {
@@ -366,60 +332,9 @@ void AgimusController::publish_debug() noexcept {
 
 void AgimusController::publish_control() noexcept {
   if (!active_) return;  // R22: deactivated during the solve
-  if (lfc_control_) {
-    // In lfc_command_names_' order; the sizes are control_msg_'s, fixed by
-    // on_configure.
-    const auto& m = control_msg_;
-    const auto& s = m.initial_state;
-    double* out = lfc_control_->back().data();
-    out = std::copy(m.feedforward.data.begin(), m.feedforward.data.end(), out);
-    out = std::copy(m.feedback_gain.data.begin(), m.feedback_gain.data.end(),
-                    out);
-    if (params_.free_flyer) {
-      const auto& p = s.base_pose;
-      for (const double v :
-           {p.position.x, p.position.y, p.position.z, p.orientation.x,
-            p.orientation.y, p.orientation.z, p.orientation.w}) {
-        *out++ = v;
-      }
-    }
-    const auto& js = s.joint_state;
-    out = std::copy(js.position.begin(), js.position.end(), out);
-    if (params_.free_flyer) {
-      const auto& t = s.base_twist;
-      for (const double v : {t.linear.x, t.linear.y, t.linear.z, t.angular.x,
-                             t.angular.y, t.angular.z}) {
-        *out++ = v;
-      }
-    }
-    out = std::copy(js.velocity.begin(), js.velocity.end(), out);
-    out = std::copy(js.effort.begin(), js.effort.end(), out);
-    // The header's stamp, the state's time, in seconds.
-    *out = std::chrono::duration<double>(
-               std::chrono::seconds(m.header.stamp.sec) +
-               std::chrono::nanoseconds(m.header.stamp.nanosec))
-               .count();
-    lfc_control_->publish();
-    return;
-  }
   if (!try_publish(*control_publisher_, control_msg_)) {
     publish_skipped_.fetch_add(1, std::memory_order_relaxed);
   }
-}
-
-bool AgimusController::write_lfc_control() noexcept {
-  // control/stamp, the last name: while it is NaN, LFC keeps the control it
-  // read last, so it never reads this one half written.
-  const ControlSlot& slot = lfc_control_->front();
-  const std::size_t stamp = slot.size() - 1;
-  bool ok = set_command(command_interfaces_[stamp],
-                        std::numeric_limits<double>::quiet_NaN());
-  for (std::size_t i = 0; ok && i < stamp; ++i) {
-    ok = set_command(command_interfaces_[i], slot[i]);
-  }
-  ok = ok && set_command(command_interfaces_[stamp], slot[stamp]);
-  if (!ok) lfc_write_failed_.fetch_add(1, std::memory_order_relaxed);
-  return ok;
 }
 
 void AgimusController::log_diagnostics(const InputSlots& slots,
@@ -465,10 +380,6 @@ void AgimusController::log_diagnostics(const InputSlots& slots,
   }
   if (const std::size_t n = load(debug_failed_)) {
     RCLCPP_ERROR(logger, "%zu mpc_debug messages not published: wrong sizes",
-                 n);
-  }
-  if (const std::size_t n = load(lfc_write_failed_)) {
-    RCLCPP_ERROR(logger, "%zu cycles without the control written to LFC: busy",
                  n);
   }
   if (const std::size_t n = load(solve_missed_)) {
