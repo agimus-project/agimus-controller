@@ -1,0 +1,77 @@
+# Hand conversion of agimus-demos demo 08 (agimus_demo_08_collision_avoidance/
+# config/ocp_definition_file.yaml, main at 5586a0e, as quoted in ocp_files.md)
+# for example-robot-data's panda, with these names:
+# fer_hand            -> panda_hand
+# fer_hand_sc_capsule_0 -> panda_hand_capsule_0
+# obstacle_capsule_0  -> obstacle1_capsule_0
+# The obstacle capsule comes from the environment URDF of the tests
+# (test/resources/collision_environment.urdf, not part of this file).
+
+format = 1
+
+[agimus]
+running_model = "running"
+terminal_model = "terminal"
+
+[agimus.running]
+update = ["control_reg", "state_reg", "target_pose_tracking", "target_rotation_tracking"]
+
+[agimus.terminal]
+update = ["state_reg", "target_pose_tracking", "target_rotation_tracking"]
+
+[models.running]
+dynamics = {type = "colmpc_free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.running.constraints.collision]
+type = "residual"
+residual = {type = "colmpc_distance_collision2", geometry_1 = "panda_hand_capsule_0", geometry_2 = "obstacle1_capsule_0"}
+lower = 0.01
+upper = inf
+
+[models.running.costs.control_reg]
+weight = 1.0
+residual = {type = "control_grav"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.state_reg]
+weight = 1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.target_pose_tracking]
+weight = 1.0
+residual = {type = "frame_translation", frame = "panda_hand"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.running.costs.target_rotation_tracking]
+weight = 1.0
+residual = {type = "frame_rotation", frame = "panda_hand"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal]
+dynamics = {type = "colmpc_free_fwd"}
+integrator = {type = "euler"}
+actuation = {type = "full"}
+
+[models.terminal.constraints.collision]
+type = "residual"
+residual = {type = "colmpc_distance_collision2", geometry_1 = "panda_hand_capsule_0", geometry_2 = "obstacle1_capsule_0"}
+lower = 0.01
+upper = inf
+
+[models.terminal.costs.state_reg]
+weight = 0.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal.costs.target_pose_tracking]
+weight = 1.0
+residual = {type = "frame_translation", frame = "panda_hand"}
+activation = {type = "weighted_quad", weights = 1.0}
+
+[models.terminal.costs.target_rotation_tracking]
+weight = 1.0
+residual = {type = "frame_rotation", frame = "panda_hand"}
+activation = {type = "weighted_quad", weights = 1.0}

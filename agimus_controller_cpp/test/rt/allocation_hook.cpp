@@ -12,7 +12,7 @@
 #include <cstdlib>
 #include <new>
 
-#include "rt_guard.hpp"
+#include "agimus_controller/testing/rt_check.hpp"
 
 extern "C" {
 void* __libc_malloc(std::size_t size);

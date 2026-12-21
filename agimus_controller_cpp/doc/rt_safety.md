@@ -33,9 +33,13 @@ that is not RT-safe must make a test go red.**
 
 ## Harness
 
-Lives in `CPP/test/rt/`. The test-support static library is
-`agimus_rt_test_support`. Every test executable links it, and it also holds
-the single doctest `main` (`DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`).
+Lives in `CPP/test/rt/`. The allocation hook and the guard are the static
+library `agimus_controller_cpp::rt_check`, installed with the header
+`agimus_controller/testing/rt_check.hpp` for the tests of downstream
+packages (agimus_ros2_control, GoogleTest: include the framework's header
+first; `rt_guard.hpp` is the doctest side). The test-support library
+`agimus_rt_test_support` links it and holds the single doctest `main`
+(`DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN`); every test executable links it.
 
 ### Allocation hook (`allocation_hook.cpp`)
 
@@ -66,7 +70,7 @@ them. That is how allocations inside third-party code are seen. Eigen's
 - Do not combine the hook with ASan or another allocator replacement. Give
   sanitizer builds their own configuration without the hook.
 
-### Guard and macros (`rt_guard.hpp`)
+### Guard and macros (`agimus_controller/testing/rt_check.hpp`)
 
 - `class ScopedRtGuard`: the constructor resets the counters, sets the
   thread-local flag and calls `Eigen::internal::set_is_malloc_allowed(false)`.

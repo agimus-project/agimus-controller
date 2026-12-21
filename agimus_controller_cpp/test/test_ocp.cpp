@@ -3,6 +3,7 @@
 // plus references, debug data, geometry, input transforms, B10 and the RT
 // tests.
 
+#include <Eigen/Eigenvalues>
 #include <algorithm>
 #include <cmath>
 #include <crocoddyl/core/action-base.hpp>
@@ -428,6 +429,48 @@ TEST_CASE("Ocp: integrate is one Euler step of running node 0") {
   auto data = node0->createData();
   node0->calc(data, ws.x0, u);
   CHECK(x_next == data->xnext);
+}
+
+// The cascade's terminal cost (cascade.md): the value function at node 0 is
+// the optimal cost's derivative with respect to x0 (sensitivity). Vx is exact
+// at convergence. Vxx uses crocoddyl's Gauss-Newton Hessians: positive
+// semidefinite, close on velocities, far too stiff on positions when the
+// residuals are large (here 3.9 against 0.23).
+TEST_CASE("Ocp: the value function is the optimal cost's derivative in x0") {
+  auto params = make_params(5);
+  params.termination_tolerance = 1e-7;
+  auto b = build_models(params);
+  Ocp ocp(std::move(b.models), params);
+  const WarmStart ws(*b.state->get_pinocchio(), 5);
+  const auto optimal_cost = [&](const Eigen::VectorXd& x0) {
+    REQUIRE(ocp.solve_without_limits(x0, ws.xs, ws.us));
+    return ocp.solver()->get_cost();
+  };
+  // Away from q = 0, where a rotation residual makes the optimal cost kink.
+  Eigen::VectorXd x0 = ws.x0;
+  x0.head(7) << 0.1, -0.4, 0.2, -1.8, 0.1, 1.5, 0.3;
+  const double j0 = optimal_cost(x0);
+  const Eigen::VectorXd vx = ocp.results().value_gradients[0];
+  const Eigen::MatrixXd vxx = ocp.results().value_hessians[0];
+  REQUIRE(vx.size() == 14);
+  REQUIRE(vxx.rows() == 14);
+  CHECK(vxx.isApprox(vxx.transpose()));
+  CHECK(Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd>(vxx)
+            .eigenvalues()
+            .minCoeff() > -1e-9);
+  const double eps = 1e-3;
+  for (const Eigen::Index i : {1, 3, 9, 12}) {  // q, then v entries
+    Eigen::VectorXd x = x0;
+    x[i] += eps;
+    const double jp = optimal_cost(x);
+    x[i] -= 2 * eps;
+    const double jm = optimal_cost(x);
+    CHECK(vx[i] == doctest::Approx((jp - jm) / (2 * eps)).epsilon(1e-5));
+    if (i >= 7) {
+      CHECK(vxx(i, i) ==
+            doctest::Approx((jp - 2 * j0 + jm) / (eps * eps)).epsilon(0.2));
+    }
+  }
 }
 
 TEST_CASE("Ocp: geometry placement and input transforms") {
