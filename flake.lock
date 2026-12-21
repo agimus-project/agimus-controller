@@ -177,16 +177,33 @@
         ]
       },
       "locked": {
-        "lastModified": 1796738885,
-        "narHash": "sha256-urFvPoG1oGPVoUwuBZaiEj3ZA9dp3nmPywo9HUhA1/g=",
+        "lastModified": 1797706485,
+        "narHash": "sha256-s24Vhypn66CD53HAlSjG6vRlMULDa4WJQakSe/+ajEE=",
         "owner": "gepetto",
         "repo": "nix",
-        "rev": "a3b9981d8e56b1b3572e8cfe36fa1dec3061b327",
+        "rev": "489d89cf6698e248f44dd7ef990a93e1a148ba04",
         "type": "github"
       },
       "original": {
         "owner": "gepetto",
         "repo": "nix",
+        "type": "github"
+      }
+    },
+    "mim-solvers": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796116388,
+        "narHash": "sha256-O71vK4Zi5A8ZjXtCdKlT1G/EApeyq9YJwnCN7MVAoZk=",
+        "owner": "machines-in-motion",
+        "repo": "mim_solvers",
+        "rev": "459b22eac7d9f3bba65c27c788e56021ad791a56",
+        "type": "github"
+      },
+      "original": {
+        "owner": "machines-in-motion",
+        "ref": "devel",
+        "repo": "mim_solvers",
         "type": "github"
       }
     },
@@ -245,7 +262,8 @@
     "root": {
       "inputs": {
         "colmpc": "colmpc",
-        "gepetto": "gepetto"
+        "gepetto": "gepetto",
+        "mim-solvers": "mim-solvers"
       }
     },
     "rosdistro": {

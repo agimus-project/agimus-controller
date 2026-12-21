@@ -55,6 +55,15 @@ jrl_find_package(
     REQUIRED
     EXPECTED_TARGETS crocoddyl::crocoddyl
 )
+# Before crocoddyl-toml: its config (0.0.4, relative data directory) reads
+# PACKAGE_PREFIX_DIR after finding toml++, whose own config may reset it.
+# Also the Python data (test/python_data).
+jrl_find_package(
+    tomlplusplus
+    CONFIG
+    REQUIRED
+    EXPECTED_TARGETS tomlplusplus::tomlplusplus
+)
 # Exported by jrl-cmakemodules as crocoddyl-toml::crocoddyl-toml.
 jrl_find_package(
     crocoddyl-toml
@@ -91,13 +100,6 @@ if(BUILD_TESTING)
         CONFIG
         REQUIRED
         EXPECTED_TARGETS example-robot-data::example-robot-data
-    )
-    # Python data (test/python_data); tests only.
-    jrl_find_package(
-        tomlplusplus
-        CONFIG
-        REQUIRED
-        EXPECTED_TARGETS tomlplusplus::tomlplusplus
     )
     jrl_find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()

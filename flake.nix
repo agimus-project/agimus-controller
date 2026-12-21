@@ -9,6 +9,14 @@
       url = "github:agimus-project/colmpc/v1.1.0";
       flake = false;
     };
+    # Ahead of gepetto/nix (user ruling, 2026-12-01): mim_solvers devel (CSQP
+    # real-time and symmetric Riccati work, unreleased), locked by flake.lock;
+    # `nix flake update mim-solvers` follows it. Back to gepetto/nix's version
+    # once it has them.
+    mim-solvers = {
+      url = "github:machines-in-motion/mim_solvers/devel";
+      flake = false;
+    };
   };
 
   # Same as gepetto.lib.mkFlakoboros, plus a perSystem devShell for Python.
@@ -26,14 +34,20 @@
           rosPackages = {
             agimus-controller-doc = ./agimus_controller_doc/default.nix;
           };
+          # The Python packages derive from these, so they follow.
           overrideAttrs = {
-            # shortcut: gepetto/nix splits out/dev, so the CMake config (dev)
-            # does not find the schemas (out) through its relative path; one
-            # output until the recipe or crocoddyl-toml's config is fixed.
-            crocoddyl-toml.outputs = [ "out" ];
             colmpc = {
               version = "1.1.0";
               src = inputs.colmpc;
+            };
+            mim-solvers = {
+              # 0.3.0-unstable-YYYY-MM-DD of the locked commit
+              version =
+                let
+                  d = inputs.mim-solvers.lastModifiedDate;
+                in
+                "0.3.0-unstable-${builtins.substring 0 4 d}-${builtins.substring 4 2 d}-${builtins.substring 6 2 d}";
+              src = inputs.mim-solvers;
             };
           };
           # colmpc 1.1.0 runs its examples as unit tests

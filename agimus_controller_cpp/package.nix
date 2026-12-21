@@ -35,7 +35,10 @@ stdenv.mkDerivation (finalAttrs: {
   };
 
   nativeBuildInputs = [ cmake ];
-  buildInputs = [ jrl-cmakemodules ];
+  buildInputs = [
+    jrl-cmakemodules
+    tomlplusplus # found before crocoddyl-toml
+  ];
   propagatedBuildInputs = [
     coal
     colmpc # find_dependency in the installed config of a static build
@@ -49,7 +52,6 @@ stdenv.mkDerivation (finalAttrs: {
   checkInputs = [
     doctest
     example-robot-data
-    tomlplusplus # test/python_data fixtures
   ];
   nativeCheckInputs = [ python3 ]; # test/check_rt_coverage.py
 
