@@ -77,6 +77,14 @@ target_link_libraries(
         ${std_msgs_TARGETS}
 )
 
+# ros_versions.hpp: realtime_tools 4 dropped RealtimePublisher's lock API.
+if(realtime_tools_VERSION VERSION_LESS 4)
+    target_compile_definitions(
+        agimus_ros2_control
+        PUBLIC AGIMUS_REALTIME_TOOLS_LOCK_API=1
+    )
+endif()
+
 # Humble: the controller is chainable (agimus_controller.hpp).
 if(controller_interface_VERSION VERSION_LESS 4)
     pluginlib_export_plugin_description_file(

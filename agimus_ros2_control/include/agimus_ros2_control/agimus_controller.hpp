@@ -145,6 +145,7 @@ class AgimusController : public AgimusControllerBase {
       x0_publisher_;
   std::unique_ptr<realtime_tools::RealtimePublisher<agimus_msgs::msg::MpcDebug>>
       debug_publisher_;
+  agimus_msgs::msg::MpcDebug debug_msg_;  // sized by on_configure
   std::unique_ptr<realtime_tools::RealtimePublisher<std_msgs::msg::Int32>>
       buffer_size_publisher_;
   std::chrono::nanoseconds solve_duration_{0};

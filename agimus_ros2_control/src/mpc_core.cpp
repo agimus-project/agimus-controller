@@ -6,7 +6,12 @@
 #include <agimus_controller/robot_models.hpp>
 #include <agimus_controller/warm_start.hpp>
 #include <algorithm>
+// get_package_share_directory is gone in rolling; humble has only it.
+#if __has_include(<ament_index_cpp/get_package_share_path.hpp>)
+#include <ament_index_cpp/get_package_share_path.hpp>
+#else
 #include <ament_index_cpp/get_package_share_directory.hpp>
+#endif
 #include <crocoddyl/core/optctrl/shooting.hpp>
 #include <force_feedback_mpc/softcontact/dam-augmented.hpp>
 #include <iterator>
@@ -37,8 +42,12 @@ std::string resolve_package_uri(const std::string& uri) {
   const std::string rest = uri.substr(prefix.size());
   const std::size_t slash = rest.find('/');
   const std::string path = slash == std::string::npos ? "" : rest.substr(slash);
-  return ament_index_cpp::get_package_share_directory(rest.substr(0, slash)) +
-         path;
+  const std::string package = rest.substr(0, slash);
+#if __has_include(<ament_index_cpp/get_package_share_path.hpp>)
+  return ament_index_cpp::get_package_share_path(package).string() + path;
+#else
+  return ament_index_cpp::get_package_share_directory(package) + path;
+#endif
 }
 
 std::vector<std::string> non_empty(const std::vector<std::string>& names) {

@@ -1,7 +1,7 @@
 // Transforms and moving geometries.
 #include <gmock/gmock.h>
-#include <tf2_ros/static_transform_broadcaster.h>
-#include <tf2_ros/transform_broadcaster.h>
+#include <tf2_ros/static_transform_broadcaster.hpp>
+#include <tf2_ros/transform_broadcaster.hpp>
 
 #include <agimus_controller/testing/rt_check.hpp>
 #include <geometry_msgs/msg/pose.hpp>

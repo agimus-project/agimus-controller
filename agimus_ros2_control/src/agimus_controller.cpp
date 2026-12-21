@@ -254,10 +254,10 @@ void AgimusController::solver_cycle() noexcept {
 }
 
 void AgimusController::publish_buffer_size() noexcept {
-  if (buffer_size_publisher_ && buffer_size_publisher_->trylock()) {
-    buffer_size_publisher_->msg_.data =
-        static_cast<std::int32_t>(core_->buffer_size());
-    buffer_size_publisher_->unlockAndPublish();
+  if (buffer_size_publisher_) {
+    std_msgs::msg::Int32 m;
+    m.data = static_cast<std::int32_t>(core_->buffer_size());
+    try_publish(*buffer_size_publisher_, m);
   }
 }
 
@@ -347,30 +347,19 @@ void AgimusController::apply_poses() noexcept {
 void AgimusController::publish_debug() noexcept {
   // Python: after the control; ocp_x0 is the state the solver got, which with
   // constant_delay is not the measured one.
-  if (solve_time_publisher_->trylock()) {
-    auto& d = solve_time_publisher_->msg_;
-    d.sec = static_cast<std::int32_t>(solve_duration_.count() / 1000000000);
-    d.nanosec =
-        static_cast<std::uint32_t>(solve_duration_.count() % 1000000000);
-    solve_time_publisher_->unlockAndPublish();
-  } else {
+  builtin_interfaces::msg::Duration d;
+  d.sec = static_cast<std::int32_t>(solve_duration_.count() / 1000000000);
+  d.nanosec = static_cast<std::uint32_t>(solve_duration_.count() % 1000000000);
+  if (!try_publish(*solve_time_publisher_, d)) {
     publish_skipped_.fetch_add(1, std::memory_order_relaxed);
   }
-  if (x0_publisher_->trylock()) {
-    x0_publisher_->msg_ = control_msg_.initial_state;
-    x0_publisher_->unlockAndPublish();
-  } else {
+  if (!try_publish(*x0_publisher_, control_msg_.initial_state)) {
     publish_skipped_.fetch_add(1, std::memory_order_relaxed);
   }
-  if (debug_publisher_->trylock()) {
-    if (fill_mpc_debug(core_->debug_data(), debug_publisher_->msg_) ==
-        agimus_controller::Status::kOk) {
-      debug_publisher_->unlockAndPublish();
-    } else {
-      debug_publisher_->unlock();
-      debug_failed_.fetch_add(1, std::memory_order_relaxed);
-    }
-  } else {
+  if (fill_mpc_debug(core_->debug_data(), debug_msg_) !=
+      agimus_controller::Status::kOk) {
+    debug_failed_.fetch_add(1, std::memory_order_relaxed);
+  } else if (!try_publish(*debug_publisher_, debug_msg_)) {
     publish_skipped_.fetch_add(1, std::memory_order_relaxed);
   }
 }
@@ -413,12 +402,9 @@ void AgimusController::publish_control() noexcept {
     lfc_control_->publish();
     return;
   }
-  if (!control_publisher_->trylock()) {
+  if (!try_publish(*control_publisher_, control_msg_)) {
     publish_skipped_.fetch_add(1, std::memory_order_relaxed);
-    return;
   }
-  control_publisher_->msg_ = control_msg_;
-  control_publisher_->unlockAndPublish();
 }
 
 bool AgimusController::write_lfc_control() noexcept {

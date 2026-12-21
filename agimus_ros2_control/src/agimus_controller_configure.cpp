@@ -162,9 +162,7 @@ CallbackReturn AgimusController::on_configure(
       publisher = std::make_unique<realtime_tools::RealtimePublisher<Control>>(
           get_node()->create_publisher<Control>("control",
                                                 rclcpp::QoS(10).best_effort()));
-      publisher->lock();
-      publisher->msg_ = control_msg;  // sized: copies never allocate
-      publisher->unlock();
+      presize(*publisher, control_msg);
     }
     auto timer = get_node()->create_wall_timer(
         std::chrono::seconds(1),
@@ -202,9 +200,7 @@ CallbackReturn AgimusController::on_configure(
       using Msg = decltype(type);
       auto p = std::make_unique<realtime_tools::RealtimePublisher<Msg>>(
           get_node()->create_publisher<Msg>(topic, qos));
-      p->lock();
-      p->msg_ = message;  // sized: copies never allocate
-      p->unlock();
+      presize(*p, message);
       return p;
     };
     decltype(buffer_size_publisher_) buffer_size_publisher;
@@ -215,15 +211,16 @@ CallbackReturn AgimusController::on_configure(
     decltype(solve_time_publisher_) solve_time_publisher;
     decltype(x0_publisher_) x0_publisher;
     decltype(debug_publisher_) debug_publisher;
+    agimus_msgs::msg::MpcDebug debug_msg;
     if (params.publish_debug_data) {
       solve_time_publisher =
           make_publisher(builtin_interfaces::msg::Duration(), "ocp_solve_time",
                          builtin_interfaces::msg::Duration());
       x0_publisher = make_publisher(control_msg.initial_state, "ocp_x0",
                                     control_msg.initial_state);
+      debug_msg = make_mpc_debug_message(core->debug_data());
       debug_publisher =
-          make_publisher(agimus_msgs::msg::MpcDebug(), "mpc_debug",
-                         make_mpc_debug_message(core->debug_data()));
+          make_publisher(agimus_msgs::msg::MpcDebug(), "mpc_debug", debug_msg);
     }
 
     // Commit: nothing above changed a member.
@@ -244,6 +241,7 @@ CallbackReturn AgimusController::on_configure(
     solve_time_publisher_ = std::move(solve_time_publisher);
     x0_publisher_ = std::move(x0_publisher);
     debug_publisher_ = std::move(debug_publisher);
+    debug_msg_ = std::move(debug_msg);
     state_ = make_robot_state(core->nq(), core->nv());
     measured_ = state_;
     joint_effort_ =

@@ -1,12 +1,12 @@
 #include "agimus_ros2_control/inputs.hpp"
 
-#include <tf2/exceptions.h>
-#include <tf2_ros/buffer.h>
-#include <tf2_ros/transform_listener.h>
-
 #include <algorithm>
 #include <rclcpp/executors/single_threaded_executor.hpp>
 #include <std_msgs/msg/string.hpp>
+#include <tf2/exceptions.hpp>
+#include <tf2_ros/buffer.hpp>
+#include <tf2_ros/transform_listener.hpp>
+#include <type_traits>
 
 #include "agimus_ros2_control/conversions.hpp"
 
@@ -124,14 +124,35 @@ subscribe_geometries(rclcpp_lifecycle::LifecycleNode& node,
 
 TransformInputs::~TransformInputs() = default;
 
+namespace {
+
+template <class T, class = void>
+struct TakesNodeInterfaces : std::false_type {};
+template <class T>
+struct TakesNodeInterfaces<T, std::void_t<typename T::RequiredInterfaces>>
+    : std::true_type {};
+
+// tf2_ros of rolling takes the node's interfaces, before it the node pointer.
+template <class Listener = tf2_ros::TransformListener>
+std::unique_ptr<Listener> make_listener(
+    tf2::BufferCore& buffer,
+    const rclcpp_lifecycle::LifecycleNode::SharedPtr& node) {
+  if constexpr (TakesNodeInterfaces<Listener>::value) {
+    return std::make_unique<Listener>(buffer, *node, false);
+  } else {
+    return std::make_unique<Listener>(buffer, node, false);
+  }
+}
+
+}  // namespace
+
 std::unique_ptr<TransformInputs> subscribe_transforms(
     const rclcpp_lifecycle::LifecycleNode::SharedPtr& node,
     std::vector<std::pair<std::string, std::string>> pairs,
     std::chrono::nanoseconds period, std::shared_ptr<PoseSlots> slots) {
   auto inputs = std::make_unique<TransformInputs>();
   inputs->buffer = std::make_shared<tf2_ros::Buffer>(node->get_clock());
-  inputs->listener = std::make_unique<tf2_ros::TransformListener>(
-      *inputs->buffer, node, false);
+  inputs->listener = make_listener(*inputs->buffer, node);
   inputs->timer = node->create_wall_timer(
       period, [slots = std::move(slots), buffer = inputs->buffer,
                pairs = std::move(pairs), logger = node->get_logger(),
