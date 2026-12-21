@@ -68,17 +68,13 @@ target_link_libraries(
         pluginlib::pluginlib
         rclcpp_lifecycle::rclcpp_lifecycle
         realtime_tools::realtime_tools
-)
-ament_target_dependencies(
-    agimus_ros2_control
-    PUBLIC
-    agimus_msgs
-    builtin_interfaces
-    geometry_msgs
-    linear_feedback_controller_msgs
-    std_msgs
-    tf2
-    tf2_ros
+        tf2::tf2
+        tf2_ros::tf2_ros
+        ${agimus_msgs_TARGETS}
+        ${builtin_interfaces_TARGETS}
+        ${geometry_msgs_TARGETS}
+        ${linear_feedback_controller_msgs_TARGETS}
+        ${std_msgs_TARGETS}
 )
 
 # Humble: the controller is chainable (agimus_controller.hpp).
@@ -121,8 +117,11 @@ if(BUILD_TESTING)
     )
 
     ament_add_gmock(test_conversions test/test_conversions.cpp)
-    target_link_libraries(test_conversions agimus_ros2_control)
-    ament_target_dependencies(test_conversions tf2_eigen)
+    target_link_libraries(
+        test_conversions
+        agimus_ros2_control
+        tf2_eigen::tf2_eigen
+    )
 
     ament_add_gmock(test_state_reader test/test_state_reader.cpp)
     target_link_libraries(test_state_reader agimus_ros2_control)
