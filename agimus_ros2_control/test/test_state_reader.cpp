@@ -9,6 +9,7 @@
 
 #include "agimus_ros2_control/ros_versions.hpp"
 #include "agimus_ros2_control/state_reader.hpp"
+#include "state_interface.hpp"
 
 using agimus_ros2_control::StateReader;
 
@@ -31,14 +32,19 @@ struct Bench {
       const auto slash = name.rfind('/');
       const auto prefix = name.substr(0, slash);
       const auto type = name.substr(slash + 1);
-      storage.push_back(std::make_shared<hardware_interface::StateInterface>(
-          prefix, type, &values[name]));
+      storage.push_back(make_state_interface(prefix, type, &values[name]));
 #if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 27, 0)
       loans.emplace_back(storage.back());
 #else
       loans.emplace_back(*storage.back());
 #endif
     }
+  }
+
+  // The loans, with the values written since make.
+  std::vector<hardware_interface::LoanedStateInterface>& synced() {
+    for (const auto& s : storage) write(*s, values[s->get_name()]);
+    return loans;
   }
 };
 
@@ -61,7 +67,7 @@ TEST(StateReader, FollowsJointNamesOrder) {
   bench.values["j2/effort"] = 6;
   auto state = agimus_controller::make_robot_state(2, 2);
   Eigen::VectorXd effort = Eigen::VectorXd::Zero(2);
-  ASSERT_TRUE(reader.read(bench.loans, nullptr, state, effort));
+  ASSERT_TRUE(reader.read(bench.synced(), nullptr, state, effort));
   EXPECT_EQ(state.q, Eigen::Vector2d(1, 2));
   EXPECT_EQ(state.v, Eigen::Vector2d(3, 4));
   EXPECT_EQ(effort, Eigen::Vector2d(5, 6));
@@ -82,10 +88,10 @@ TEST(StateReader, FiltersVelocity) {
   auto state = agimus_controller::make_robot_state(1, 1);
   Eigen::VectorXd effort = Eigen::VectorXd::Zero(1);
   bench.values["j1/velocity"] = 2;
-  ASSERT_TRUE(reader.read(bench.loans, nullptr, state, effort));
+  ASSERT_TRUE(reader.read(bench.synced(), nullptr, state, effort));
   EXPECT_DOUBLE_EQ(state.v[0], 1.0);  // from zero, as LFC
   bench.values["j1/velocity"] = 4;
-  ASSERT_TRUE(reader.read(bench.loans, nullptr, state, effort));
+  ASSERT_TRUE(reader.read(bench.synced(), nullptr, state, effort));
   EXPECT_DOUBLE_EQ(state.v[0], 2.5);
 }
 
@@ -97,10 +103,10 @@ TEST(StateReader, FilterIgnoresCallerState) {
   auto state = agimus_controller::make_robot_state(1, 1);
   Eigen::VectorXd effort = Eigen::VectorXd::Zero(1);
   bench.values["j1/velocity"] = 2;
-  ASSERT_TRUE(reader.read(bench.loans, nullptr, state, effort));
+  ASSERT_TRUE(reader.read(bench.synced(), nullptr, state, effort));
   state.v[0] = 100;  // e.g. integrated by the controller
   bench.values["j1/velocity"] = 4;
-  ASSERT_TRUE(reader.read(bench.loans, nullptr, state, effort));
+  ASSERT_TRUE(reader.read(bench.synced(), nullptr, state, effort));
   EXPECT_DOUBLE_EQ(state.v[0], 2.5);
 }
 
@@ -124,7 +130,7 @@ TEST(StateReader, FreeFlyerFirst) {
   Eigen::VectorXd effort = Eigen::VectorXd::Zero(1);
 
   // Base from reference values (Humble).
-  ASSERT_TRUE(reader.read(bench.loans, kBase, state, effort));
+  ASSERT_TRUE(reader.read(bench.synced(), kBase, state, effort));
   EXPECT_EQ(state.q[0], 1);
   EXPECT_EQ(state.q[6], 1);
   EXPECT_EQ(state.q[7], 0.5);
@@ -144,14 +150,14 @@ TEST(StateReader, FreeFlyerFirst) {
     for (int i = 0; i < 13; ++i) {
       bench.values[std::string("base/") + kNames[i]] = 10 + i;
     }
-    ASSERT_TRUE(reader.read(bench.loans, nullptr, state, effort));
+    ASSERT_TRUE(reader.read(bench.synced(), nullptr, state, effort));
     EXPECT_EQ(state.q[0], 10);
     EXPECT_EQ(state.q[6], 16);
     EXPECT_EQ(state.v[0], 17);
     EXPECT_EQ(state.v[5], 22);
     EXPECT_EQ(state.q[7], 0.5);
   } else {  // no base source: fails
-    EXPECT_FALSE(reader.read(bench.loans, nullptr, state, effort));
+    EXPECT_FALSE(reader.read(bench.synced(), nullptr, state, effort));
   }
 }
 

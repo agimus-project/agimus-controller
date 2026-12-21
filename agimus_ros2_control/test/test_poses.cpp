@@ -1,10 +1,10 @@
 // Transforms and moving geometries.
 #include <gmock/gmock.h>
-#include <tf2_ros/static_transform_broadcaster.hpp>
-#include <tf2_ros/transform_broadcaster.hpp>
 
 #include <agimus_controller/testing/rt_check.hpp>
 #include <geometry_msgs/msg/pose.hpp>
+#include <tf2_ros/static_transform_broadcaster.hpp>
+#include <tf2_ros/transform_broadcaster.hpp>
 
 #include "agimus_ros2_control/conversions.hpp"
 #include "controller_rig.hpp"
@@ -57,7 +57,7 @@ TEST_F(AgimusControllerTest, VisualServoingUsesTf) {
   EXPECT_EQ(reference_status(c), Status::kMissingTransform);
 
   // A static transform has stamp 0: never stale.
-  tf2_ros::StaticTransformBroadcaster broadcaster(rig.node());
+  tf2_ros::StaticTransformBroadcaster broadcaster(*rig.node());
   broadcaster.sendTransform(universe_to_object(rclcpp::Time(0, 0)));
   rig.spin_for(500ms);
   EXPECT_EQ(reference_status(c), Status::kOk) << log_text();
@@ -69,7 +69,7 @@ TEST_F(AgimusControllerTest, VisualServoingIgnoresStaleTf) {
   Rig rig({}, kVisualServoing);
   ASSERT_TRUE(rig.ready) << log_text();
   AgimusController& c = *rig.controller;
-  tf2_ros::TransformBroadcaster broadcaster(rig.node());
+  tf2_ros::TransformBroadcaster broadcaster(*rig.node());
 
   // Python: older than 0.5 s means none.
   broadcaster.sendTransform(

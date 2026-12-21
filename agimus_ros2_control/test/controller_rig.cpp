@@ -4,6 +4,7 @@
 
 #include "agimus_ros2_control/ros_versions.hpp"
 #include "hardware_interface/loaned_state_interface.hpp"
+#include "state_interface.hpp"
 
 namespace agimus_ros2_control {
 
@@ -158,7 +159,9 @@ void Rig::spin_for(std::chrono::nanoseconds duration) {
 void Rig::set_value(const std::string& name, double value) {
   const auto it = std::find(names_.begin(), names_.end(), name);
   ASSERT_NE(it, names_.end()) << name;
-  values_[static_cast<std::size_t>(it - names_.begin())] = value;
+  const auto i = static_cast<std::size_t>(it - names_.begin());
+  values_[i] = value;
+  write(*storage_[i], value);
 }
 
 bool Rig::spin_until(const std::function<bool()>& done,
@@ -186,8 +189,7 @@ void Rig::assign_state_interfaces() {
                  : type == "position"   ? kQ[j]
                  : type == "velocity"   ? kV[j]
                                         : kEffort[j];
-    storage_.push_back(std::make_shared<hardware_interface::StateInterface>(
-        joint, type, &values_[i]));
+    storage_.push_back(make_state_interface(joint, type, &values_[i]));
 #if CONTROLLER_INTERFACE_VERSION_AT_LEAST(4, 27, 0)
     loans.emplace_back(storage_.back());
 #else

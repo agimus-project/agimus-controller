@@ -25,6 +25,7 @@
   controller-manager,
   example-robot-data,
   linear-feedback-controller,
+  rcl-logging-spdlog,
   tf2-eigen,
   writableTmpDirAsHomeHook,
 }:
@@ -88,6 +89,8 @@ buildRosPackage rec {
   nativeInstallCheckInputs = [ writableTmpDirAsHomeHook ];
   installCheckPhase = ''
     runHook preInstallCheck
+    # rcl_logging_implementation (rolling) dlopens it: no RPATH to it.
+    export LD_LIBRARY_PATH="${lib.getLib rcl-logging-spdlog}/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     AMENT_PREFIX_PATH="$out:$AMENT_PREFIX_PATH" ctest --output-on-failure --no-tests=error
     runHook postInstallCheck
   '';
