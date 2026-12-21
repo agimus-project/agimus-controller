@@ -121,8 +121,12 @@ TEST_F(AgimusControllerTest, LateSolveIsCounted) {
   // Read without spinning: the 1 Hz timer resets the count when it logs.
   const std::size_t missed = AgimusControllerTestAccess::solve_missed(c);
 
-  // 1 ms of simulated time every 0.1 ms: a solve spans many ocp.dt.
-  for (int i = 0; i < 1000; ++i) {
+  // 1 ms of simulated time every 0.1 ms: a solve spans many ocp.dt. Until a
+  // solve starts late: in an unoptimised build one solve outlasts 1000 cycles.
+  std::size_t cycles = 0;
+  for (; cycles < 100'000 &&
+         AgimusControllerTestAccess::solve_missed(c) == missed;
+       ++cycles) {
     rig.update();
     std::this_thread::sleep_for(100us);
   }
@@ -131,7 +135,8 @@ TEST_F(AgimusControllerTest, LateSolveIsCounted) {
   rig.spin_for(300ms);
   const std::size_t solves = rig.controls.size() - published;
   EXPECT_GT(solves, 0u);
-  EXPECT_LT(solves, 100u);
+  // ocp.dt is 10 cycles: cycles / 10 + 1 solves were due, some skipped.
+  EXPECT_LE(solves, cycles / 10);
 }
 
 // R27: a clock stepped back past the last solve (NTP, a simulation reset)
@@ -324,9 +329,8 @@ TEST_F(AgimusControllerTest, UpdateIsRtSafe) {
   }
   std::cout << "Known violation, the solve: " << solve_calls
             << " allocation calls in " << 3 * kHorizonPoints << " cycles\n";
-  // The hook counts in this executable. Red once the solve is fixed upstream:
-  // then make it a CHECK_RT_SAFE.
-  EXPECT_GT(solve_calls, 0u);
+  // Not checked: zero with Ubuntu's crocoddyl (no multithreading), not zero
+  // with nix's (OpenMP).
 }
 
 TEST_F(AgimusControllerTest, FreeFlyerStateFromBase) {
