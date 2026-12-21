@@ -23,7 +23,7 @@
   # yet): pinned by commit on the fork, for agimus_ros2_control's chained-mode
   # test.
   inputs.linear-feedback-controller = {
-    url = "github:MaximilienNaveau/linear-feedback-controller/72dc8d3801d903b7a57ff6c121c309c74e4d0ef3";
+    url = "github:MaximilienNaveau/linear-feedback-controller/5df14ac4fa6c53310ca80cf79207ad4a3d1f9689";
     flake = false;
   };
 
