@@ -1,6 +1,7 @@
 #include <gmock/gmock.h>
 
 #include <agimus_controller/testing/rt_check.hpp>
+#include <algorithm>
 #include <cmath>
 #include <lifecycle_msgs/msg/state.hpp>
 
@@ -73,13 +74,14 @@ TEST_F(ChainedLfcTest, ResultReachesLfcInTheNextCycle) {
   rig.feed(3 * kHorizonPoints);
   ASSERT_TRUE(rig.cycle_until_control(30s).has_value()) << log_text();
   AgimusController& c = *rig.controller;
+  constexpr int kCycles = 300;
   int written = 0;
   // The node's time just before the previous cycle: the state of a solve it
   // started is stamped at or after it. None before the first: a solve still
   // running from cycle_until_control may land there.
   rclcpp::Time previous(0, 0, RCL_ROS_TIME);
   const rclcpp::Time start = c.get_node()->now();
-  for (int i = 0; i < 300; ++i) {
+  for (int i = 0; i < kCycles; ++i) {
     // Each solve done before the next cycle, as on a fast machine.
     AgimusControllerTestAccess::wait_idle(c);
     std::this_thread::sleep_for(1ms);
@@ -92,8 +94,10 @@ TEST_F(ChainedLfcTest, ResultReachesLfcInTheNextCycle) {
     }
     previous = now;
   }
-  // About one solve per 10 ms; fewer if a solve outlasts ocp.dt.
-  const double expected = (previous - start).seconds() / 0.01;
+  // About one solve per 10 ms, at most one per cycle (each cycle waits for
+  // the solve: in a slow build, many ms); fewer if a solve outlasts ocp.dt.
+  const double expected =
+      std::min<double>(kCycles, (previous - start).seconds() / 0.01);
   EXPECT_LE(written, expected + 1.0);
   EXPECT_GE(written, expected / 2.0);
 }
